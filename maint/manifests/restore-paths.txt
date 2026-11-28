@@ -1,9 +1,10 @@
 README.md
 .github
 maint
-mosdns/patches/000-add-query_set-domain-set-plugin.patch
-mosdns/patches/900-fix-negative-response-soa.patch
-mosdns/patches/901-fix-transport-keep-early-reply.patch
-mosdns/patches/902-fix-cache-dump-stored-time.patch
+mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch
+mosdns/patches/901-custom-fix-negative-response-soa.patch
+mosdns/patches/902-custom-fix-transport-keep-early-reply.patch
+mosdns/patches/903-custom-fix-cache-dump-stored-time.patch
+mosdns/patches/904-custom-fix-transport-pipeline-dead-conn.patch
 luci-app-mosdns/root/etc/mosdns/rule/cloudflare-cidr.txt
 luci-app-mosdns/root/etc/mosdns/rule/local-ptr.txt

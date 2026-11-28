@@ -229,8 +229,8 @@ validate_mosdns_customizations() {
 		}
 	done
 
-	[ -f "$TARGET_DIR/mosdns/patches/000-add-query_set-domain-set-plugin.patch" ] || {
-		echo "Missing target file: mosdns/patches/000-add-query_set-domain-set-plugin.patch" >&2
+	[ -f "$TARGET_DIR/mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch" ] || {
+		echo "Missing target file: mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch" >&2
 		exit 1
 	}
 }
