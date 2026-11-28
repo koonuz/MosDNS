@@ -19,6 +19,8 @@
    > **Patch**: `mosdns/patches/901-fix-transport-keep-early-reply.patch`
 8. 修复缓存 dump 未保存写入时间，重启后恢复条目 TTL 恒为 1 的问题
    > **Patch**: `mosdns/patches/902-fix-cache-dump-stored-time.patch`
+9. 修复统计页漏读 `/tmp/hosts/dhcp.<cfgid>` 及 UCI 静态主机导致设备名称缺失的问题
+   > **Patch**: `maint/patches/0003-fix-client-lease-resolution.patch`
 
 ### 🙏 致谢
 
