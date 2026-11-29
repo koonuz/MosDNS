@@ -184,6 +184,7 @@ validate_mosdns_customizations() {
 	makefile="$TARGET_DIR/luci-app-mosdns/Makefile"
 	init_file="$TARGET_DIR/luci-app-mosdns/root/etc/init.d/mosdns"
 	uc_file="$TARGET_DIR/luci-app-mosdns/root/usr/share/mosdns/mosdns.uc"
+	rpcd_file="$TARGET_DIR/luci-app-mosdns/root/usr/share/rpcd/ucode/luci.mosdns"
 
 	[ -f "$makefile" ] || {
 		echo "Missing target file: luci-app-mosdns/Makefile" >&2
@@ -195,6 +196,10 @@ validate_mosdns_customizations() {
 	}
 	[ -f "$uc_file" ] || {
 		echo "Missing target file: luci-app-mosdns/root/usr/share/mosdns/mosdns.uc" >&2
+		exit 1
+	}
+	[ -f "$rpcd_file" ] || {
+		echo "Missing target file: luci-app-mosdns/root/usr/share/rpcd/ucode/luci.mosdns" >&2
 		exit 1
 	}
 
@@ -213,6 +218,9 @@ validate_mosdns_customizations() {
 	require_absent "$uc_file" 'update_geodat();' "update_geodat call"
 	require_absent "$uc_file" 'v2dat_dump();' "v2dat_dump call"
 	require_single_occurrence "$init_file" 'config_get CONF $1 configfile "/var/etc/mosdns.json"' "runtime CONF config_get"
+	require_absent "$rpcd_file" "parse_hosts_file('/tmp/hosts/dhcp');" "hardcoded /tmp/hosts/dhcp lookup"
+	require_single_occurrence "$rpcd_file" "glob('/tmp/hosts/*')" "dynamic /tmp/hosts/* glob"
+	require_single_occurrence "$rpcd_file" "uci_dhcp.foreach('dhcp', 'host'" "UCI dhcp host lookup"
 
 	for pkg_dir in $GEODATA_PKG_DIRS; do
 		[ ! -e "$TARGET_DIR/$pkg_dir" ] || {
@@ -221,8 +229,8 @@ validate_mosdns_customizations() {
 		}
 	done
 
-	[ -f "$TARGET_DIR/mosdns/patches/000-add-query_set-domain-set-plugin.patch" ] || {
-		echo "Missing target file: mosdns/patches/000-add-query_set-domain-set-plugin.patch" >&2
+	[ -f "$TARGET_DIR/mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch" ] || {
+		echo "Missing target file: mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch" >&2
 		exit 1
 	}
 }

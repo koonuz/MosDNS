@@ -13,9 +13,9 @@ survives a restart.
 
 Signed-off-by: vitoegg <vitoegg@gmail.com>
 ---
- plugin/data_provider/query_set/query_set.go | 503 ++++++++++++++++++++
+ plugin/data_provider/query_set/query_set.go | 506 ++++++++++++++++++++
  plugin/enabled_plugins_query_set.go         |   9 +
- 2 files changed, 512 insertions(+)
+ 2 files changed, 515 insertions(+)
  create mode 100644 plugin/data_provider/query_set/query_set.go
  create mode 100644 plugin/enabled_plugins_query_set.go
 
@@ -24,7 +24,7 @@ new file mode 100644
 index 0000000..64461de
 --- /dev/null
 +++ b/plugin/data_provider/query_set/query_set.go
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,506 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +
 +package query_set
@@ -57,7 +57,7 @@ index 0000000..64461de
 +	// Matching never reads the file, it is only written so the set
 +	// survives a restart, so the interval is kept long to save the
 +	// flash of a router.
-+	flushInterval = time.Second * 30
++	flushInterval = time.Minute * 5
 +	// flushThreshold triggers an early flush if the pending buffer is
 +	// big enough.
 +	flushThreshold = 64 * 1024
@@ -408,6 +408,9 @@ index 0000000..64461de
 +		n += len(d) + 1
 +	})
 +	err = w.Flush()
++	if err == nil {
++		err = f.Sync()
++	}
 +	if closeErr := f.Close(); err == nil {
 +		err = closeErr
 +	}

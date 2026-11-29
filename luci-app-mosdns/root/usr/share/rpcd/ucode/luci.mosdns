@@ -2,7 +2,7 @@
 
 'use strict';
 
-import { popen, stat, readfile, open } from 'fs';
+import { popen, stat, readfile, open, glob } from 'fs';
 import { cursor } from 'uci';
 
 function to_array(val) {
@@ -144,9 +144,25 @@ function get_client_leases() {
 		}
 	} catch (e) {}
 
-	parse_hosts_file('/tmp/hosts/odhcpd');
+	try {
+		for (let path in glob('/tmp/hosts/*') || []) {
+			if (stat(path)?.type == 'file')
+				parse_hosts_file(path);
+		}
+	} catch (e) {}
 
-	parse_hosts_file('/tmp/hosts/dhcp');
+	try {
+		let uci_dhcp = cursor();
+		uci_dhcp.load('dhcp');
+		uci_dhcp.foreach('dhcp', 'domain', (s) => {
+			if (type(s.ip) == 'string' && type(s.name) == 'string')
+				add_lease(s.ip, s.name);
+		});
+		uci_dhcp.foreach('dhcp', 'host', (s) => {
+			if (type(s.ip) == 'string' && s.ip != 'ignore' && type(s.name) == 'string')
+				add_lease(s.ip, s.name);
+		});
+	} catch (e) {}
 
 	try {
 		if (stat('/tmp/odhcpd.leases')) {
