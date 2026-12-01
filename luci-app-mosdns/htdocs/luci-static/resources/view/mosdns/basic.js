@@ -206,7 +206,9 @@ return view.extend({
 		s = m.section(form.NamedSection, 'config', 'mosdns');
 		s.title = _('插件配置');
 		// 总开关, 对应 UCI 的 mosdns.config.enabled
-		o = s.option(form.Flag, 'enabled', _('Enabled'));
+		// 用 _('Enable') 而非 _('Enabled'): 前端字典里 Enabled 被 base 语言包译成「已启用」,
+		// 覆盖了 mosdns 自己的「启用」; Enable 的译文才是「启用」。
+		o = s.option(form.Flag, 'enabled', _('Enable'));
 		o.default = o.disabled;
 		o.rmempty = false;
 		// 配置模式下拉框, 对应 UCI mosdns.config.configfile。
