@@ -1,3 +1,12 @@
+// ============================================================================
+// MosDNS LuCI 视图脚本 —— 对应菜单「Basic Setting」(基本设置)
+// 布局参考 openwrt-nikki: 标题 + 状态表格(版本/运行状态 + 操作按钮) + 插件配置表单。
+// 规则订阅表格已拆分到同目录的 subscriptions.js(一级菜单「Subscriptions」)。
+// 文件结构:
+//   ① require 依赖声明(本段)   ② 后端 RPC 接口声明
+//   ③ 服务状态 / 工具函数      ④ view.extend 表单定义(状态区 + 插件配置项)
+// 配置项全部保留: enabled / configfile / redirect / local_dns_redirect / _custom(配置编辑器)。
+// ============================================================================
 'use strict';
 'require form';
 'require fs';
@@ -7,40 +16,93 @@
 'require ui';
 'require view';
 
-const callServiceList = rpc.declare({
-	object: 'service',
-	method: 'list',
-	params: ['name'],
-	expect: { '': {} }
-});
+// 系统服务状态查询(ubus 的 service list), 用于状态表的「核心状态」列
+const callServiceList = rpc.declare({ object: 'service', method: 'list', params: ['name'], expect: { '': {} } });
+// 取核心版本(mosdns version)与插件版本(apk/opkg 包管理器)
+const callMosdns = rpc.declare({ object: 'luci.mosdns', method: 'get_version', expect: { '': {} } });
+// 检查核心更新 / 读取更新日志(状态区「检查更新」「更新日志」按钮)
+const callStartUpdate = rpc.declare({ object: 'luci.mosdns', method: 'start_update' });
+const callGetUpdateLog = rpc.declare({ object: 'luci.mosdns', method: 'get_update_log', expect: { '': {} } });
 
+// 从 service list 结果中解析 mosdns 运行状态; 取不到时静默返回 false
+function isServiceRunning(res) {
+	let running = false;
+	try {
+		running = res['mosdns']['instances']['mosdns']['running'];
+	} catch (e) {}
+	return !!running;
+}
 function getServiceStatus() {
-	return L.resolveDefault(callServiceList('mosdns'), {}).then(res => {
-		let isRunning = false;
-		try {
-			isRunning = res['mosdns']['instances']['mosdns']['running'];
-		} catch (e) { }
-		return isRunning;
-	});
+	return L.resolveDefault(callServiceList('mosdns'), {}).then(res => isServiceRunning(res));
 }
-
+// 运行状态渲染成只读 input(参考 nikki app.js 的 renderStatus):
+// 由 DummyValue 的 cfgvalue 返回, 轮询时通过 updateStatus 原地更新, 不重建表格。
 function renderStatus(isRunning) {
-	const spanTemp = '<em><span style="color:%s"><strong>%s %s</strong></span></em>';
-	let renderHTML;
-	if (isRunning) {
-		renderHTML = spanTemp.format('green', _('MosDNS'), _('RUNNING'));
-	} else {
-		renderHTML = spanTemp.format('red', _('MosDNS'), _('NOT RUNNING'));
-	}
-
-	return renderHTML;
+	return updateStatus(
+		E('input', { id: 'core_status', style: 'border:unset;font-style:italic;font-weight:bold', readonly: '' }),
+		isRunning
+	);
 }
-
+function updateStatus(element, isRunning) {
+	if (element) {
+		element.style.color = isRunning ? 'green' : 'red';
+		element.value = isRunning ? _('运行中') : _('未运行');
+	}
+	return element;
+}
+// 限时通知封装(5 秒自动消失)
+function notify(msg, type) {
+	ui.addTimeLimitedNotification(null, E('p', msg), 5000, type || 'info');
+}
+// 服务操作(重载/重启): 执行 init 脚本对应命令, 结束后恢复按钮
+function serviceAction(btn, cmd, label) {
+	if (btn) btn.disabled = true;
+	return fs
+		.exec('/etc/init.d/mosdns', [cmd])
+		.then(() => {
+			if (btn) btn.disabled = false;
+			notify(_('mosdns 已%s,新配置已生效').format(label));
+		})
+		.catch(e => {
+			if (btn) btn.disabled = false;
+			notify(_('操作失败: %s').format(e.message), 'error');
+		});
+}
+// 检查核心更新: 启动后台更新脚本, 仅提示不自动重启(需用户自行决定何时重启)
+function doUpdate(btn) {
+	if (btn) btn.disabled = true;
+	return L.resolveDefault(callStartUpdate(), {})
+		.then(res => {
+			if (btn) btn.disabled = false;
+			if (res && (res.success === false || res.error)) {
+				notify(res.error || _('检查更新失败'), 'error');
+				return;
+			}
+			notify(_('已开始后台检查更新, 可点「更新日志」查看进度'), 'info');
+		})
+		.catch(e => {
+			if (btn) btn.disabled = false;
+			notify(_('检查更新失败: %s').format(e.message), 'error');
+		});
+}
+// 显示核心更新日志
+function showUpdateLog() {
+	return L.resolveDefault(callGetUpdateLog(), {})
+		.then(res => {
+			ui.showModal(
+				_('更新日志'),
+				E('pre', { style: 'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;max-height:320px;overflow:auto;white-space:pre-wrap' },
+					(res && res.log) || _('暂无更新日志'))
+			);
+		})
+		.catch(e => notify(_('读取更新日志失败: %s').format(e.message), 'error'));
+}
+// 按需加载 CodeMirror5 与 js-yaml 静态资源, 供配置编辑器使用; render 中调用一次
 async function loadCodeMirrorResources() {
 	const styles = [
 		'/luci-static/resources/codemirror5/theme/dracula.min.css',
 		'/luci-static/resources/codemirror5/addon/lint/lint.min.css',
-		'/luci-static/resources/codemirror5/codemirror.min.css',
+		'/luci-static/resources/codemirror5/codemirror.min.css'
 	];
 	const scripts = [
 		'/luci-static/resources/codemirror5/libs/js-yaml.min.js',
@@ -48,7 +110,7 @@ async function loadCodeMirrorResources() {
 		'/luci-static/resources/codemirror5/addon/display/autorefresh.min.js',
 		'/luci-static/resources/codemirror5/mode/yaml/yaml.min.js',
 		'/luci-static/resources/codemirror5/addon/lint/lint.min.js',
-		'/luci-static/resources/codemirror5/addon/lint/yaml-lint.min.js',
+		'/luci-static/resources/codemirror5/addon/lint/yaml-lint.min.js'
 	];
 	const loadStyles = async () => {
 		for (const href of styles) {
@@ -63,260 +125,118 @@ async function loadCodeMirrorResources() {
 			const script = document.createElement('script');
 			script.src = src;
 			document.head.appendChild(script);
-			await new Promise(resolve => script.onload = resolve);
+			await new Promise(resolve => (script.onload = resolve));
 		}
 	};
 	await loadStyles();
 	await loadScripts();
 }
 
-const callMosdns = rpc.declare({
-	object: 'luci.mosdns',
-	method: 'get_version',
-	expect: { '': {} }
-});
-
 return view.extend({
+	// 加载阶段: 预取核心版本 + 运行状态, 供状态区首屏同步渲染(打开即完整显示)
 	load() {
-		return Promise.all([
-			L.resolveDefault(callMosdns(), null),
-		]);
+		return Promise.all([L.resolveDefault(callMosdns(), null), L.resolveDefault(callServiceList('mosdns'), {})]);
 	},
-
+	// 渲染阶段: Map -> 状态 section(自定义渲染) + 插件配置 section(具名绑定 config)
 	render(data) {
 		let m, s, o;
+		const version = data[0] && data[0].version ? data[0].version : '';
+		const pluginVersion = data[0] && data[0].plugin_version ? data[0].plugin_version : '-';
+		const running = isServiceRunning(data[1] || {});
+		m = new form.Map(
+			'mosdns',
+			_('MosDNS') + ' ' + version,
+			_('MosDNS is a plugin-based DNS forwarder/traffic splitter.')
+		);
 
-		const version = (data[0] && data[0].version) ? data[0].version : '';
-		m = new form.Map('mosdns', _('MosDNS') + ' ' + version,
-			_('MosDNS is a plugin-based DNS forwarder/traffic splitter.'));
-
-		s = m.section(form.TypedSection);
+		// ===== 状态区(规范写法, 参考 nikki app.js): form.TableSection =====
+		// 样式全部由 LuCI 框架提供(table cbi-section-table / cbi-button-*), 无需自定义 CSS。
+		// 版本用只读 Value(load 覆盖返回值, write 空), 状态用 DummyValue 返回 input,
+		// 按钮用 form.Button + inputstyle(action/negative/positive/默认)。
+		// TableSection 的 th/td 由框架生成, 无法在 option 上加 style; 注入 scoped CSS
+		// 让状态表格的标题与内容居中(仅作用于 #cbi-mosdns-status, 不影响其他表格)。
+		// 注意: 版本/状态是 input 元素, input 不继承父级 td 的 text-align,
+		// 必须单独给 input 设 text-align 才会让 1.7.15-r1 / v5.3.4-r15 / 运行中 居中。
+		if (!document.getElementById('mosdns_status_center')) {
+			const styleEl = E('style', { id: 'mosdns_status_center' }, '#cbi-mosdns-status .cbi-section-table th, #cbi-mosdns-status .cbi-section-table td, #cbi-mosdns-status .cbi-section-table input { text-align: center; }');
+			document.head.appendChild(styleEl);
+		}
+		s = m.section(form.TableSection, 'status', _('状态'));
 		s.anonymous = true;
-		s.render = () => {
-			setTimeout(() => {
-				poll.add(() => {
-					return L.resolveDefault(getServiceStatus()).then(res => {
-						const view = document.getElementById('service_status');
-						if (view) {
-							view.innerHTML = renderStatus(res);
-						} else {
-							console.error('Element #service_status not found.');
-						}
-					});
-				});
-			}, 100);
 
-			/* dynamically loading Codemirror resources */
-			loadCodeMirrorResources();
+		o = s.option(form.Value, '_app_version', _('插件版本'));
+		o.readonly = true;
+		o.load = () => pluginVersion;
+		o.write = () => {};
 
-			return E('div', { class: 'cbi-section', id: 'status_bar' }, [
-				E('p', { id: 'service_status' }, _('Collecting data...'))
-			]);
-		};
+		o = s.option(form.Value, '_core_version', _('核心版本'));
+		o.readonly = true;
+		o.load = () => version || '-';
+		o.write = () => {};
 
+		o = s.option(form.DummyValue, '_core_status', _('核心状态'));
+		o.cfgvalue = () => renderStatus(running);
+		// 运行状态轮询: 原地更新 input, 不重建表格
+		poll.add(() =>
+			getServiceStatus().then(r => updateStatus(document.getElementById('core_status'), r))
+		);
+
+		o = s.option(form.Button, '_reload');
+		o.inputstyle = 'action';
+		o.inputtitle = _('重载服务');
+		o.onclick = ev => serviceAction(ev && ev.currentTarget, 'reload', _('重载'));
+
+		o = s.option(form.Button, '_restart');
+		o.inputstyle = 'negative';
+		o.inputtitle = _('重启服务');
+		o.onclick = ev => serviceAction(ev && ev.currentTarget, 'restart', _('重启'));
+
+		o = s.option(form.Button, '_check_update');
+		o.inputstyle = 'positive';
+		o.inputtitle = _('检查更新');
+		o.onclick = ev => doUpdate(ev && ev.currentTarget);
+
+		o = s.option(form.Button, '_update_log');
+		o.inputtitle = _('更新日志');
+		o.onclick = () => showUpdateLog();
+
+		loadCodeMirrorResources();
+
+		// ===== 插件配置区: 保留原有全部配置项, 具名绑定 config section =====
 		s = m.section(form.NamedSection, 'config', 'mosdns');
-
-		s.tab('basic', _('Basic Options'));
-		s.tab('advanced', _('Advanced Options'));
-
-		/* basic */
-		o = s.taboption('basic', form.Flag, 'enabled', _('Enabled'));
+		s.title = _('插件配置');
+		// 总开关, 对应 UCI 的 mosdns.config.enabled
+		o = s.option(form.Flag, 'enabled', _('Enabled'));
 		o.default = o.disabled;
 		o.rmempty = false;
-
-		o = s.taboption('basic', form.Button, '_restart_btn', _('Restart service'),
-			_('mosdns v5 requires a service restart to apply configuration changes.'));
-		o.inputtitle = _('Restart MosDNS');
-		o.inputstyle = 'negative';
-		o.write = function() {};
-		o.remove = function() {};
-		o.onclick = function(ev, section_id) {
-			return fs.exec('/etc/init.d/mosdns', ['restart'])
-				.then(() => {
-					ui.addNotification(null, E('p', _('mosdns has been restarted, the new configuration is now active.')), 'info');
-				})
-				.catch(e => {
-					ui.addNotification(null, E('p', _('Failed to restart: %s').format(e.message)), 'error');
-				});
-		};
-
-		o = s.taboption('basic', form.ListValue, 'configfile', _('Config File'));
+		// 配置模式下拉框, 对应 UCI mosdns.config.configfile。
+		// 固定为 config_custom.yaml: 旧版 /var/etc/mosdns.json 模式已废弃,
+		// 依赖该值的 UI 配置项(监听/日志/缓存/TTL/reject_type65 等)已清理;
+		// 如需调整这些行为应直接改 /etc/mosdns/config_custom.yaml。
+		o = s.option(form.ListValue, 'configfile', _('Config File'));
 		o.value('/etc/mosdns/config_custom.yaml', _('Custom Config'));
 		o.default = '/etc/mosdns/config_custom.yaml';
 		o.rmempty = false;
-
-		o = s.taboption('basic', form.Value, 'listen_port', _('Listen Port'));
-		o.default = '5335';
-		o.datatype = 'port';
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('basic', form.Value, 'listen_address', _('Listen Address'));
-		o.default = '0.0.0.0';
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('basic', form.ListValue, 'log_level', _('Log Level'));
-		o.value('debug', _('Debug'));
-		o.value('info', _('Info'));
-		o.value('warn', _('Warning'));
-		o.value('error', _('Error'));
-		o.default = 'error';
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('basic', form.Value, 'log_file', _('Log File'));
-		o.placeholder = '/var/log/mosdns.log';
-		o.default = '/var/log/mosdns.log';
-		o.depends('configfile', '/var/etc/mosdns.json');
-		o.rmempty = false;
-
-		o = s.taboption('basic', form.Value, 'log_size', _('Log File Size'), _('Set the maximum size of the log file (in MB).'));
-		o.datatype = 'uinteger';
-		o.default = '1';
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('basic', form.Flag, 'redirect', _('DNS Forward'), _('Forward Dnsmasq Domain Name resolution requests to MosDNS'));
+		// 【DNS 转发】把 dnsmasq 的查询转给 mosdns; 无 configfile 依赖, 当前界面可见
+		o = s.option(
+			form.Flag,
+			'redirect',
+			_('DNS Forward'),
+			_('Forward Dnsmasq Domain Name resolution requests to MosDNS')
+		);
 		o.default = false;
-
+		// 【强制 DNS 劫持】仅 firewall4 环境提供, 依赖上面的 redirect 开启; 当前界面可见
 		if (L.hasSystemFeature('firewall4')) {
-			o = s.taboption('basic', form.Flag, 'local_dns_redirect', _('DNS redirect'), _('Force redirect all local DNS queries to MosDNS, a.k.a. DNS Hijacking'));
+			o = s.option(
+				form.Flag,
+				'local_dns_redirect',
+				_('DNS redirect'),
+				_('Force redirect all local DNS queries to MosDNS, a.k.a. DNS Hijacking')
+			);
 			o.default = false;
 			o.depends('redirect', '1');
 		}
-
-		/* advanced */
-		o = s.taboption('advanced', form.Value, 'concurrent', _('Concurrent'),
-			_('DNS query request concurrency, The number of upstream DNS servers that are allowed to initiate requests at the same time'));
-		o.datatype = 'and(uinteger,min(1),max(3))';
-		o.default = '2';
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Value, 'idle_timeout', _('Idle Timeout'),
-			_('DoH/TCP/DoT Connection Multiplexing idle timeout (default 30 seconds)'));
-		o.datatype = 'and(uinteger,min(1))';
-		o.default = '30';
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Flag, 'enable_pipeline', _('TCP/DoT Connection Multiplexing'),
-			_('Enable TCP/DoT RFC 7766 new Query Pipelining connection multiplexing mode'));
-		o.rmempty = false;
-		o.default = false;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Flag, 'insecure_skip_verify', _('Disable TLS Certificate'),
-			_('Disable TLS Servers certificate validation, Can be useful if system CA certificate expires or the system time is out of order'));
-		o.rmempty = false;
-		o.default = false;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Flag, 'enable_ecs_remote',
-			_('Enable EDNS client subnet'));
-		o.rmempty = false;
-		o.default = false;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Value, 'remote_ecs_ip', _('IP Address'),
-			_('Please provide the IP address you use when accessing foreign websites. This IP subnet (0/24) will be used as the ECS address for Remote / Streaming Media DNS requests') +
-			_('This feature is typically used when using a self-built DNS server as an Remote / Streaming Media DNS upstream (requires support from the upstream server)'));
-		o.datatype = 'ipaddr';
-		o.depends('enable_ecs_remote', '1');
-
-		o = s.taboption('advanced', form.Flag, 'dns_leak', _('Prevent DNS Leaks'),
-			_('Enable this option fallback policy forces forwarding to remote DNS'));
-		o.rmempty = false;
-		o.default = false;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Flag, 'cache', _('Enable DNS Cache'));
-		o.rmempty = false;
-		o.default = false;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Value, 'cache_size', _('DNS Cache Size'));
-		o.datatype = 'and(uinteger,min(0))';
-		o.default = 8000;
-		o.depends('cache', '1');
-
-		o = s.taboption('advanced', form.Value, 'lazy_cache_ttl', _('Lazy Cache TTL'),
-			_('Lazy cache survival time (in second). To disable Lazy Cache, please set to 0.'));
-		o.datatype = 'and(uinteger,min(0))';
-		o.default = 86400;
-		o.depends('cache', '1');
-
-		o = s.taboption('advanced', form.Flag, 'prefetch', _('Cache Prefetching'),
-			_('Proactively refresh hot cache entries in the background before they expire.'));
-		o.rmempty = false;
-		o.default = false;
-		o.depends('cache', '1');
-
-		o = s.taboption('advanced', form.Value, 'prefetch_before_expire', _('Prefetch Before Expire'),
-			_('Prefetch when the remaining TTL is less than this value (in seconds).'));
-		o.datatype = 'and(uinteger,min(1))';
-		o.default = 10;
-		o.depends('prefetch', '1');
-
-		o = s.taboption('advanced', form.Value, 'prefetch_min_hits', _('Prefetch Min Hits'),
-			_('Minimum cache hits required since the last refresh to trigger a prefetch.'));
-		o.datatype = 'and(uinteger,min(1))';
-		o.default = 3;
-		o.depends('prefetch', '1');
-
-		o = s.taboption('advanced', form.Value, 'prefetch_scan_interval', _('Prefetch Scan Interval'),
-			_('Interval for the background thread to scan the cache for prefetching (in seconds).'));
-		o.datatype = 'and(uinteger,min(1))';
-		o.default = 5;
-		o.depends('prefetch', '1');
-
-		o = s.taboption('advanced', form.Flag, 'dump_file', _('Cache Dump'),
-			_('Save the cache locally and reload the cache dump on the next startup'));
-		o.rmempty = false;
-		o.default = false;
-		o.depends('cache', '1');
-
-		o = s.taboption('advanced', form.Value, 'dump_interval',
-			_('Auto Save Cache Interval'));
-		o.datatype = 'and(uinteger,min(0))';
-		o.default = 3600;
-		o.depends('dump_file', '1');
-
-		o = s.taboption('advanced', form.Value, 'minimal_ttl', _('Minimum TTL'),
-			_('Modify the Minimum TTL value (seconds) for DNS answer results, 0 indicating no modification'));
-		o.datatype = 'and(uinteger,min(0),max(604800))';
-		o.default = 0;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Value, 'maximum_ttl', _('Maximum TTL'),
-			_('Modify the Maximum TTL value (seconds) for DNS answer results, 0 indicating no modification'));
-		o.datatype = 'and(uinteger,min(0),max(604800))';
-		o.default = 0;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Flag, 'reject_type65', _('Disable RR Type 65 (HTTPS/SVCB)'),
-			_('Block DNS RR Type 65 records (HTTPS/SVCB, used for HTTP/3, ECH, etc.), force using only A/AAAA records.'));
-		o.default = 0;
-		o.depends('configfile', '/var/etc/mosdns.json');
-
-		o = s.taboption('advanced', form.Flag, 'adblock', _('Enable DNS ADblock'),
-			_('Download rule sources into /etc/mosdns/rule/ for your custom config to reference.'));
-		o.depends('configfile', '/etc/mosdns/config_custom.yaml');
-		o.default = false;
-
-		o = s.taboption('advanced', form.DynamicList, 'ad_source', _('ADblock Source'),
-			_('When using custom rule sources, please use rule types supported by MosDNS (domain list or AdGuardHome rules).') +
-			'<br>' +
-			_('Support for local files, such as: file:///var/mosdns/example.txt'));
-		o.depends('adblock', '1');
-		o.default = 'https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt';
-		o.value('https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt', 'anti-AD');
-		o.value('https://raw.githubusercontent.com/Cats-Team/AdRules/main/mosdns_adrules.txt', 'Cats-Team/AdRules');
-		o.value('https://raw.githubusercontent.com/neodevpro/neodevhost/master/domain', 'NEO DEV HOST');
-
-		o = s.taboption('advanced', form.Value, 'github_proxy', _('GitHub Proxy'),
-			_('Update rule files with GitHub Proxy, leave blank to disable proxy downloads.'));
-		o.value('https://gh-proxy.com', _('https://gh-proxy.com'));
-		o.rmempty = true;
-		o.default = '';
-		o.depends('adblock', '1');
-
-		/* configuration */
+		// 延迟 600ms 后把 _custom textarea 转成 CodeMirror 编辑器(等 LuCI 渲染完 DOM)
 		let configeditor = null;
 		setTimeout(() => {
 			const textarea = document.getElementById('widget.cbid.mosdns.config._custom');
@@ -334,27 +254,35 @@ return view.extend({
 				});
 			}
 		}, 600);
-		o = s.taboption('basic', form.TextValue, '_custom', _('Configuration Editor'),
-			_('This is the content of the file \'/etc/mosdns/config_custom.yaml\' from which your MosDNS configuration will be generated. \
-			Only accepts configuration content in yaml format.'));
+		// 【配置编辑器】直接读写 /etc/mosdns/config_custom.yaml;
+		// write 时取 CodeMirror 的当前内容, 有变化才写盘, 写完重启 mosdns 并刷新页面。
+		o = s.option(
+			form.TextValue,
+			'_custom',
+			_('Configuration Editor'),
+			_(
+				"This is the content of the file '/etc/mosdns/config_custom.yaml' from which your MosDNS configuration will be generated. \
+   Only accepts configuration content in yaml format."
+			)
+		);
 		o.rows = 25;
 		o.depends('configfile', '/etc/mosdns/config_custom.yaml');
 		o.cfgvalue = section_id => fs.trimmed('/etc/mosdns/config_custom.yaml');
-		o.write = function(section_id, formvalue) {
+		o.write = function (section_id, formvalue) {
 			if (configeditor) {
 				const editorContent = configeditor.getValue();
 				if (editorContent === formvalue) {
 					return;
 				}
-				return fs.write('/etc/mosdns/config_custom.yaml', editorContent.trim().replace(/\r\n/g, '\n') + '\n')
+				return fs
+					.write('/etc/mosdns/config_custom.yaml', editorContent.trim().replace(/\r\n/g, '\n') + '\n')
 					.then(i => fs.exec('/etc/init.d/mosdns', ['restart']))
 					.then(() => window.location.reload())
 					.catch(e => {
-						ui.addNotification(null, E('p', _('Unable to save contents: %s').format(e.message)));
+						ui.addTimeLimitedNotification(null, E('p', _('Unable to save contents: %s').format(e.message)), 5000);
 					});
 			}
 		};
-
 		return m.render();
 	}
 });

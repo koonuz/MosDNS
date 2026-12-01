@@ -26,6 +26,14 @@
 			"path": "mosdns/rules"
 		}
 	},
+	"admin/services/mosdns/subscriptions": {
+		"title": "Subscriptions",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "mosdns/subscriptions"
+		}
+	},
 	"admin/services/mosdns/statistics": {
 		"title": "Statistics",
 		"order": 25,

@@ -30,6 +30,8 @@
 					"get_update_log",
 					"get_version",
 					"print_log",
+					"rule_list",
+					"rule_update_log",
 					"start_update"
 				]
 			},
@@ -45,7 +47,7 @@
 			},
 			"ubus": {
 				"file": [ "write" ],
-				"luci.mosdns": [ "clear_query_logs" ]
+				"luci.mosdns": [ "clear_query_logs", "rule_auto_update", "rule_delete", "rule_save", "rule_update" ]
 			},
 			"uci": [ "mosdns" ]
 		}

@@ -1,0 +1,711 @@
+// ============================================================================
+// MosDNS LuCI 视图脚本 —— 对应菜单「Subscriptions」(规则订阅)
+// 从 basic.js 的高级选项拆分而来, 独立管理规则订阅表格。
+// 文件结构:
+//   ① require 依赖   ② 后端 RPC 声明   ③ 暂存逻辑 / 编辑弹窗 / 表格渲染
+//   ④ view.extend(保存语义 + 表格挂载)
+// 重要约定: 规则改动先存内存 rulePending, 只有点「保存并应用」才提交到后端 UCI;
+// 「保存」只退出编辑聚焦态并重建表格, 不提交暂存; 刷新页面即丢弃未保存暂存。
+// ============================================================================
+'use strict';
+'require form';
+'require rpc';
+'require ui';
+'require view';
+// ---------------- 后端 RPC 接口声明 ----------------
+// object/method 对应 /usr/share/rpcd/ucode/luci.mosdns 中的同名方法
+// 列出全部规则元数据 + 规则文件 mtime + mosdns 启动时间
+const callRuleList = rpc.declare({ object: 'luci.mosdns', method: 'rule_list', expect: { '': {} } });
+// 新增/更新一条规则(id 相同则覆盖)
+const callRuleSave = rpc.declare({ object: 'luci.mosdns', method: 'rule_save', params: ['rule'], expect: { '': {} } });
+// 删除一条规则, 同时删除对应的订阅文件
+const callRuleDelete = rpc.declare({
+	object: 'luci.mosdns',
+	method: 'rule_delete',
+	params: ['id'],
+	expect: { '': {} }
+});
+// 触发规则下载; id 可为单条 id / 'all' / 逗号分隔的多个 id
+const callRuleUpdate = rpc.declare({
+	object: 'luci.mosdns',
+	method: 'rule_update',
+	params: ['id'],
+	expect: { '': {} }
+});
+// 轮询后台更新日志(返回 log 文本与 running 标志)
+const callRuleLog = rpc.declare({ object: 'luci.mosdns', method: 'rule_update_log', expect: { '': {} } });
+
+// 规则类型代码 -> 中文显示名(domain/ip/ptr/hosts)
+function ruleTypeName(t) {
+	const m = { domain: '域名', ip: 'IP', ptr: 'PTR', hosts: 'Hosts' };
+	return m[t] || '其他';
+}
+// Unix 秒 -> YYYY/MM/DD HH:MM 显示格式
+function ruleTimeFmt(sec) {
+	if (!sec) return '-';
+	const d = new Date(sec * 1000);
+	const p = n => (n < 10 ? '0' : '') + n;
+	return (
+		d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
+	);
+}
+// 规则条数格式化: 规则文件不存在时显示 '-'
+function ruleCountFmt(c, exists) {
+	return exists ? (c || 0).toLocaleString() : '-';
+}
+// 未保存的暂存变更: { id: { op:'save'|'del', rule:完整规则对象 } }
+// 覆盖勾选框/编辑/新增/删除四类操作, 只有点页面底部"保存并应用"时
+// form.parse()->flush 才真正写入后端。
+// 仅存于内存: 刷新页面即丢弃未保存的暂存(回到已保存状态), 与 LuCI
+// 其他页面"未保存修改刷新即重置"的行为一致; 点「重置」同样清空。
+let rulePending = {};
+// 编辑/新增确认后的「聚焦行」: 该行隐藏更新按钮(只留编辑/撤销), 其他行整行蒙灰不可操作。
+// 与 rulePending 同为文件级(暂存函数 ruleStageSave 在闭包外, 需共享此变量)。
+let editFocusId = null;
+// 规则表格刷新钩子: LuCI 基类 handleSave 只写 UCI、不重渲染 DOM,
+// 清除编辑聚焦态后必须主动重建表格, 否则蒙层/隐藏按钮会残留在旧 DOM 上。
+let ruleMgrRefresh = null;
+// 暂存项数量, 用于表格顶部「有 N 项未保存的更改」提示
+function rulePendingCount() {
+	return Object.keys(rulePending).length;
+}
+// 勾选变更: 暂存为一次整条规则 save(含目标 enabled); 勾回后端原值且暂存内容
+// 与后端一致时撤销暂存, 避免来回拨动勾选留下无效待提交项
+function ruleSetPending(id, rule, enabled) {
+	const p = rulePending[id];
+	if (!!rule.enabled === !!enabled) {
+		const same =
+			!p ||
+			(p.op === 'save' &&
+				['name', 'type', 'file', 'url', 'filter'].every(k => String(p.rule[k] || '') === String(rule[k] || '')) &&
+				String(p.rule.update_time || '') === String(rule.update_time || ''));
+		if (same) {
+			delete rulePending[id];
+			ruleUpdatePendingHint();
+			return;
+		}
+	}
+	rulePending[id] = { op: 'save', rule: Object.assign({}, rule, { enabled: !!enabled }) };
+	ruleUpdatePendingHint();
+}
+// 编辑/新增弹窗: "确定"只把整条规则写入暂存区; 若改名(旧 id != 新 id),
+// 旧记录在后端仍存在(rule_save 按 id upsert), 同时暂存删除旧 id
+function ruleStageSave(rule, oldId, isNew) {
+	if (oldId && oldId !== rule.id && !(rulePending[oldId] && rulePending[oldId].op === 'del'))
+		rulePending[oldId] = { op: 'del', rule: { id: oldId } };
+	rulePending[rule.id] = { op: 'save', rule: rule, isNew: !!isNew };
+	editFocusId = rule.id; // 进入编辑聚焦态
+	ruleUpdatePendingHint();
+}
+// 删除: 只标记待删除, 点"保存并应用"才真正移除记录
+function ruleStageDelete(id) {
+	rulePending[id] = { op: 'del', rule: { id: id } };
+	ruleUpdatePendingHint();
+}
+function ruleUpdatePendingHint() {
+	const el = document.getElementById('mosdns_rule_pending_hint');
+	if (!el) return;
+	const n = rulePendingCount();
+	el.textContent = n ? _('● 有 %d 项未保存的更改, 请点页面底部"保存并应用"').format(n) : '';
+	el.style.color = n ? '#c8791a' : '#888';
+}
+// 把 rulePending 里的全部暂存一次性提交到后端; 只由「保存并应用」调用,「保存」不调用
+function ruleFlushPending() {
+	const ids = Object.keys(rulePending);
+	if (ids.length === 0) return Promise.resolve();
+	const jobs = ids.map(id => {
+		const p = rulePending[id];
+		const req =
+			p.op === 'del'
+				? callRuleDelete(id)
+				: callRuleSave({
+						id: p.rule.id,
+						name: p.rule.name,
+						type: p.rule.type,
+						file: p.rule.file,
+						url: p.rule.url,
+						filter: p.rule.filter,
+						enabled: !!p.rule.enabled,
+						update_time: p.rule.update_time,
+						last_update: p.rule.last_update || 0
+					});
+		return req
+			.then(res => {
+				if (res && res.error) throw new Error(res.error);
+				return id;
+			})
+			.catch(e => e);
+	});
+	return Promise.all(jobs).then(results => {
+		let ok = 0;
+		const errs = [];
+		const newIds = [];
+		results.forEach((r, i) => {
+			if (r instanceof Error) {
+				errs.push(r.message);
+				return;
+			}
+			// 记录本次新增且保存成功的规则 id, 提交后自动下载其订阅文件
+			const p = rulePending[ids[i]];
+			if (p && p.isNew) newIds.push(p.rule.id);
+			ok++;
+			delete rulePending[ids[i]];
+		});
+		ruleUpdatePendingHint();
+		editFocusId = null; // 提交完成(成功项已落盘), 退出编辑聚焦态
+		if (errs.length)
+			ui.addTimeLimitedNotification(null, E('p', _('更改保存失败: %s').format(errs.join('; '))), 5000, 'error');
+		else if (ok) {
+			ui.addTimeLimitedNotification(null, E('p', _('已保存 %d 项更改').format(ok)), 5000, 'info');
+			// 首次新增的订阅规则: 保存落盘后一次性批量下载(后端支持逗号分隔多 id, 避免锁冲突)
+			if (newIds.length) {
+				const rid = newIds.join(',');
+				L.resolveDefault(callRuleUpdate(rid), {}).then(res => {
+					if (!res || res.error || res.success === false)
+						ui.addTimeLimitedNotification(
+							null,
+							E('p', _('新增规则自动下载失败: %s').format((res && res.error) || _('未知错误'))),
+							5000,
+							'error'
+						);
+					else
+						ui.addTimeLimitedNotification(
+							null,
+							E('p', _('已开始下载 %d 条新增订阅规则').format(res.count || newIds.length)),
+							5000,
+							'info'
+						);
+				});
+			}
+		}
+	});
+}
+
+// 轮询后端更新日志直到 running=false, 结束后把结果交给 doneCb(通常是 refresh)
+function ruleMgrPollLog(logPre, doneCb) {
+	return L.resolveDefault(callRuleLog(), {}).then(res => {
+		if (res && res.log != null) {
+			logPre.textContent = res.log || _('(暂无输出)');
+			logPre.scrollTop = logPre.scrollHeight;
+		}
+		if (res && !res.running) {
+			doneCb(res);
+		} else {
+			window.setTimeout(() => ruleMgrPollLog(logPre, doneCb), 1500);
+		}
+	});
+}
+
+function ruleMgrEditModal(rule, onSaved) {
+	const isEdit = !!rule;
+	const typeSel = E('select', { class: 'cbi-input-select' });
+	[
+		['domain', '域名'],
+		['ip', 'IP']
+	].forEach(t => {
+		const op = E('option', { value: t[0] }, t[1]);
+		if (rule && rule.type === t[0]) op.selected = true;
+		typeSel.appendChild(op);
+	});
+	const urlIn = E('input', {
+		type: 'text',
+		class: 'cbi-input-text',
+		value: rule ? rule.url : '',
+		placeholder: 'https://.../gfw.txt (仅支持 .txt; 留空表示手动维护)'
+	});
+	const nameIn = E('input', {
+		type: 'text',
+		class: 'cbi-input-text',
+		value: rule ? rule.file : '',
+		placeholder: '留空自动取 URL 文件名; 填 ABC 自动补全为 ABC.txt'
+	});
+	// URL 变化且名称为空时, 自动填入 URL 路径中的原始文件名
+	const urlBasename = u => {
+		const path = String(u || '')
+			.split('?')[0]
+			.split('#')[0];
+		return path.split('/').pop() || '';
+	};
+	urlIn.addEventListener('change', () => {
+		if (!nameIn.value.trim()) {
+			const base = urlBasename(urlIn.value.trim());
+			if (base) nameIn.value = base;
+		}
+	});
+	const timeIn = E('input', {
+		type: 'text',
+		class: 'cbi-input-text',
+		value: String(rule ? rule.update_time || '04:30' : '04:30'),
+		placeholder: '04:30 或 04:30,16:00'
+	});
+	const autoCb = E('input', { type: 'checkbox' });
+	autoCb.checked = rule ? !!rule.enabled : true;
+	// 弹窗内容不在 form / cbi-section 上下文里, 主题的 .cbi-value 布局规则不命中,
+	// 且该主题的 padding 只给 .td/.th 等特定 class; 结果就是标签与输入框零间距粘连。
+	// 这里用独立作用域 CSS 显式定义行、标签、输入框、说明文字的间距, 不依赖主题。
+	const MODAL_CSS = [
+		'.mosdns-rule-form{box-sizing:border-box;min-width:380px;padding:6px 4px 2px}',
+		'.mosdns-rule-form .mosdns-rf-row{display:flex;align-items:flex-start;gap:14px;margin:0 0 12px}',
+		'.mosdns-rule-form .mosdns-rf-label{flex:0 0 118px;width:118px;box-sizing:border-box;text-align:right;padding-top:7px;font-weight:600;white-space:nowrap}',
+		'.mosdns-rule-form .mosdns-rf-field{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}',
+		'.mosdns-rule-form .mosdns-rf-field input[type=text],.mosdns-rule-form .mosdns-rf-field input[type=number],.mosdns-rule-form .mosdns-rf-field select{width:100%;box-sizing:border-box;margin:0}',
+		'.mosdns-rule-form .mosdns-rf-hint{color:#888;font-size:11px;line-height:1.4;margin-top:4px;white-space:normal}',
+		'.mosdns-rule-form .mosdns-rf-check{display:flex;align-items:center;gap:8px;padding-top:5px;flex-wrap:wrap}',
+		'.mosdns-rule-form .mosdns-rf-footer{margin-top:4px;padding-top:12px;border-top:1px solid rgba(127,127,127,.25);text-align:right}'
+	].join('');
+	const st = document.createElement('style');
+	st.textContent = MODAL_CSS;
+	const hint = t => E('small', { class: 'mosdns-rf-hint' }, _(t));
+	const row = (label, input, desc) =>
+		E('div', { class: 'mosdns-rf-row' }, [
+			E('label', { class: 'mosdns-rf-label' }, _(label)),
+			E('div', { class: 'mosdns-rf-field' }, desc ? [input, hint(desc)] : [input])
+		]);
+	// 与勾选框统一: 弹窗"确定"只把整条规则写入暂存区, 点页面底部"保存并应用"才写后端
+	const save = () => {
+		const u = urlIn.value.trim();
+		// URL 仅限 .txt 格式的规则文件; 存量规则的 URL 保持不变时豁免
+		// (兼容早期 china_domain 的 accelerated-domains.china.conf 源)
+		const urlChanged = !rule || rule.url !== u;
+		if (urlChanged && !/^https?:\/\/[^\s]+\.txt(\?|#|$)/i.test(u)) {
+			ui.addTimeLimitedNotification(null, E('p', _('URL 仅支持下载 .txt 格式的规则文件')), 5000, 'error');
+			return;
+		}
+		// 名称留空 → 取 URL 原始文件名; 填了 → 自动补全 .txt 后缀
+		const raw = nameIn.value.trim();
+		let f = raw ? raw : urlBasename(u);
+		if (!f) {
+			ui.addTimeLimitedNotification(null, E('p', _('无法从 URL 解析文件名, 请填写名称')), 5000, 'error');
+			return;
+		}
+		if (!/\.txt$/i.test(f)) f = f + '.txt';
+		if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.txt$/i.test(f)) {
+			ui.addTimeLimitedNotification(
+				null,
+				E('p', _('名称(文件名)只能包含字母数字 . _ - 且以 .txt 结尾')),
+				5000,
+				'error'
+			);
+			return;
+		}
+		const ut = timeIn.value.trim();
+		if (!/^([01]?\d|2[0-3]):[0-5]\d(, *([01]?\d|2[0-3]):[0-5]\d)*$/.test(ut)) {
+			ui.addTimeLimitedNotification(null, E('p', _('更新时间格式应为 HH:MM, 多个时刻用英文逗号分隔')), 5000, 'error');
+			return;
+		}
+		const newRule = {
+			id: rule ? rule.id : f,
+			file: f,
+			name: f,
+			type: typeSel.value,
+			url: u,
+			filter: rule ? rule.filter : '',
+			enabled: autoCb.checked,
+			update_time: ut,
+			last_update: rule ? rule.last_update || 0 : 0
+		};
+		ruleStageSave(newRule, rule ? rule.id : null, !rule);
+		ui.hideModal();
+		ui.addTimeLimitedNotification(null, E('p', _('更改已暂存, 点页面底部"保存并应用"后生效')), 5000, 'info');
+		onSaved();
+	};
+	// 新版 LuCI 的 ui.showModal(title, children, ...classes) 没有 buttons 参数,
+	// 按钮必须作为 children 的一部分放进 div.right, 并用函数型 click attrs 注册事件。
+	const footer = E('div', { class: 'right mosdns-rf-footer' }, [
+		E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
+		' ',
+		E('button', { class: 'btn cbi-button-positive important', click: save }, _('确定'))
+	]);
+	const body = E('div', { class: 'mosdns-rule-form' }, [
+		st,
+		row('类型', typeSel, '规则类型'),
+		row('URL', urlIn, '规则的下载地址; 仅支持 .txt 格式的规则文件'),
+		row('文件名', nameIn, '规则下载后保存的文件名; 留空自动取 URL 中的文件名; 填 ABC 自动补全为 ABC.txt'),
+		row('更新时间（每天）', timeIn, '每天在此时刻自动下载更新; 多个时刻用英文逗号分隔, 如 04:30,16:00'),
+		row(
+			'自动更新',
+			E('div', { class: 'mosdns-rf-check' }, [autoCb, hint('勾选并保存后, 每天按上面的时刻自动下载更新')]),
+			null
+		),
+		footer
+	]);
+	ui.showModal(isEdit ? _('编辑规则') : _('新增订阅规则'), body);
+}
+
+// initialData: 由 view.load() 预取的首屏规则数据; 有则同步渲染(页面打开即完整显示),
+// 无则异步拉取。后续刷新(保存/更新/重置后)仍走异步 refresh()。
+function ruleManagerPanel(initialData) {
+	// 标题与描述也放进本容器内同步构建(不再交给 Map 的 title/description 渲染),
+	// 否则 LuCI 会先渲染 Map 标题, 再把本容器作为 option 异步挂载, 造成「先标题、后表格」的分段观感。
+	const wrap = E('div', { id: 'mosdns_rule_mgr' });
+	let updating = false;
+	// 「更新」两段式确认: 第一次点击变红底「确认」, 再点才真正更新; 5 秒不点自动还原
+	let confirmId = null;
+	let confirmBtn = null; // 处于确认态的按钮 DOM, 还原时需要把它的文案/颜色恢复
+	let confirmEdit = null; // 确认态期间同步禁用/蒙灰的同行「编辑」「删除」按钮
+	let confirmDel = null;
+	let confirmTimer = null;
+	const resetConfirm = () => {
+		if (confirmTimer) {
+			window.clearTimeout(confirmTimer);
+			confirmTimer = null;
+		}
+		if (confirmBtn) {
+			confirmBtn.textContent = _('更新');
+			confirmBtn.style.background = '#28a745';
+			confirmBtn.style.borderColor = '#28a745';
+			confirmBtn = null;
+		}
+		// 还原确认态期间被禁用蒙灰的编辑/删除按钮
+		if (confirmEdit) {
+			confirmEdit.disabled = false;
+			confirmEdit.style.opacity = '';
+			confirmEdit = null;
+		}
+		if (confirmDel) {
+			confirmDel.disabled = false;
+			confirmDel.style.opacity = '';
+			confirmDel = null;
+		}
+		confirmId = null;
+	};
+	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)
+	const renderRules = res => {
+		// 合并暂存显示: 待删除的行隐藏, 待保存的用暂存值覆盖, 纯新增(后端暂无)的插入
+		const backend = ((res && res.rules) || []).filter(r => r.url && String(r.url).trim() !== '');
+		const rules = [];
+		backend.forEach(r => {
+			const p = rulePending[r.id];
+			// 待删除行不隐藏, 标记后灰显展示, 与"已删除"区分开
+			if (p && p.op === 'del') {
+				rules.push(Object.assign({}, r, { _pendingDel: true }));
+				return;
+			}
+			rules.push(p && p.op === 'save' ? Object.assign({}, r, p.rule) : r);
+		});
+		Object.keys(rulePending).forEach(id => {
+			const p = rulePending[id];
+			if (p.op === 'save' && !rules.some(r => r.id === id))
+				rules.push(Object.assign({ count: 0, exists: false, mtime: 0, _new: !!p.isNew }, p.rule));
+		});
+		wrap.innerHTML = '';
+		// 标题与描述随表格一起同步渲染, 保证页面一次成型(不依赖 Map 的分段挂载)。
+		wrap.appendChild(E('h2', { name: 'content' }, _('Rule Subscriptions')));
+		wrap.appendChild(
+			E('div', { class: 'cbi-map-descr' }, _('Manage subscription rule files downloaded into /etc/mosdns/rule/.'))
+		);
+		wrap.appendChild(buildUI(rules, Number(res && res.mosdns_start) || 0));
+		ruleUpdatePendingHint();
+	};
+	const refresh = () => {
+		return L.resolveDefault(callRuleList(), {})
+			.then(renderRules)
+			.catch(e => {
+				wrap.innerHTML = '';
+				wrap.appendChild(E('p', { style: 'color:red' }, _('规则列表加载失败: %s').format(e.message)));
+			});
+	};
+	ruleMgrRefresh = refresh; // 暴露给 handleSave: 点「保存」后强制重建表格
+	const startUpdate = (id, btn) => {
+		if (updating) return;
+		updating = true;
+		if (btn) btn.disabled = true;
+		L.resolveDefault(callRuleUpdate(id), {})
+			.then(res => {
+				if (!res || res.error || res.success === false) {
+					updating = false;
+					if (btn) btn.disabled = false;
+					ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('更新请求失败')), 5000, 'error');
+					return;
+				}
+				ui.addTimeLimitedNotification(
+					null,
+					E('p', _('已开始后台更新 %d 条规则...').format(res.count || 0)),
+					5000,
+					'info'
+				);
+				const logPre = wrap.querySelector('#mosdns_rule_log');
+				if (logPre) logPre.style.display = 'block';
+				ruleMgrPollLog(logPre || E('pre'), () => {
+					updating = false;
+					refresh();
+				});
+				if (!logPre) {
+					const timer = window.setInterval(() => {
+						const lp = wrap.querySelector('#mosdns_rule_log');
+						if (lp) {
+							lp.style.display = 'block';
+							clearInterval(timer);
+						}
+					}, 300);
+				}
+			})
+			.catch(e => {
+				updating = false;
+				if (btn) btn.disabled = false;
+				ui.addTimeLimitedNotification(null, E('p', _('更新失败: %s').format(e.message)), 5000, 'error');
+			});
+	};
+	const buildUI = (rules, mosdnsStart) => {
+		const box = E('div', {});
+		// bootstrap 主题的 padding 只作用于 .td/.th class (LuCI 用 div 模拟表格),
+		// 原生 td/th 不匹配; 叠加全局 border-spacing:0 会导致相邻列零间距、内容粘连。
+		// 这里补一段作用域 CSS, 显式给单元格加间距并禁止折行。
+		const st = document.createElement('style');
+		st.textContent = [
+			'.mosdns-rule-table th,.mosdns-rule-table td{padding:6px 10px;vertical-align:middle;white-space:nowrap}',
+			'.mosdns-rule-table th{text-align:left;font-weight:600}',
+			'.mosdns-rule-table td{border-top:1px solid rgba(127,127,127,.18)}'
+		].join('');
+		box.appendChild(st);
+		const head = E('div', { style: 'display:flex;gap:8px;margin-bottom:8px;align-items:center;flex-wrap:wrap' }, [
+			E(
+				'button',
+				{ class: 'cbi-button cbi-button-add', click: () => ruleMgrEditModal(null, refresh) },
+				'+ ' + _('新增订阅规则')
+			),
+			E(
+				'button',
+				{
+					class: 'cbi-button cbi-button-positive important',
+					title: _('更新所有配置了下载地址的规则; 勾选"自动更新"仅控制定时任务'),
+					click: ev => startUpdate('all', ev.target)
+				},
+				_('更新全部规则')
+			),
+			E(
+				'span',
+				{ style: 'font-size:12px;color:#888' },
+				_(
+					'所有更改需点页面底部"保存并应用"后生效; 删除规则会一并删除对应订阅文件(即使该文件仍被 mosdns 配置引用; config 引用行不会改动)'
+				)
+			),
+			E('span', { id: 'mosdns_rule_pending_hint', style: 'font-size:12px;font-weight:bold' }, '')
+		]);
+		box.appendChild(head);
+		const tbl = E('table', { class: 'table cbi-table mosdns-rule-table' });
+		tbl.appendChild(
+			E(
+				'thead',
+				{},
+				E('tr', {}, [
+					E('th', { style: 'text-align:center' }, _('规则状态')),
+					E('th', { style: 'text-align:center' }, _('自动更新')),
+					E('th', { style: 'text-align:center' }, _('类型')),
+					E('th', { style: 'text-align:center' }, _('文件名')),
+					E('th', {}, _('URL')),
+					E('th', { style: 'text-align:center' }, _('规则数')),
+					E('th', { style: 'text-align:center' }, _('定时更新')),
+					E('th', { style: 'text-align:center' }, _('最后更新时间')),
+					E('th', {})
+				])
+			)
+		);
+		const tbody = E('tbody', {});
+		rules.forEach(r => {
+			const pend = r._pendingDel ? { op: 'del' } : rulePending[r.id];
+			// 编辑聚焦态: 焦点行(正在编辑/新增的待应用行)独占操作, 其他行整行蒙灰且不可操作
+			const isFocus = !!editFocusId && r.id === editFocusId && !!pend && pend.op === 'save';
+			const otherLocked = !!editFocusId && !isFocus;
+			// 蒙灰不再作用于整行: 仅给内容单元格降透明度, "(待删除)"标记与"撤销"按钮保持原色
+			const dim = pend && pend.op === 'del' ? 'opacity:.45;' : '';
+			const tr = E('tr', { class: 'cbi-rowstyle', style: otherLocked ? 'opacity:.45' : '' });
+			const cb = E('input', { type: 'checkbox' });
+			cb.checked = !!r.enabled;
+			cb.disabled = !r.url || (pend && pend.op === 'del') || otherLocked;
+			cb.addEventListener('change', () => {
+				ruleSetPending(r.id, r, cb.checked); // 只暂存, 等"保存并应用"提交
+			});
+			// 规则状态: mosdns v5 需重启才 reload 规则文件。最近一次启动/重启时间晚于
+			// 该文件 mtime(即界面显示的"最后更新时间")则视为已生效, 否则需重启。
+			const effective = !!r.mtime && mosdnsStart > 0 && Number(r.mtime) <= mosdnsStart;
+			const statusTip = !mosdnsStart
+				? _('mosdns 未运行')
+				: effective
+					? _('mosdns 已加载当前规则文件')
+					: _('规则文件晚于 mosdns 启动时间, 需重启 mosdns 加载');
+			tr.appendChild(
+				E(
+					'td',
+					{ style: 'text-align:center' },
+					E(
+						'span',
+						{
+							style: 'color:' + (effective ? '#28a745' : '#c8791a') + ';font-weight:600',
+							title: statusTip
+						},
+						effective ? _('已生效') : _('未生效')
+					)
+				)
+			);
+			tr.appendChild(E('td', { style: 'text-align:center' }, cb));
+			tr.appendChild(E('td', { style: dim + 'text-align:center' }, ruleTypeName(r.type)));
+			tr.appendChild(
+				E(
+					'td',
+					{ style: 'font-family:monospace;font-size:12px;text-align:center' },
+					pend
+						? [
+								// 删除线与蒙灰只作用文件名, "(待删除)"标记本身不受影响
+								E('span', { style: pend.op === 'del' ? 'opacity:.45;text-decoration:line-through' : '' }, r.file),
+								E(
+									'span',
+									{ style: 'color:#c8791a;font-size:11px;margin-left:4px' },
+									pend.op === 'del' ? '(待删除)' : '(待应用)'
+								)
+							]
+						: r.file
+				)
+			);
+			const urlTd = E(
+				'td',
+				{ style: dim + 'max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px' },
+				r.url || '-'
+			);
+			urlTd.title = r.url || '';
+			tr.appendChild(urlTd);
+			tr.appendChild(E('td', { style: dim + 'text-align:center' }, ruleCountFmt(r.count, r.exists)));
+			tr.appendChild(E('td', { style: dim + 'text-align:center' }, r.update_time || '04:30'));
+			tr.appendChild(E('td', { style: dim + ';text-align:center' }, ruleTimeFmt(r.mtime)));
+			// 注意: E() 会把函数型 attrs 注册为同名事件(addEventListener)。
+			// 不能给按钮的 click 属性直接赋值, 那只是覆盖原生 click() 方法, 点击不会触发。
+			const updBtn = E(
+				'button',
+				{
+					class: 'cbi-button cbi-button-apply',
+					style: 'margin-right:4px;background:#28a745;border-color:#28a745;color:#fff',
+					click: () => {
+						if (updating) return;
+						if (confirmId !== r.id) {
+							// 第一次点击: 仅进入确认态(红底「确认」), 防误触; 5 秒后自动还原。
+							// 确认态期间同行的编辑/删除按钮禁用并蒙灰, 与待删除行的呈现一致
+							resetConfirm();
+							confirmId = r.id;
+							confirmBtn = updBtn;
+							confirmEdit = editBtn;
+							confirmDel = delBtn;
+							updBtn.textContent = _('确认');
+							updBtn.style.background = '#dc3545';
+							updBtn.style.borderColor = '#dc3545';
+							editBtn.disabled = true;
+							delBtn.disabled = true;
+							editBtn.style.opacity = 0.45;
+							delBtn.style.opacity = 0.45;
+							confirmTimer = window.setTimeout(resetConfirm, 5000);
+							return;
+						}
+						resetConfirm();
+						startUpdate(r.id, updBtn);
+					}
+				},
+				_('更新')
+			);
+			updBtn.disabled = !r.url || updating || (pend && pend.op === 'del') || otherLocked;
+			// 编辑聚焦行(含纯新增待应用行): 仅视觉隐藏「更新」按钮(visibility:hidden 保留占位),
+			// 这样「编辑」「撤销」的位置与其他行完全一致, 不左移
+			if (isFocus || r._new) {
+				updBtn.style.visibility = 'hidden';
+				updBtn.disabled = true;
+			}
+			const editBtn = E(
+				'button',
+				{ class: 'cbi-button cbi-button-edit', style: 'margin-right:4px', click: () => ruleMgrEditModal(r, refresh) },
+				_('编辑')
+			);
+			editBtn.disabled = (pend && pend.op === 'del') || otherLocked;
+			// 暂存中的行(待删除/待应用)删除按钮变为"撤销", 一键清掉该行未提交的暂存
+			// 删除仅写入暂存区(行变灰显"待删除", 可随时点"撤销"恢复),
+			// 点页面底部"保存并应用"才真正移除记录, 操作完全可逆, 无需二次确认
+			// 删除: 白底红字(主题默认 remove 样式); 撤销(暂存待删除行): 红底白字
+			const delBtn = E(
+				'button',
+				{
+					class: 'cbi-button cbi-button-remove',
+					title: pend
+						? _('撤销删除')
+						: _('删除记录并删除订阅文件(即使仍被 mosdns 配置引用, config 引用行不会改动); 点保存并应用后生效'),
+					style: pend ? 'margin-right:4px;background:#dc3545;border-color:#dc3545;color:#fff' : 'margin-right:4px',
+					click: () => {
+						if (otherLocked) return;
+						if (pend) {
+							delete rulePending[r.id];
+							if (editFocusId === r.id) editFocusId = null; // 撤销焦点行则退出聚焦态
+							ruleUpdatePendingHint();
+							refresh();
+							return;
+						}
+						ruleStageDelete(r.id);
+						refresh();
+					}
+				},
+				pend ? _('撤销') : _('删除')
+			);
+			delBtn.disabled = otherLocked;
+			// 统一渲染三个按钮; 聚焦行的更新按钮只是 visibility:hidden 占位, 位置不移动
+			tr.appendChild(E('td', {}, [updBtn, editBtn, delBtn]));
+			tbody.appendChild(tr);
+		});
+		tbl.appendChild(tbody);
+		box.appendChild(tbl);
+		box.appendChild(
+			E(
+				'pre',
+				{
+					id: 'mosdns_rule_log',
+					style:
+						'display:none;background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;font-size:12px;max-height:220px;overflow:auto;margin-top:10px;white-space:pre-wrap'
+				},
+				_('更新日志')
+			)
+		);
+		return box;
+	};
+	// 首屏: 有 load() 预取数据就同步渲染(打开即显示), 否则兜底走异步拉取
+	if (initialData && initialData.rules) renderRules(initialData);
+	else refresh();
+	return wrap;
+}
+
+return view.extend({
+	// 加载阶段预取规则数据: LuCI 会等 load() 完成后才渲染, 页面打开即显示完整表格,
+	// 避免"框架先出、表格异步后填"的延迟观感(与 statistics 等页面一致)。
+	load() {
+		return L.resolveDefault(callRuleList(), {});
+	},
+	handleSave(ev) {
+		editFocusId = null;
+		const p = this.super('handleSave', [ev]);
+		if (ruleMgrRefresh) ruleMgrRefresh();
+		return p;
+	},
+	handleSaveApply(ev, mode) {
+		return ruleFlushPending().then(() => this.super('handleSaveApply', [ev, mode]));
+	},
+	// 渲染阶段: 构建 Map, 用 DummyValue 挂载规则表格(不参与 UCI 读写)
+	// data 为 load() 预取的规则数据, 传给 ruleManagerPanel 做首屏同步渲染
+	render(data) {
+		let m, s, o;
+		// title/description 交由 ruleManagerPanel 内部同步渲染(见 renderRules), 这里传空避免重复分段挂载。
+		m = new form.Map('mosdns');
+		// 必须绑定具名 config section: UCI 里有 15 个匿名 rule section, 若用 anonymous TypedSection,
+		// 每个 section 都会渲染一遍 _rulemgr, 导致整张表格重复出现多次。
+		s = m.section(form.NamedSection, 'config', 'mosdns');
+		// DummyValue 只作容器, parse 为空不参与 UCI 读写
+		o = s.option(form.DummyValue, '_rulemgr');
+		o.render = function () {
+			return ruleManagerPanel(data);
+		};
+		o.parse = function () {};
+		// 打通「重置」按钮: LuCI 的 reset 只回滚 UCI 未保存变更并重渲染, 不会触碰
+		// 规则暂存区; 覆盖 map.reset, 点重置时同时清空规则暂存, 随后原 reset 重渲染
+		// 表格即恢复后端真实状态
+		const origReset = m.reset.bind(m);
+		m.reset = function () {
+			rulePending = {};
+			editFocusId = null;
+			ruleUpdatePendingHint();
+			return origReset();
+		};
+		return m.render();
+	}
+});
