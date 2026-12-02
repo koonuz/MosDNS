@@ -31,7 +31,7 @@ msgstr "添加到黑名单"
 msgid "Add to Whitelist"
 msgstr "添加到白名单"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:26
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:59
 msgid ""
 "Added domain names always permit resolution using 'local DNS' with the "
 "highest priority (one domain per line, supports domain matching rules)."
@@ -39,7 +39,7 @@ msgstr ""
 "加入的域名始终允许使用 “本地 DNS” 进行解析，且优先级最高（每个域名一行，支持"
 "域名匹配规则）"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:50
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:77
 msgid ""
 "Added domain names will always use 'Local DNS' for resolution, with a forced "
 "TTL of 5 seconds, and results will not be cached (one domain per line, "
@@ -48,20 +48,20 @@ msgstr ""
 "加入的域名始终使用 “本地 DNS” 进行解析，并且强制 TTL 5 秒，解析结果不会进入缓"
 "存（每个域名一行，支持域名匹配规则）"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:42
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:71
 msgid ""
 "Added domain names will always use 'Remote DNS' for resolution (one domain "
 "per line, supports domain matching rules)."
 msgstr ""
 "加入的域名始终使用 “远程 DNS” 进行解析（每个域名一行，支持域名匹配规则）"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:34
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:65
 msgid ""
 "Added domain names will block DNS resolution (one domain per line, supports "
 "domain matching rules)."
 msgstr "加入的域名将屏蔽 DNS 解析（每个域名一行，支持域名匹配规则）"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:74
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:95
 msgid ""
 "Added domain names will block PTR requests (one domain per line, supports "
 "domain matching rules)."
@@ -93,13 +93,13 @@ msgstr "平均处理"
 msgid "Basic Setting"
 msgstr "基本设置"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:31
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:63
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:643
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:645
 msgid "Block Lists"
 msgstr "黑名单"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:71
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:93
 msgid "Block PTR"
 msgstr "PTR 黑名单"
 
@@ -168,14 +168,14 @@ msgstr "确认"
 msgid "Custom Config"
 msgstr "自定义"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:58
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:83
 msgid ""
 "Custom Hosts rewrite, for example: baidu.com 10.0.0.1 (one rule per line, "
 "supports domain matching rules)."
 msgstr ""
 "自定义 Hosts 重写，如：baidu.com 10.0.0.1（每个规则一行，支持域名匹配规则）"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:47
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:75
 msgid "DDNS Lists"
 msgstr "DDNS 域名"
 
@@ -252,11 +252,11 @@ msgstr "将 Dnsmasq 域名解析请求转发到 MosDNS 服务器"
 msgid "Grant UCI access for luci-app-mosdns"
 msgstr "授予 luci-app-mosdns 的 UCI 访问权限"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:39
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:69
 msgid "Grey Lists"
 msgstr "灰名单"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:55
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:81
 msgid "Hosts"
 msgstr "Hosts 列表"
 
@@ -349,11 +349,11 @@ msgstr "查询日志清除成功。"
 msgid "Real-time Query Logs"
 msgstr "实时查询日志"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:63
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:87
 msgid "Redirect"
 msgstr "重定向"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:66
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:89
 msgid ""
 "Redirecting requests for domain names. Request domain A, but return records "
 "for domain B, for example: baidu.com qq.com (one rule per line)."
@@ -369,7 +369,7 @@ msgstr "每 %s 秒刷新。"
 msgid "Rule Hit"
 msgstr "命中规则"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:9
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:24
 msgid "Rule Settings"
 msgstr "自定义规则列表"
 
@@ -394,7 +394,7 @@ msgstr "统计"
 msgid "Status"
 msgstr "状态"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:79
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:99
 msgid "Streaming Media"
 msgstr "流媒体"
 
@@ -406,7 +406,7 @@ msgstr "订阅"
 msgid "Target file: %s (supports domain matching rules)"
 msgstr "目标文件: %s (支持域名匹配规则)"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:10
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:25
 msgid "The list of rules only apply to 'Default Config' profiles."
 msgstr "规则列表仅适用于 “内置预设” 配置文件。"
 
@@ -436,7 +436,7 @@ msgid "URL 仅支持下载 .txt 格式的规则文件"
 msgstr "URL 仅支持下载 .txt 格式的规则文件"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:494
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:17
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:36
 msgid "Unable to save contents: %s"
 msgstr "无法保存内容：%s"
 
@@ -444,7 +444,7 @@ msgstr "无法保存内容：%s"
 msgid "Upstream"
 msgstr "上游服务器"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:82
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:101
 msgid ""
 "When enabling 'Custom Stream Media DNS', added domains will always use the "
 "'Streaming Media DNS server' for resolution (one domain per line, supports "
@@ -453,7 +453,7 @@ msgstr ""
 "启用 “自定义流媒体 DNS” 时，加入的域名始终使用 “流媒体 DNS 服务器” 进行解析"
 "（每个域名一行，支持域名匹配规则）"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:23
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:57
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:643
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:645
 msgid "White Lists"

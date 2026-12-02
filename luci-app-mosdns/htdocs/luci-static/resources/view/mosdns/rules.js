@@ -1,18 +1,158 @@
-'use strict';'require form';'require fs';'require ui';'require view';return view.extend({render(){const m=new form.Map('mosdns',_('Rule Settings'),_('The list of rules only apply to \'Default Config\' profiles.'));const s=m.section(form.TypedSection,'mosdns');s.anonymous=true;s.sortable=true;const handleSaveError=e=>{ui.addNotification(null,E('p',_('Unable to save contents: %s').format(e.message)));};const rules=[{name:'whitelist',title:_('White Lists'),file:'/etc/mosdns/rule/whitelist.txt',desc:'<font color=\'red\'>'
-+_('Added domain names always permit resolution using \'local DNS\' with the highest priority (one domain per line, supports domain matching rules).')
-+'</font>'},{name:'blocklist',title:_('Block Lists'),file:'/etc/mosdns/rule/blocklist.txt',desc:'<font color=\'red\'>'
-+_('Added domain names will block DNS resolution (one domain per line, supports domain matching rules).')
-+'</font>'},{name:'greylist',title:_('Grey Lists'),file:'/etc/mosdns/rule/greylist.txt',desc:'<font color=\'red\'>'
-+_('Added domain names will always use \'Remote DNS\' for resolution (one domain per line, supports domain matching rules).')
-+'</font>'},{name:'ddnslist',title:_('DDNS Lists'),file:'/etc/mosdns/rule/ddnslist.txt',desc:'<font color=\'red\'>'
-+_('Added domain names will always use \'Local DNS\' for resolution, with a forced TTL of 5 seconds, and results will not be cached (one domain per line, supports domain matching rules).')
-+'</font>'},{name:'hostslist',title:_('Hosts'),file:'/etc/mosdns/rule/hosts.txt',desc:'<font color=\'red\'>'
-+_('Custom Hosts rewrite, for example: baidu.com 10.0.0.1 (one rule per line, supports domain matching rules).')
-+'</font>'},{name:'redirectlist',title:_('Redirect'),file:'/etc/mosdns/rule/redirect.txt',desc:'<font color=\'red\'>'
-+_('Redirecting requests for domain names. Request domain A, but return records for domain B, for example: baidu.com qq.com (one rule per line).')
-+'</font>'},{name:'localptrlist',title:_('Block PTR'),file:'/etc/mosdns/rule/local-ptr.txt',desc:'<font color=\'red\'>'
-+_('Added domain names will block PTR requests (one domain per line, supports domain matching rules).')
-+'</font>'},{name:'streamingmedialist',title:_('Streaming Media'),file:'/etc/mosdns/rule/streaming.txt',desc:'<font color=\'red\'>'
-+_('When enabling \'Custom Stream Media DNS\', added domains will always use the \'Streaming Media DNS server\' for resolution (one domain per line, supports domain matching rules).')
-+'</font>'}];rules.forEach(rule=>{s.tab(rule.name,rule.title);const o=s.taboption(rule.name,form.TextValue,'_'+rule.name,null,rule.desc);o.rows=25;o.cfgvalue=()=>fs.trimmed(rule.file).catch(()=>'');o.write=function(section_id,formvalue){return this.cfgvalue(section_id).then(value=>{if(value===formvalue){return;}
-const content=(formvalue&&formvalue.trim())?formvalue.trim().replace(/\r\n/g,'\n')+'\n':'';return fs.write(rule.file,content).catch(handleSaveError);});};o.remove=()=>fs.write(rule.file,'').catch(handleSaveError);});return m.render();},handleSaveApply(ev){return this.handleSave(ev).then(()=>{window.location.reload();});},handleReset:null});
+'use strict';
+
+'require form';
+'require fs';
+'require ui';
+'require view';
+
+/*
+ * MosDNS 规则页
+ *
+ * 这个页面本质上是一个「多标签页文本文件编辑器」：
+ *   - 每个标签页对应 /etc/mosdns/rule/ 下的一个规则文件；
+ *   - 页面内容就是该文件的文本；
+ *   - 保存时写回对应文件，删除时清空对应文件。
+ *
+ * 规则文件由 config_custom.yaml 里的 include/loader 引用，
+ * 修改文件后需要重启 mosdns 才会被核心重新读取。
+ */
+return view.extend({
+	render: function () {
+		// 页面标题与说明。这里沿用历史文案，避免破坏翻译条目。
+		var m = new form.Map(
+			'mosdns',
+			_('Rule Settings'),
+			_("The list of rules only apply to 'Default Config' profiles.")
+		);
+
+		// 规则页使用匿名 TypedSection：只借用 UCI section 容器，
+		// 真正编辑的内容不是 UCI 选项，而是下面这些规则文件。
+		var s = m.section(form.TypedSection, 'mosdns');
+		s.anonymous = true;
+		s.sortable = true;
+
+		// 文件读写失败时统一在这里提示，避免每个回调重复写代码。
+		var handleSaveError = function (e) {
+			ui.addNotification(null, E('p', _('Unable to save contents: %s').format(e.message)));
+		};
+
+		// 规则说明统一用红色提示，提醒用户这些规则会影响解析结果。
+		var red = function (text) {
+			return '<font color="red">' + text + '</font>';
+		};
+
+		/*
+		 * 规则元数据：
+		 *   name  - tab 的内部标识，同时作为 UCI 选项名前缀（_whitelist 等）
+		 *   title - tab 标题
+		 *   file  - 实际读写的规则文件路径
+		 *   desc  - tab 内显示的说明文字
+		 *
+		 * 新增一种规则文件时，只需要在这里追加一项，
+		 * 下面的循环会自动生成对应的 tab 与编辑框。
+		 */
+		var rules = [
+			{
+				name: 'whitelist',
+				title: _('White Lists'),
+				file: '/etc/mosdns/rule/whitelist.txt',
+				desc: red(_("Added domain names always permit resolution using 'local DNS' with the highest priority (one domain per line, supports domain matching rules)."))
+			},
+			{
+				name: 'blocklist',
+				title: _('Block Lists'),
+				file: '/etc/mosdns/rule/blocklist.txt',
+				desc: red(_('Added domain names will block DNS resolution (one domain per line, supports domain matching rules).'))
+			},
+			{
+				name: 'greylist',
+				title: _('Grey Lists'),
+				file: '/etc/mosdns/rule/greylist.txt',
+				desc: red(_("Added domain names will always use 'Remote DNS' for resolution (one domain per line, supports domain matching rules)."))
+			},
+			{
+				name: 'ddnslist',
+				title: _('DDNS Lists'),
+				file: '/etc/mosdns/rule/ddnslist.txt',
+				desc: red(_("Added domain names will always use 'Local DNS' for resolution, with a forced TTL of 5 seconds, and results will not be cached (one domain per line, supports domain matching rules)."))
+			},
+			{
+				name: 'hostslist',
+				title: _('Hosts'),
+				file: '/etc/mosdns/rule/hosts.txt',
+				desc: red(_('Custom Hosts rewrite, for example: baidu.com 10.0.0.1 (one rule per line, supports domain matching rules).'))
+			},
+			{
+				name: 'redirectlist',
+				title: _('Redirect'),
+				file: '/etc/mosdns/rule/redirect.txt',
+				desc: red(_('Redirecting requests for domain names. Request domain A, but return records for domain B, for example: baidu.com qq.com (one rule per line).'))
+			},
+			{
+				name: 'localptrlist',
+				title: _('Block PTR'),
+				file: '/etc/mosdns/rule/local-ptr.txt',
+				desc: red(_('Added domain names will block PTR requests (one domain per line, supports domain matching rules).'))
+			},
+			{
+				name: 'streamingmedialist',
+				title: _('Streaming Media'),
+				file: '/etc/mosdns/rule/streaming.txt',
+				desc: red(_("When enabling 'Custom Stream Media DNS', added domains will always use the 'Streaming Media DNS server' for resolution (one domain per line, supports domain matching rules)."))
+			}
+		];
+
+		// 按元数据批量创建 tab 和 textarea。
+		rules.forEach(function (rule) {
+			s.tab(rule.name, rule.title);
+
+			var o = s.taboption(
+				rule.name,
+				form.TextValue,
+				'_' + rule.name,
+				null,
+				rule.desc
+			);
+			o.rows = 25;
+
+			// 读取：文件不存在或不可读时显示空内容，不让整页报错。
+			o.cfgvalue = function () {
+				return fs.trimmed(rule.file).catch(function () {
+					return '';
+				});
+			};
+
+			// 保存：内容没变化就不写盘；有内容则统一转成 Unix 换行并以单个换行结尾；
+			// 清空文本框时写入空文件，而不是留下空白行。
+			o.write = function (section_id, formvalue) {
+				return this.cfgvalue(section_id).then(function (value) {
+					if (value === formvalue)
+						return;
+
+					var content = (formvalue && formvalue.trim())
+						? formvalue.trim().replace(/\r\n/g, '\n') + '\n'
+						: '';
+
+					return fs.write(rule.file, content).catch(handleSaveError);
+				});
+			};
+
+			// 删除：清空对应规则文件，不删除文件本身。
+			o.remove = function () {
+				return fs.write(rule.file, '').catch(handleSaveError);
+			};
+		});
+
+		return m.render();
+	},
+
+	// 「保存并应用」除了保存表单，还刷新页面，让用户立刻看到磁盘上的最新内容。
+	handleSaveApply: function (ev) {
+		return this.handleSave(ev).then(function () {
+			window.location.reload();
+		});
+	},
+
+	// 规则页不支持「重置为默认值」，禁用 LuCI 默认的 Reset 按钮。
+	handleReset: null
+});
