@@ -99,7 +99,7 @@ function get_api_http_from_config(content) {
 		}
 
 		// 遇到新的顶层配置段, api 段结束。
-		if (in_api && match(line, /^[^\s#]/)) {
+		if (in_api && match(line, /^[^[:space:]#]/)) {
 			in_api = false;
 			continue;
 		}
