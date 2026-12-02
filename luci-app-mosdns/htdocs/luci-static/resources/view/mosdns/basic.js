@@ -230,15 +230,7 @@ return view.extend({
 		o = s.option(form.Flag, 'enabled', _('Enable'));
 		o.default = o.disabled;
 		o.rmempty = false;
-		// 配置模式下拉框, 对应 UCI mosdns.config.configfile。
-		// 固定为 config_custom.yaml: 旧版 /var/etc/mosdns.json 模式已废弃,
-		// 依赖该值的 UI 配置项(监听/日志/缓存/TTL/reject_type65 等)已清理;
-		// 如需调整这些行为应直接改 /etc/mosdns/config_custom.yaml。
-		o = s.option(form.ListValue, 'configfile', _('Config File'));
-		o.value('/etc/mosdns/config_custom.yaml', _('Custom Config'));
-		o.default = '/etc/mosdns/config_custom.yaml';
-		o.rmempty = false;
-		// 【DNS 转发】把 dnsmasq 的查询转给 mosdns; 无 configfile 依赖, 当前界面可见
+		// 【DNS 转发】把 dnsmasq 的查询转给 mosdns; 无 configfile 依赖, 放在总开关下面便于快速设置
 		o = s.option(
 			form.Flag,
 			'redirect',
@@ -246,7 +238,7 @@ return view.extend({
 			_('Forward Dnsmasq Domain Name resolution requests to MosDNS')
 		);
 		o.default = false;
-		// 【强制 DNS 劫持】仅 firewall4 环境提供, 依赖上面的 redirect 开启; 当前界面可见
+		// 【强制 DNS 劫持】仅 firewall4 环境提供, 依赖上面的 redirect 开启; 紧跟 DNS 转发
 		if (L.hasSystemFeature('firewall4')) {
 			o = s.option(
 				form.Flag,
@@ -257,6 +249,14 @@ return view.extend({
 			o.default = false;
 			o.depends('redirect', '1');
 		}
+		// 配置模式下拉框, 对应 UCI mosdns.config.configfile。
+		// 固定为 config_custom.yaml: 旧版 /var/etc/mosdns.json 模式已废弃,
+		// 依赖该值的 UI 配置项(监听/日志/缓存/TTL/reject_type65 等)已清理;
+		// 如需调整这些行为应直接改 /etc/mosdns/config_custom.yaml。
+		o = s.option(form.ListValue, 'configfile', _('Config File'));
+		o.value('/etc/mosdns/config_custom.yaml', _('Custom Config'));
+		o.default = '/etc/mosdns/config_custom.yaml';
+		o.rmempty = false;
 		// 延迟 600ms 后把 _custom textarea 转成 CodeMirror 编辑器(等 LuCI 渲染完 DOM)
 		let configeditor = null;
 		setTimeout(() => {
