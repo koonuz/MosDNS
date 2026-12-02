@@ -44,7 +44,6 @@ get_config() {
 	config_get custom_stream_media_dns $1 custom_stream_media_dns 0
 	config_get stream_media_dns $1 stream_media_dns "tls://8.8.8.8"
 	config_get bootstrap_dns $1 bootstrap_dns "119.29.29.29"
-	config_get listen_port_api $1 listen_port_api 52001
 	config_get concurrent $1 concurrent 1
 	config_get insecure_skip_verify $1 insecure_skip_verify 0
 	config_get idle_timeout $1 idle_timeout 30
