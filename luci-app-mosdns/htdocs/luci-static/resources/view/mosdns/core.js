@@ -8,7 +8,6 @@
 // 后端方法见 /usr/share/rpcd/ucode/luci.mosdns 的 core_* 段。
 // ============================================================================
 'use strict';
-'require form';
 'require rpc';
 'require ui';
 'require view';
@@ -120,42 +119,51 @@ return view.extend({
 	render(data) {
 		const info = (data[0] && data[0].core) || {};
 		const chunkMax = (data[0] && data[0].chunk_max) || 49152;
-		const m = new form.Map(
-			'mosdns',
-			_('MosDNS 内核'),
-			_('在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。')
-		);
 
-		// ===== 状态区: 与 basic.js 一致的 TableSection, 标题与内容居中 =====
-		if (!document.getElementById('mosdns_core_center')) {
-			document.head.appendChild(E('style', { id: 'mosdns_core_center' },
-				'#cbi-mosdns-corestatus .cbi-section-table th, #cbi-mosdns-corestatus .cbi-section-table td, #cbi-mosdns-corestatus .cbi-section-table input { text-align: center; }'));
-		}
-		let s = m.section(form.TableSection, 'corestatus', _('内核状态'));
-		s.anonymous = true;
-
-		// 状态值用 DummyValue 返回带固定 id 的只读 input(与 basic.js 的 renderStatus 一致),
-		// 后续操作完成后可直接按 id 原地改写, 不必重建表格或刷新整页。
-		const addCell = (key, label, value) => {
-			let o = s.option(form.DummyValue, key, label);
-			o.cfgvalue = () => {
-				const el = E('input', {
-					id: 'mosdns_core_' + key,
-					style: 'border:unset;font-weight:bold',
-					readonly: ''
-				});
-				el.value = value;
-				return el;
-			};
-			return o;
+		// ===== 状态区: 手写 DOM 表格 =====
+		// 不能用 form.TableSection: 它按 UCI section 类型取行(cfgsections()),
+		// 本页没有 corestatus 类型的 UCI 段, 于是 tbody 只会渲染一个几乎不可见的
+		// 占位行, 页面表现为「只有标题、没有任何数据」。这里直接建表, 不依赖 UCI。
+		const cellEls = {};
+		const cellInput = (key, value) => {
+			const el = E('input', {
+				'type': 'text',
+				'readonly': '',
+				'style': 'width:100%;padding:0;border:unset;background:transparent;text-align:center;font-weight:bold;font-size:inherit'
+			});
+			el.value = value;
+			cellEls[key] = el;
+			return el;
 		};
-		addCell('_version', _('内核版本'), info.version || '-');
-		addCell('_arch', _('系统架构'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : ''));
-		addCell('_size', _('文件大小'), humanSize(info.size));
-		addCell('_installed', _('安装状态'), info.installed ? _('已安装') : _('未安装'));
-		addCell('_running', _('运行状态'), info.running ? _('运行中') : _('未运行'));
-		addCell('_backup', _('备份状态'), info.backup ? _('有备份') : _('无备份'));
-		addCell('_space', _('临时空间'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-');
+
+		const defs = [
+			['_version', _('内核版本'), info.version || '-'],
+			['_arch', _('系统架构'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
+			['_size', _('文件大小'), humanSize(info.size)],
+			['_installed', _('安装状态'), info.installed ? _('已安装') : _('未安装')],
+			['_running', _('运行状态'), info.running ? _('运行中') : _('未运行')],
+			['_backup', _('备份状态'), info.backup ? _('有备份') : _('无备份')],
+			['_space', _('临时空间'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
+		];
+
+		const statusSection = E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('内核状态')),
+			E('div', { 'style': 'overflow-x:auto' },
+				E('table', { 'class': 'table cbi-section-table' }, [
+					E('thead', { 'class': 'thead cbi-section-thead' },
+						E('tr', { 'class': 'tr cbi-section-table-titles' },
+							defs.map(d => E('th', {
+								'class': 'th cbi-section-table-cell',
+								'style': 'text-align:center;white-space:nowrap'
+							}, d[1])))),
+					E('tbody', { 'class': 'tbody cbi-section-tbody' },
+						E('tr', { 'class': 'tr cbi-section-table-row' },
+							defs.map(d => E('td', {
+								'class': 'td cbi-section-table-cell',
+								'style': 'text-align:center;white-space:nowrap;min-width:90px'
+							}, cellInput(d[0], d[2])))))
+				]))
+		]);
 
 		// 刷新状态区: 重新拉 core_info, 原地改写只读 input 的值
 		const refreshStatus = () => L.resolveDefault(callCoreInfo(), null).then(res => {
@@ -170,163 +178,168 @@ return view.extend({
 				'_space': c.tmp_free_kb ? humanSize(c.tmp_free_kb * 1024) : '-'
 			};
 			Object.keys(vals).forEach(k => {
-				const el = document.getElementById('mosdns_core_' + k);
-				if (el) el.value = vals[k];
+				if (cellEls[k]) cellEls[k].value = vals[k];
 			});
 		});
 
-		// 复用 basic.js 的 Map.render 结果, 在其后追加自定义功能卡片
-		return m.render().then(node => {
-			const wrap = E('div', { 'class': 'cbi-section', 'style': 'margin-top:16px' });
+		// ---------- 功能区容器 ----------
+		const wrap = E('div', { 'class': 'cbi-section', 'style': 'margin-top:16px' });
 
-			// 日志元素提前声明: 各功能区启动轮询时共用同一个 <pre>
-			const logEl = E('pre', {
-				'id': 'mosdns_core_log',
-				'style': 'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;max-height:260px;overflow:auto;white-space:pre-wrap;min-height:60px'
-			}, _('暂无操作日志'));
+		// 日志元素提前声明: 各功能区启动轮询时共用同一个 <pre>
+		const logEl = E('pre', {
+			'id': 'mosdns_core_log',
+			'style': 'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;max-height:260px;overflow:auto;white-space:pre-wrap;min-height:60px'
+		}, _('暂无操作日志'));
 
-			// ---------- 卡片一: 在线升级 ----------
-			const urlIn = E('input', {
-				'type': 'text',
-				'class': 'cbi-input-text',
-				'style': 'width:100%;max-width:520px',
-				'placeholder': 'https://.../mosdns-mipsel_24kc 或 .apk / .tar.gz'
-			});
-			const upgBtn = E('button', { 'class': 'cbi-button cbi-button-positive' }, _('在线升级'));
-			const upgDesc = E('p', { 'class': 'cbi-section-descr' },
-				_('填写内核下载地址。支持裸 ELF 二进制, 或包含 usr/bin/mosdns 的 apk / tar.gz 包。升级前会自动校验架构与可执行性, 失败自动回滚。'));
-			upgBtn.onclick = () => {
-				const url = (urlIn.value || '').trim();
-				if (!/^https?:\/\//.test(url)) {
-					notify(_('请填写有效的 http(s) 下载地址'), 'error');
-					return;
-				}
-				upgBtn.disabled = true;
-				L.resolveDefault(callCoreUpgrade(url, true), {})
-					.then(checkResult)
-					.then(() => {
-						notify(_('下载完成, 开始安装内核'), 'info');
-						startLogPolling(logEl, () => { upgBtn.disabled = false; refreshStatus(); });
-					})
-					.catch(e => { upgBtn.disabled = false; notify(_('升级失败: %s').format(e.message), 'error'); });
-			};
-			wrap.appendChild(E('div', { 'class': 'cbi-section-node' }, [
-				E('h3', {}, _('在线升级')), upgDesc,
-				E('div', { 'style': 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [urlIn, upgBtn])
-			]));
-
-			// ---------- 卡片二: 上传内核 ----------
-			const fileIn = E('input', { 'type': 'file', 'class': 'cbi-input-file', 'accept': '.bin,.apk,.gz,.tar.gz' });
-			const keepCb = E('input', { 'type': 'checkbox', 'id': 'mosdns_core_keep_backup', 'checked': 'checked' });
-			const uplBtn = E('button', { 'class': 'cbi-button cbi-button-action' }, _('上传并安装'));
-			const progWrap = E('div', { 'style': 'display:none;margin-top:10px' });
-			const progBar = E('div', {
-				'style': 'height:8px;background:#ddd;border-radius:4px;overflow:hidden'
-			}, E('div', { 'id': 'mosdns_core_prog_inner', 'style': 'height:100%;width:0%;background:#3c8dbc;transition:width .15s' }));
-			const progText = E('span', { 'id': 'mosdns_core_prog_text', 'class': 'cbi-section-descr' }, '0%');
-			progWrap.appendChild(E('div', {}, [progBar, progText]));
-			const uplDesc = E('p', { 'class': 'cbi-section-descr' },
-				_('从本机选择内核文件上传。文件将分块上传至路由器临时目录, 校验通过后替换现有内核; 建议保留备份以便回滚。'));
-
-			const setProgress = pct => {
-				const inner = document.getElementById('mosdns_core_prog_inner');
-				const txt = document.getElementById('mosdns_core_prog_text');
-				if (inner) inner.style.width = pct + '%';
-				if (txt) txt.textContent = pct + '%';
-			};
-
-			uplBtn.onclick = async () => {
-				const file = fileIn.files && fileIn.files[0];
-				if (!file) { notify(_('请先选择内核文件'), 'error'); return; }
-				if (info.tmp_free_kb && file.size > info.tmp_free_kb * 1024 * 0.6) {
-					notify(_('文件过大, 路由器临时空间不足'), 'error');
-					return;
-				}
-				uplBtn.disabled = true;
-				progWrap.style.display = '';
-				try {
-					const total = file.size;
-					let offset = 0;
-					while (offset < total) {
-						const end = Math.min(offset + chunkMax, total);
-						const buf = await readSlice(file, offset, end);
-						const b64 = bufToBase64(buf);
-						const res = await L.resolveDefault(callUploadChunk(b64, offset, end >= total, file.name), {});
-						checkResult(res);
-						offset = end;
-						setProgress(Math.round((offset / total) * 100));
-					}
-					const c = await L.resolveDefault(callUploadCommit(keepCb.checked), {});
-					checkResult(c);
-					notify(_('上传完成, 开始校验安装'), 'info');
-					startLogPolling(logEl, () => { uplBtn.disabled = false; refreshStatus(); });
-				} catch (e) {
-					uplBtn.disabled = false;
-					notify(_('上传失败: %s').format(e.message), 'error');
-				}
-			};
-			wrap.appendChild(E('div', { 'class': 'cbi-section-node', 'style': 'margin-top:18px' }, [
-				E('h3', {}, _('上传内核')), uplDesc,
-				E('div', { 'style': 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [fileIn, uplBtn]),
-				E('label', { 'style': 'display:inline-flex;gap:6px;align-items:center;margin-top:10px' }, [keepCb, _('替换前备份现有内核')]),
-				progWrap
-			]));
-
-			// ---------- 卡片三: 删除 / 恢复 (危险操作, 二次确认) ----------
-			const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
-			const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
-			const delDesc = E('p', { 'class': 'cbi-section-descr' },
-				_('删除会停止 mosdns 服务并移除内核二进制, 但保留本界面与后端脚本, 之后可重新上传或升级。删除前默认自动备份到路由器临时目录。'));
-			let confirmTimer = null;
-			const resetDel = () => { delBtn.textContent = _('删除内核'); delBtn.dataset.confirm = ''; };
-			delBtn.onclick = () => {
-				if (delBtn.dataset.confirm !== '1') {
-					delBtn.dataset.confirm = '1';
-					delBtn.textContent = _('再次点击确认删除');
-					if (confirmTimer) window.clearTimeout(confirmTimer);
-					confirmTimer = window.setTimeout(resetDel, 5000);
-					return;
-				}
-				if (confirmTimer) { window.clearTimeout(confirmTimer); confirmTimer = null; }
-				resetDel();
-				delBtn.disabled = true;
-				L.resolveDefault(callCoreDelete(true), {})
-					.then(checkResult)
-					.then(() => { notify(_('内核已删除'), 'info'); delBtn.disabled = false; refreshStatus(); })
-					.catch(e => { delBtn.disabled = false; notify(_('删除失败: %s').format(e.message), 'error'); });
-			};
-			rstBtn.onclick = () => {
-				rstBtn.disabled = true;
-				L.resolveDefault(callCoreRestore(), {})
-					.then(checkResult)
-					.then(() => {
-						notify(_('开始从备份恢复内核'), 'info');
-						startLogPolling(logEl, () => { rstBtn.disabled = false; refreshStatus(); });
-					})
-					.catch(e => { rstBtn.disabled = false; notify(_('恢复失败: %s').format(e.message), 'error'); });
-			};
-			wrap.appendChild(E('div', { 'class': 'cbi-section-node', 'style': 'margin-top:18px' }, [
-				E('h3', {}, _('删除与恢复')), delDesc,
-				E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap' }, [delBtn, rstBtn])
-			]));
-
-			// ---------- 卡片四: 操作日志 ----------
-			const logBtn = E('button', { 'class': 'cbi-button' }, _('刷新日志'));
-			logBtn.onclick = () => L.resolveDefault(callCoreLog(), {}).then(res => {
-				logEl.textContent = (res && res.log) || _('暂无操作日志');
-				logEl.scrollTop = logEl.scrollHeight;
-			});
-			wrap.appendChild(E('div', { 'class': 'cbi-section-node', 'style': 'margin-top:18px' }, [
-				E('h3', {}, _('操作日志')), logEl,
-				E('div', { 'style': 'margin-top:8px' }, [logBtn])
-			]));
-
-			node.appendChild(wrap);
-			// 进页面先拉一次日志(可能有上次安装残留)
-			L.resolveDefault(callCoreLog(), {}).then(res => {
-				if (res && res.log) logEl.textContent = res.log;
-			});
-			return node;
+		// ---------- 卡片一: 在线升级 ----------
+		const urlIn = E('input', {
+			'type': 'text',
+			'class': 'cbi-input-text',
+			'style': 'width:100%;max-width:520px',
+			'placeholder': 'https://.../mosdns-mipsel_24kc 或 .apk / .tar.gz'
 		});
+		const upgBtn = E('button', { 'class': 'cbi-button cbi-button-positive' }, _('在线升级'));
+		const upgDesc = E('p', { 'class': 'cbi-section-descr' },
+			_('填写内核下载地址。支持裸 ELF 二进制, 或包含 usr/bin/mosdns 的 apk / tar.gz 包。升级前会自动校验架构与可执行性, 失败自动回滚。'));
+		upgBtn.onclick = () => {
+			const url = (urlIn.value || '').trim();
+			if (!/^https?:\/\//.test(url)) {
+				notify(_('请填写有效的 http(s) 下载地址'), 'error');
+				return;
+			}
+			upgBtn.disabled = true;
+			L.resolveDefault(callCoreUpgrade(url, true), {})
+				.then(checkResult)
+				.then(() => {
+					notify(_('下载完成, 开始安装内核'), 'info');
+					startLogPolling(logEl, () => { upgBtn.disabled = false; refreshStatus(); });
+				})
+				.catch(e => { upgBtn.disabled = false; notify(_('升级失败: %s').format(e.message), 'error'); });
+		};
+		wrap.appendChild(E('div', { 'class': 'cbi-section-node' }, [
+			E('h3', {}, _('在线升级')), upgDesc,
+			E('div', { 'style': 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [urlIn, upgBtn])
+		]));
+
+		// ---------- 卡片二: 上传内核 ----------
+		const fileIn = E('input', { 'type': 'file', 'class': 'cbi-input-file', 'accept': '.bin,.apk,.gz,.tar.gz' });
+		const keepCb = E('input', { 'type': 'checkbox', 'id': 'mosdns_core_keep_backup', 'checked': 'checked' });
+		const uplBtn = E('button', { 'class': 'cbi-button cbi-button-action' }, _('上传并安装'));
+		const progWrap = E('div', { 'style': 'display:none;margin-top:10px' });
+		const progBar = E('div', {
+			'style': 'height:8px;background:#ddd;border-radius:4px;overflow:hidden'
+		}, E('div', { 'id': 'mosdns_core_prog_inner', 'style': 'height:100%;width:0%;background:#3c8dbc;transition:width .15s' }));
+		const progText = E('span', { 'id': 'mosdns_core_prog_text', 'class': 'cbi-section-descr' }, '0%');
+		progWrap.appendChild(E('div', {}, [progBar, progText]));
+		const uplDesc = E('p', { 'class': 'cbi-section-descr' },
+			_('从本机选择内核文件上传。文件将分块上传至路由器临时目录, 校验通过后替换现有内核; 建议保留备份以便回滚。'));
+
+		const setProgress = pct => {
+			const inner = document.getElementById('mosdns_core_prog_inner');
+			const txt = document.getElementById('mosdns_core_prog_text');
+			if (inner) inner.style.width = pct + '%';
+			if (txt) txt.textContent = pct + '%';
+		};
+
+		uplBtn.onclick = async () => {
+			const file = fileIn.files && fileIn.files[0];
+			if (!file) { notify(_('请先选择内核文件'), 'error'); return; }
+			if (info.tmp_free_kb && file.size > info.tmp_free_kb * 1024 * 0.6) {
+				notify(_('文件过大, 路由器临时空间不足'), 'error');
+				return;
+			}
+			uplBtn.disabled = true;
+			progWrap.style.display = '';
+			try {
+				const total = file.size;
+				let offset = 0;
+				while (offset < total) {
+					const end = Math.min(offset + chunkMax, total);
+					const buf = await readSlice(file, offset, end);
+					const b64 = bufToBase64(buf);
+					const res = await L.resolveDefault(callUploadChunk(b64, offset, end >= total, file.name), {});
+					checkResult(res);
+					offset = end;
+					setProgress(Math.round((offset / total) * 100));
+				}
+				const c = await L.resolveDefault(callUploadCommit(keepCb.checked), {});
+				checkResult(c);
+				notify(_('上传完成, 开始校验安装'), 'info');
+				startLogPolling(logEl, () => { uplBtn.disabled = false; refreshStatus(); });
+			} catch (e) {
+				uplBtn.disabled = false;
+				notify(_('上传失败: %s').format(e.message), 'error');
+			}
+		};
+		wrap.appendChild(E('div', { 'class': 'cbi-section-node', 'style': 'margin-top:18px' }, [
+			E('h3', {}, _('上传内核')), uplDesc,
+			E('div', { 'style': 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [fileIn, uplBtn]),
+			E('label', { 'style': 'display:inline-flex;gap:6px;align-items:center;margin-top:10px' }, [keepCb, _('替换前备份现有内核')]),
+			progWrap
+		]));
+
+		// ---------- 卡片三: 删除 / 恢复 (危险操作, 二次确认) ----------
+		const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
+		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
+		const delDesc = E('p', { 'class': 'cbi-section-descr' },
+			_('删除会停止 mosdns 服务并移除内核二进制, 但保留本界面与后端脚本, 之后可重新上传或升级。删除前默认自动备份到路由器临时目录。'));
+		let confirmTimer = null;
+		const resetDel = () => { delBtn.textContent = _('删除内核'); delBtn.dataset.confirm = ''; };
+		delBtn.onclick = () => {
+			if (delBtn.dataset.confirm !== '1') {
+				delBtn.dataset.confirm = '1';
+				delBtn.textContent = _('再次点击确认删除');
+				if (confirmTimer) window.clearTimeout(confirmTimer);
+				confirmTimer = window.setTimeout(resetDel, 5000);
+				return;
+			}
+			if (confirmTimer) { window.clearTimeout(confirmTimer); confirmTimer = null; }
+			resetDel();
+			delBtn.disabled = true;
+			L.resolveDefault(callCoreDelete(true), {})
+				.then(checkResult)
+				.then(() => { notify(_('内核已删除'), 'info'); delBtn.disabled = false; refreshStatus(); })
+				.catch(e => { delBtn.disabled = false; notify(_('删除失败: %s').format(e.message), 'error'); });
+		};
+		rstBtn.onclick = () => {
+			rstBtn.disabled = true;
+			L.resolveDefault(callCoreRestore(), {})
+				.then(checkResult)
+				.then(() => {
+					notify(_('开始从备份恢复内核'), 'info');
+					startLogPolling(logEl, () => { rstBtn.disabled = false; refreshStatus(); });
+				})
+				.catch(e => { rstBtn.disabled = false; notify(_('恢复失败: %s').format(e.message), 'error'); });
+		};
+		wrap.appendChild(E('div', { 'class': 'cbi-section-node', 'style': 'margin-top:18px' }, [
+			E('h3', {}, _('删除与恢复')), delDesc,
+			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap' }, [delBtn, rstBtn])
+		]));
+
+		// ---------- 卡片四: 操作日志 ----------
+		const logBtn = E('button', { 'class': 'cbi-button' }, _('刷新日志'));
+		logBtn.onclick = () => L.resolveDefault(callCoreLog(), {}).then(res => {
+			logEl.textContent = (res && res.log) || _('暂无操作日志');
+			logEl.scrollTop = logEl.scrollHeight;
+		});
+		wrap.appendChild(E('div', { 'class': 'cbi-section-node', 'style': 'margin-top:18px' }, [
+			E('h3', {}, _('操作日志')), logEl,
+			E('div', { 'style': 'margin-top:8px' }, [logBtn])
+		]));
+
+		// 进页面先拉一次日志(可能有上次安装残留)
+		L.resolveDefault(callCoreLog(), {}).then(res => {
+			if (res && res.log) logEl.textContent = res.log;
+		});
+
+		// 页面根节点: 标题 + 描述 + 状态表 + 功能卡片
+		// 返回 Promise 与 basic.js 的 m.render() 保持一致, 兼容 LuCI 的调用方式
+		return Promise.resolve(E('div', { 'class': 'cbi-map' }, [
+			E('h2', { 'name': 'content' }, _('MosDNS 内核')),
+			E('div', { 'class': 'cbi-map-descr' },
+				_('在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。')),
+			statusSection,
+			wrap
+		]));
 	}
 });
