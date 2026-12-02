@@ -7,11 +7,6 @@ on:
         description: "Verbose build log (V=s)"
         default: false
         type: boolean
-  push:
-    paths:
-      - "mosdns/**"
-      - "luci-app-mosdns/**"
-      - ".github/workflows/build.yml"
 
 env:
   SDK_URL: https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/immortalwrt-sdk-25.12.2-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst
