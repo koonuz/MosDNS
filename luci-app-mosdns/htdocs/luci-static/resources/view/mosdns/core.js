@@ -1,7 +1,7 @@
 // ============================================================================
 // MosDNS LuCI 视图脚本 —— 对应一级菜单「内核」(Core)
-// 目的: 前后端分离。LuCI 前端只负责展示状态、选文件、分块上传与进度,
-//       内核的下载/校验/备份/替换/删除/回滚全部由后端 rpcd 方法完成。
+// 目的: 前后端分离。LuCI 前端只负责展示状态与交互, 内核的下载/校验/备份/
+//       替换/删除/回滚全部由后端 rpcd 方法完成。上传走 LuCI 原生 cgi-upload。
 // 文件结构:
 //   ① require 依赖   ② 后端 RPC 声明   ③ 工具函数(通知/格式化/base64/日志)
 //   ④ 状态表格渲染   ⑤ 操作卡片(升级/上传/删除整合, URL 与文件在弹窗内) + 日志
@@ -13,16 +13,11 @@
 'require view';
 
 // ---------------- 后端 RPC 接口声明 ----------------
-// 查询内核状态(版本/架构/大小/运行态/备份/临时空间)与后端允许的分块大小
+// 查询内核状态(版本/架构/大小/运行态/备份/临时空间)
 const callCoreInfo = rpc.declare({ object: 'luci.mosdns', method: 'core_info', expect: { '': {} } });
-// 分块上传: data 为 base64, offset 为原文件内偏移, final 标记最后一块
-const callUploadChunk = rpc.declare({
-	object: 'luci.mosdns',
-	method: 'core_upload_chunk',
-	params: ['data', 'offset', 'final', 'name'],
-	expect: { '': {} }
-});
-// 上传完成: 后端校验候选内核并后台安装
+// 上传完成: 后端校验候选内核并后台安装。
+// 文件本体由 LuCI 原生 ui.uploadFile 经 cgi-upload 直传到 /tmp/mosdns_core_upload.bin,
+// 不再走 ubus 分块(base64)通道。
 const callUploadCommit = rpc.declare({
 	object: 'luci.mosdns',
 	method: 'core_upload_commit',
@@ -58,26 +53,6 @@ function humanSize(bytes) {
 	if (bytes >= 1048576) return (bytes / 1048576).toFixed(2) + ' MiB';
 	if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KiB';
 	return bytes + ' B';
-}
-
-// ArrayBuffer -> base64。分块拼 binary 再 btoa, 避免 apply 参数过多爆栈。
-function bufToBase64(buf) {
-	const bytes = new Uint8Array(buf);
-	const STEP = 0x8000;
-	let binary = '';
-	for (let i = 0; i < bytes.length; i += STEP)
-		binary += String.fromCharCode.apply(null, bytes.subarray(i, i + STEP));
-	return btoa(binary);
-}
-
-// 用 FileReader 读取指定切片为 ArrayBuffer(兼容老浏览器)
-function readSlice(file, start, end) {
-	return new Promise((resolve, reject) => {
-		const fr = new FileReader();
-		fr.onload = () => resolve(fr.result);
-		fr.onerror = () => reject(new Error('读取文件失败'));
-		fr.readAsArrayBuffer(file.slice(start, end));
-	});
 }
 
 // 统一的错误结果判定: 后端返回 { success:false, error } 或 { error }
@@ -118,7 +93,6 @@ return view.extend({
 
 	render(data) {
 		const info = (data[0] && data[0].core) || {};
-		const chunkMax = (data[0] && data[0].chunk_max) || 49152;
 
 		// ===== 状态区: 手写 DOM 表格 =====
 		// 不能用 form.TableSection: 它按 UCI section 类型取行(cfgsections()),
@@ -234,68 +208,27 @@ return view.extend({
 			}
 		}, _('在线升级'));
 
-		// --- 上传内核: 弹窗内选文件 + 进度条 ---
-		const fileIn = E('input', { 'type': 'file', 'class': 'cbi-input-file', 'accept': '.bin,.apk,.gz,.tar.gz' });
-		const keepCb = E('input', { 'type': 'checkbox', 'id': 'mosdns_core_keep_backup', 'checked': 'checked' });
-		const progWrap = E('div', { 'style': 'display:none;margin-top:10px' });
-		const progBar = E('div', {
-			'style': 'height:8px;background:#ddd;border-radius:4px;overflow:hidden'
-		}, E('div', { 'id': 'mosdns_core_prog_inner', 'style': 'height:100%;width:0%;background:#3c8dbc;transition:width .15s' }));
-		const progText = E('span', { 'id': 'mosdns_core_prog_text', 'class': 'cbi-section-descr' }, '0%');
-		progWrap.appendChild(E('div', {}, [progBar, progText]));
-
-		const setProgress = pct => {
-			const inner = document.getElementById('mosdns_core_prog_inner');
-			const txt = document.getElementById('mosdns_core_prog_text');
-			if (inner) inner.style.width = pct + '%';
-			if (txt) txt.textContent = pct + '%';
-		};
-
-		const doUpload = async ev => {
-			const btn = ev && ev.target ? ev.target : null;
-			const file = fileIn.files && fileIn.files[0];
-			if (!file) { notify(_('请先选择内核文件'), 'error'); return; }
-			if (info.tmp_free_kb && file.size > info.tmp_free_kb * 1024 * 0.6) {
-				notify(_('文件过大, 路由器临时空间不足'), 'error');
-				return;
-			}
-			if (btn) btn.disabled = true;
-			progWrap.style.display = '';
-			try {
-				const total = file.size;
-				let offset = 0;
-				while (offset < total) {
-					const end = Math.min(offset + chunkMax, total);
-					const buf = await readSlice(file, offset, end);
-					const b64 = bufToBase64(buf);
-					const res = await L.resolveDefault(callUploadChunk(b64, offset, end >= total, file.name), {});
-					checkResult(res);
-					offset = end;
-					setProgress(Math.round((offset / total) * 100));
-				}
-				const c = await L.resolveDefault(callUploadCommit(keepCb.checked), {});
-				checkResult(c);
-				ui.hideModal();
-				notify(_('上传完成, 开始校验安装'), 'info');
-				startLogPolling(logEl, refreshStatus);
-			} catch (e) {
-				if (btn) btn.disabled = false;
-				notify(_('上传失败: %s').format(e.message), 'error');
-			}
-		};
+		// --- 上传内核: LuCI 原生 ui.uploadFile 弹窗 ---
+		// 弹出系统自带的「正在上传文件…」对话框(选择文件/Browse…/取消/上传),
+		// 经 cgi-upload 直传到后端约定的临时路径, 完成后调 commit 校验安装。
+		const CORE_TMP_PATH = '/tmp/mosdns_core_upload.bin';
 		const uplBtn = E('button', {
 			'class': 'cbi-button cbi-button-action',
 			'click': () => {
-				fileIn.value = '';
-				setProgress(0);
-				progWrap.style.display = 'none';
-				ui.showModal(_('上传内核'), [
-					E('p', { 'class': 'cbi-modal-descr' },
-						_('从本机选择内核文件, 将分块上传至路由器临时目录, 校验通过后替换现有内核。')),
-					E('div', { 'style': 'margin-top:8px' }, fileIn),
-					E('label', { 'style': 'display:inline-flex;gap:6px;align-items:center;margin-top:10px' }, [keepCb, _('替换前备份现有内核')]),
-					progWrap
-				], modalFooter(_('上传并安装'), 'cbi-button-action', doUpload));
+				if (typeof ui.uploadFile !== 'function') {
+					notify(_('当前 LuCI 版本不支持内置上传组件'), 'error');
+					return;
+				}
+				uplBtn.disabled = true;
+				ui.uploadFile(CORE_TMP_PATH, null)
+					.then(() => L.resolveDefault(callUploadCommit(true), {}))
+					.then(checkResult)
+					.then(() => {
+						notify(_('上传完成, 开始校验安装'), 'info');
+						startLogPolling(logEl, refreshStatus);
+					})
+					.catch(e => notify(_('上传失败: %s').format(e.message), 'error'))
+					.finally(() => { uplBtn.disabled = false; });
 			}
 		}, _('上传内核'));
 

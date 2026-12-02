@@ -40,9 +40,11 @@
 			"uci": [ "mosdns" ]
 		},
 		"write": {
+			"cgi-io": [ "upload" ],
 			"file": {
 				"/etc/mosdns/config_custom.yaml": [ "write" ],
 				"/etc/mosdns/rule/*": [ "write" ],
+				"/tmp/mosdns_core_upload.bin": [ "write" ],
 				"/usr/share/mosdns/*": [ "write" ],
 				"/var/log/*": [ "write" ],
 				"/var/mosdns/*": [ "write" ]
