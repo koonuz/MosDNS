@@ -49,5 +49,13 @@
 			"type": "view",
 			"path": "mosdns/logs"
 		}
+	},
+	"admin/services/mosdns/core": {
+		"title": "内核",
+		"order": 35,
+		"action": {
+			"type": "view",
+			"path": "mosdns/core"
+		}
 	}
 }

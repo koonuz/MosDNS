@@ -21,6 +21,8 @@
 				"luci.mosdns": [
 					"clean_log",
 					"clear_query_logs",
+					"core_info",
+					"core_log",
 					"flush_cache",
 					"get_history",
 					"get_leases",
@@ -47,7 +49,18 @@
 			},
 			"ubus": {
 				"file": [ "write" ],
-				"luci.mosdns": [ "clear_query_logs", "rule_auto_update", "rule_delete", "rule_save", "rule_update" ]
+				"luci.mosdns": [
+					"clear_query_logs",
+					"core_delete",
+					"core_restore",
+					"core_upgrade",
+					"core_upload_chunk",
+					"core_upload_commit",
+					"rule_auto_update",
+					"rule_delete",
+					"rule_save",
+					"rule_update"
+				]
 			},
 			"uci": [ "mosdns" ]
 		}

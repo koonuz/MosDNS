@@ -207,6 +207,139 @@ const RULE_META = RULE_DIR + '/.rules.json';
 const RULE_LOCK = '/var/lock/mosdns_rule_update.lock';
 const RULE_LOG = '/var/log/mosdns_rule_update.log';
 
+// ---- 内核管理: 前后端分离, LuCI 只负责 UI/上传, 文件操作全部在此后端完成 ----
+// 内核二进制固定路径; apk 记录的版本可能落后于实际文件(用户手工替换过), 以文件为准。
+const CORE_BIN = '/usr/bin/mosdns';
+const CORE_TMP = '/tmp/mosdns_core_upload.bin';
+const CORE_BAK = '/tmp/mosdns_core_backup';
+const CORE_LOCK = '/var/lock/mosdns_core.lock';
+// 注意: /var/log 是 /tmp/log 的软链, 而 /etc/init.d/mosdns 的 start_service 里有
+// `rm -rf /tmp/log/mosdns*`。日志文件名绝不能以 "mosdns" 开头, 否则服务启动时会
+// 被这条清理命令删掉, 导致安装日志只剩 start 之后的两行。故用 luci_core_ 前缀。
+const CORE_LOG = '/var/log/luci_core_op.log';
+// 单块上传上限(字节)。ubus 单条消息有长度限制, 分块上传避免超限; 前端按此值切片。
+const CORE_CHUNK_MAX = 49152;
+
+function core_log_append(msg) {
+	try {
+		let f = open(CORE_LOG, 'a');
+		if (f) {
+			f.write(sprintf('[%s] %s\n', exec_sys('date +%Y-%m-%d\\ %H:%M:%S').stdout, msg));
+			f.close();
+		}
+	} catch (e) {}
+}
+
+// 把字符串包成 shell 单引号字面量, 内部单引号用 '\'' 转义, 防止注入
+function shell_quote(s) {
+	return "'" + replace(sprintf('%s', s), /'/g, "'\\''") + "'";
+}
+
+// 当前内核信息: 版本、大小、架构、运行状态、是否有备份、磁盘空间
+function core_read_info() {
+	let st = stat(CORE_BIN);
+	let version = '';
+	let running = false;
+	if (st) {
+		let v = exec_sys(CORE_BIN + ' version');
+		if (v.code === 0)
+			version = v.stdout;
+	}
+	let p = exec_sys('pidof mosdns');
+	if (p.code === 0 && p.stdout != '')
+		running = true;
+	// /etc/openwrt_release 里 DISTRIB_ARCH 的值带单引号, 在 ucode 层去掉更稳妥
+	let arch = replace(exec_sys("sed -n 's/^DISTRIB_ARCH=//p' /etc/openwrt_release").stdout, /^["']|["']$/g, '');
+	let mach = exec_sys('uname -m');
+	let df = exec_sys("df -k /tmp | tail -n 1 | awk '{print $4}'");
+	return {
+		installed: st ? true : false,
+		version: version,
+		size: st ? st.size : 0,
+		mtime: st ? st.mtime : 0,
+		arch: arch || '',
+		machine: mach.stdout || '',
+		running: running,
+		backup: stat(CORE_BAK) ? true : false,
+		tmp_free_kb: int(df.stdout) || 0,
+		busy: stat(CORE_LOCK) ? true : false,
+		bin: CORE_BIN
+	};
+}
+
+// 校验候选内核: 必须是可执行 ELF 且能跑 version, 且架构与本机一致。
+// 用独立临时文件执行, 不触碰 /usr/bin/mosdns; 校验失败直接返回原因。
+function core_validate(path) {
+	let st = stat(path);
+	if (!st || st.type != 'file')
+		return { ok: false, error: '内核文件不存在或不是普通文件' };
+	if (st.size < 1048576)
+		return { ok: false, error: '文件过小, 不像有效的 mosdns 内核' };
+
+	let f = open(path, 'r');
+	if (!f)
+		return { ok: false, error: '无法读取内核文件' };
+	let magic = f.read(4);
+	f.close();
+	// ELF magic = 0x7f 'E' 'L' 'F'; 用 ord+substr 而非下标, ucode 字符串不支持 [] 索引
+	if (length(magic) < 4 || ord(substr(magic, 0, 1)) != 127 ||
+	    substr(magic, 1, 3) != 'ELF')
+		return { ok: false, error: '不是有效的 ELF 可执行文件' };
+
+	let r = exec_sys(sprintf('chmod 755 "%s" && "%s" version', path, path));
+	if (r.code !== 0 || index(r.stdout, 'version') >= 0 ||
+	    match(r.stdout, /^v?[0-9]/) == null) {
+		// 架构不符时执行会报 "Exec format error"; 输出里带 version 字样也视为无效
+		return { ok: false, error: '内核无法执行(架构不匹配或文件损坏): ' + (r.stdout || '无输出') };
+	}
+	return { ok: true, version: r.stdout, size: st.size };
+}
+
+// 安装: 备份 -> 停服务 -> 替换 -> 启动 -> 复核; 任何一步失败都用备份回滚。
+// 由后台脚本异步执行。日志清空与全部步骤日志都由同一个脚本顺序写入,
+// 避免 rpcd 进程与后台脚本跨进程写同一文件造成截断/丢行。
+function core_install_from(path, keep_backup, note) {
+	let script = '#!/bin/sh\n';
+	script += 'BIN="' + CORE_BIN + '"\n';
+	script += 'SRC="' + path + '"\n';
+	script += 'BAK="' + CORE_BAK + '"\n';
+	script += 'LOG="' + CORE_LOG + '"\n';
+	script += 'LOCK="' + CORE_LOCK + '"\n';
+	script += 'log() { echo "[$(date +%Y-%m-%d\\ %H:%M:%S)] $1" >> "$LOG"; }\n';
+	script += '> "$LOG"\n';
+	script += 'rollback() {\n';
+	script += '  log "安装失败, 正在回滚...";\n';
+	script += '  if [ -f "$BAK" ]; then cp -f "$BAK" "$BIN" && chmod 755 "$BIN"; fi\n';
+	script += '  /etc/init.d/mosdns start >/dev/null 2>&1\n';
+	script += '  log "已回滚到原内核";\n';
+	script += '}\n';
+	script += 'log "=== 开始安装内核 ==="\n';
+	if (note)
+		script += 'log ' + shell_quote(note) + '\n';
+	script += 'if [ -f "$BIN" ]; then\n';
+	script += '  cp -f "$BIN" "$BAK" && chmod 755 "$BAK" || { log "备份现有内核失败, 中止"; rm -f "$LOCK"; exit 1; }\n';
+	script += '  log "已备份现有内核到 $BAK"\n';
+	script += 'fi\n';
+	script += '/etc/init.d/mosdns stop >/dev/null 2>&1\n';
+	script += 'log "已停止 mosdns 服务"\n';
+	script += 'if ! cp -f "$SRC" "$BIN"; then log "写入内核失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
+	script += 'chmod 755 "$BIN"\n';
+	script += 'log "已写入新内核"\n';
+	script += 'VER=$("$BIN" version 2>&1)\n';
+	script += 'case "$VER" in v*|[0-9]*) ;; *) log "新内核自检失败: $VER"; rollback; rm -f "$LOCK"; exit 1 ;; esac\n';
+	script += 'log "新内核版本: $VER"\n';
+	script += 'if ! /etc/init.d/mosdns start >/dev/null 2>&1; then log "服务启动失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
+	script += 'log "mosdns 服务已启动"\n';
+	if (!keep_backup)
+		script += 'rm -f "$BAK"\n';
+	script += 'rm -f "$SRC" "$LOCK"\n';
+	script += 'log "=== 安装完成 === DONE"\n';
+	writefile('/tmp/mosdns_core_install.sh', script);
+	// setsid 让脚本脱离 rpcd 会话, 避免 popen 管道关闭时被 SIGHUP 中断;
+	// 重定向全部标准流, 后台运行不阻塞 RPC 返回。
+	exec_sys('setsid sh /tmp/mosdns_core_install.sh >/dev/null 2>&1 < /dev/null &');
+}
+
 const DEFAULT_RULES = [
 	{ id: 'china_domain_list.txt', name: '中国域名', type: 'domain', file: 'china_domain_list.txt', url: 'https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf', filter: 'dnsmasq_conf', enabled: true },
 	{ id: 'china_ip_list.txt', name: '中国 IP', type: 'ip', file: 'china_ip_list.txt', url: 'https://raw.githubusercontent.com/17mon/china_ip_list/master/china_ip_list.txt', filter: '', enabled: true },
@@ -884,6 +1017,211 @@ const methods = {
 				return {
 					log: readfile(RULE_LOG) || '',
 					running: stat(RULE_LOCK) ? true : false
+				};
+			} catch (e) {
+				return { error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// ============ 内核管理(前后端分离) ============
+	// 前端只做展示/选文件/分块上传, 所有磁盘操作、校验、替换、回滚都在这里。
+
+	// 查询当前内核状态: 首屏与操作完成后轮询刷新
+	core_info: {
+		call: function() {
+			try {
+				return { success: true, core: core_read_info(), chunk_max: CORE_CHUNK_MAX };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 分块上传: 第一块(offset=0)以 'w' 覆盖建文件, 后续以 'a' 追加。
+	// data 为 base64; 后端 b64dec 后写二进制。单块大小受 CORE_CHUNK_MAX 限制。
+	core_upload_chunk: {
+		args: { data: '', offset: 0, final: false, name: '' },
+		call: function(request) {
+			try {
+				if (stat(CORE_LOCK))
+					return { success: false, error: '内核正在安装中, 请稍后重试' };
+				let data = request?.args?.data;
+				let offset = int(request?.args?.offset) || 0;
+				if (!data || data == '')
+					return { success: false, error: '空数据块' };
+				// base64 解码后长度不应超过限制(解码后 <= CORE_CHUNK_MAX)
+				let raw = b64dec(data);
+				if (type(raw) != 'string' || length(raw) == 0)
+					return { success: false, error: 'base64 解码失败' };
+				if (length(raw) > CORE_CHUNK_MAX)
+					return { success: false, error: '数据块超过大小限制' };
+				let mode = (offset == 0) ? 'w' : 'a';
+				let f = open(CORE_TMP, mode);
+				if (!f)
+					return { success: false, error: '无法打开临时文件' };
+				f.write(raw);
+				f.close();
+				let st = stat(CORE_TMP);
+				return { success: true, size: st ? st.size : 0 };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 上传完成: 校验候选内核(ELF + 可执行 + 架构), 通过则后台安装并返回日志轮询。
+	core_upload_commit: {
+		args: { keep_backup: true },
+		call: function(request) {
+			try {
+				if (stat(CORE_LOCK))
+					return { success: false, error: '内核正在安装中, 请稍后重试' };
+				if (!stat(CORE_TMP))
+					return { success: false, error: '没有上传的内核文件' };
+				let v = core_validate(CORE_TMP);
+				if (!v.ok) {
+					exec_sys('rm -f ' + CORE_TMP);
+					return { success: false, error: v.error };
+				}
+				let keep = request?.args?.keep_backup;
+				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
+				writefile(CORE_LOCK, '');
+				core_install_from(CORE_TMP, keep,
+					'上传内核校验通过, 版本 ' + v.version + ', 大小 ' + v.size + ' 字节');
+				return { success: true, version: v.version };
+			} catch (e) {
+				exec_sys('rm -f ' + CORE_TMP + ' ' + CORE_LOCK);
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 在线升级: 从 URL 下载内核(支持裸 ELF 或 .apk/.tar.gz 内含 usr/bin/mosdns),
+	// 落到临时文件后走与上传相同的校验 + 安装流程。
+	core_upgrade: {
+		args: { url: '', keep_backup: true },
+		call: function(request) {
+			try {
+				if (stat(CORE_LOCK))
+					return { success: false, error: '内核正在安装中, 请稍后重试' };
+				let url = request?.args?.url || '';
+				if (!valid_url(url))
+					return { success: false, error: '无效的下载地址' };
+
+				let dl = '/tmp/mosdns_core_download.bin';
+				let cmd = sprintf('curl -kfsSL --connect-timeout 10 --max-time 300 -o "%s" "%s"', dl, url);
+				let r = exec_sys(cmd);
+				if (r.code !== 0 || !stat(dl)) {
+					exec_sys('rm -f ' + dl);
+					return { success: false, error: '下载失败: ' + (r.stdout || '无响应') };
+				}
+				// 判断是否为 tar.gz/apk 包: gzip magic 1f8b 或 tar 的 ustar; 解出 usr/bin/mosdns
+				let f = open(dl, 'r');
+				let head = f ? f.read(2) : '';
+				if (f) f.close();
+				let is_gz = (length(head) >= 2 && ord(substr(head, 0, 1)) == 31 && ord(substr(head, 1, 1)) == 139);
+				if (is_gz) {
+					let ex = '/tmp/mosdns_core_extract';
+					exec_sys('rm -rf ' + ex + ' && mkdir -p ' + ex);
+					let t = exec_sys(sprintf('tar -xzf "%s" -C %s 2>&1', dl, ex));
+					let found = '';
+					let cand = [ex + '/usr/bin/mosdns', ex + '/mosdns', ex + '/mosdns.bin'];
+					for (let i = 0; i < length(cand); i++) {
+						if (stat(cand[i])) { found = cand[i]; break; }
+					}
+					if (found == '') {
+						exec_sys('rm -rf ' + dl + ' ' + ex);
+						return { success: false, error: '压缩包内未找到 mosdns 内核文件' };
+					}
+					exec_sys(sprintf('cp -f "%s" "%s" && rm -rf "%s"', found, CORE_TMP, dl));
+					exec_sys('rm -rf ' + ex);
+				} else {
+					exec_sys(sprintf('mv -f "%s" "%s"', dl, CORE_TMP));
+				}
+
+				let v = core_validate(CORE_TMP);
+				if (!v.ok) {
+					exec_sys('rm -f ' + CORE_TMP);
+					return { success: false, error: v.error };
+				}
+				let keep = request?.args?.keep_backup;
+				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
+				writefile(CORE_LOCK, '');
+				core_install_from(CORE_TMP, keep,
+					'下载内核校验通过, 版本 ' + v.version + ', 大小 ' + v.size + ' 字节');
+				return { success: true, version: v.version };
+			} catch (e) {
+				exec_sys('rm -f /tmp/mosdns_core_download.bin ' + CORE_TMP + ' ' + CORE_LOCK);
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 删除内核: 停服务 -> 备份到 /tmp(可恢复) -> 删除二进制。
+	// 保留 LuCI 前端与 rpcd 脚本, 界面仍可用, 之后可重新上传/升级。
+	core_delete: {
+		args: { keep_backup: true },
+		call: function(request) {
+			try {
+				if (stat(CORE_LOCK))
+					return { success: false, error: '内核正在安装中, 请稍后重试' };
+				if (!stat(CORE_BIN))
+					return { success: false, error: '内核未安装' };
+				let keep = request?.args?.keep_backup;
+				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
+				// 直接写空内容清空日志; 用 `echo "" >` 会先写入一个换行, 导致前端日志首行空白
+				writefile(CORE_LOG, '');
+				core_log_append('=== 开始删除内核 ===');
+				exec_sys('/etc/init.d/mosdns stop >/dev/null 2>&1');
+				if (keep) {
+					let b = exec_sys(sprintf('cp -f "%s" "%s" && chmod 755 "%s"', CORE_BIN, CORE_BAK, CORE_BAK));
+					if (b.code !== 0)
+						return { success: false, error: '备份失败, 已中止删除: ' + b.stdout };
+					core_log_append('已备份内核到 ' + CORE_BAK);
+				}
+				let r = exec_sys('rm -f ' + CORE_BIN);
+				if (r.code !== 0)
+					return { success: false, error: '删除失败: ' + r.stdout };
+				core_log_append('=== 内核已删除 === DONE');
+				return { success: true, backup: keep && stat(CORE_BAK) ? true : false };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 从 /tmp 备份恢复内核(误删或升级失败后的兜底)
+	core_restore: {
+		call: function() {
+			try {
+				if (stat(CORE_LOCK))
+					return { success: false, error: '内核正在安装中, 请稍后重试' };
+				if (!stat(CORE_BAK))
+					return { success: false, error: '没有可恢复的备份' };
+				let v = core_validate(CORE_BAK);
+				if (!v.ok)
+					return { success: false, error: '备份文件无效: ' + v.error };
+				writefile(CORE_LOCK, '');
+				// 复制一份再安装, 避免安装脚本结束时把备份一起删掉
+				let src = '/tmp/mosdns_core_restore.bin';
+				exec_sys(sprintf('cp -f "%s" "%s"', CORE_BAK, src));
+				core_install_from(src, true, '从备份恢复内核, 版本 ' + v.version);
+				return { success: true, version: v.version };
+			} catch (e) {
+				exec_sys('rm -f ' + CORE_LOCK);
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 安装进度日志 + 是否仍在运行(前端轮询)
+	core_log: {
+		call: function() {
+			try {
+				return {
+					log: readfile(CORE_LOG) || '',
+					running: stat(CORE_LOCK) ? true : false
 				};
 			} catch (e) {
 				return { error: sprintf('%s', e) };
