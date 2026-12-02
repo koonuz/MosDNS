@@ -474,6 +474,18 @@ msgstr ""
 msgid "删除记录并删除订阅文件(即使仍被 mosdns 配置引用, config 引用行不会改动); 点保存并应用后生效"
 msgstr ""
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
+msgid "刷新缓存"
+msgstr
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
+msgid "刷新缓存失败"
+msgstr
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
+msgid "刷新缓存失败: %s"
+msgstr
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:315
 msgid "取消"
 msgstr ""
@@ -641,6 +653,10 @@ msgstr ""
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:494
 msgid "类型"
 msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
+msgid "缓存已刷新"
+msgstr
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:613
 msgid "编辑"

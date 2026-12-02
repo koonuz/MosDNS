@@ -66,6 +66,34 @@ function get_logfile_path_internal() {
 	}
 }
 
+// 从 config_custom.yaml 中找出 cache 插件的 tag(支持用户自定义 tag, 不硬编码 cache_cn)。
+// mosdns 配置惯例是 "- tag: xxx" 后紧跟 "type: cache", 逐行扫描记录最近的 tag。
+function get_cache_plugin_tag() {
+	let uci_cursor = cursor();
+	uci_cursor.load('mosdns');
+	let configfile = uci_cursor.get('mosdns', 'config', 'configfile');
+	if (!configfile || configfile === '/var/etc/mosdns.json')
+		return null;
+
+	let content = readfile(configfile);
+	if (type(content) != 'string')
+		return null;
+
+	let lines = split(content, /\n/);
+	let last_tag = null;
+	for (let i = 0; i < length(lines); i++) {
+		let line = lines[i];
+		let m = match(line, /^\s*-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
+		if (m && m[1]) {
+			last_tag = m[1];
+			continue;
+		}
+		if (match(line, /^\s*type:\s*cache\s*$/) && last_tag)
+			return last_tag;
+	}
+	return null;
+}
+
 function parse_json_safe(str) {
 	if (!str || str == "")
 		return null;
@@ -433,16 +461,24 @@ const methods = {
 				let uci_cursor = cursor();
 				uci_cursor.load('mosdns');
 				let port = uci_cursor.get('mosdns', 'config', 'listen_port_api') || '9091';
-				if (!port) return { error: "API listen port not configured." };
+				if (!port) return { success: false, error: "API listen port not configured." };
 
-				let res = exec_sys(`wget -q -O - "http://127.0.0.1:${port}/plugins/lazy_cache/flush"`);
-				if (res.code === 0) {
-					return { success: true };
+				// 缓存插件 tag 取自 config_custom.yaml, 不能用固定的 lazy_cache
+				let tag = get_cache_plugin_tag();
+				if (!tag)
+					return { success: false, error: "No cache plugin found in config_custom.yaml." };
+
+				let res = exec_sys(`wget -q -O - -T 10 "http://127.0.0.1:${port}/plugins/${tag}/flush"`);
+				// 有效端点返回空; 无效端点返回 "Invalid request ..." 但 wget 退出码仍是 0,
+				// 因此必须检查响应内容, 否则会误报成功。
+				let out = res.stdout || '';
+				if (res.code === 0 && index(out, 'Invalid request') < 0) {
+					return { success: true, tag: tag };
 				} else {
-					return { success: false, error: res.stdout };
+					return { success: false, error: out || sprintf('wget exited with %d', res.code) };
 				}
 			} catch (e) {
-				return { error: sprintf('%s', e) };
+				return { success: false, error: sprintf('%s', e) };
 			}
 		}
 	},

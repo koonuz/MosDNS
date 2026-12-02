@@ -20,6 +20,8 @@
 const callServiceList = rpc.declare({ object: 'service', method: 'list', params: ['name'], expect: { '': {} } });
 // 取核心版本(mosdns version)与插件版本(apk/opkg 包管理器)
 const callMosdns = rpc.declare({ object: 'luci.mosdns', method: 'get_version', expect: { '': {} } });
+// 刷新缓存: 调用 mosdns API 的 cache flush 端点(状态区「刷新缓存」按钮)
+const callFlushCache = rpc.declare({ object: 'luci.mosdns', method: 'flush_cache', expect: { '': {} } });
 // 检查核心更新 / 读取更新日志(状态区「检查更新」「更新日志」按钮)
 const callStartUpdate = rpc.declare({ object: 'luci.mosdns', method: 'start_update' });
 const callGetUpdateLog = rpc.declare({ object: 'luci.mosdns', method: 'get_update_log', expect: { '': {} } });
@@ -54,7 +56,7 @@ function updateStatus(element, isRunning) {
 function notify(msg, type) {
 	ui.addTimeLimitedNotification(null, E('p', msg), 5000, type || 'info');
 }
-// 服务操作(重载/重启): 执行 init 脚本对应命令, 结束后恢复按钮
+// 服务操作(重启): 执行 init 脚本对应命令, 结束后恢复按钮
 function serviceAction(btn, cmd, label) {
 	if (btn) btn.disabled = true;
 	return fs
@@ -66,6 +68,23 @@ function serviceAction(btn, cmd, label) {
 		.catch(e => {
 			if (btn) btn.disabled = false;
 			notify(_('操作失败: %s').format(e.message), 'error');
+		});
+}
+// 刷新缓存: 调后端 flush_cache(经 mosdns API 清空 cache 插件), 不动进程
+function doFlushCache(btn) {
+	if (btn) btn.disabled = true;
+	return L.resolveDefault(callFlushCache(), {})
+		.then(res => {
+			if (btn) btn.disabled = false;
+			if (res && res.success === false) {
+				notify(res.error || _('刷新缓存失败'), 'error');
+				return;
+			}
+			notify(_('缓存已刷新'));
+		})
+		.catch(e => {
+			if (btn) btn.disabled = false;
+			notify(_('刷新缓存失败: %s').format(e.message), 'error');
 		});
 }
 // 检查核心更新: 启动后台更新脚本, 仅提示不自动重启(需用户自行决定何时重启)
@@ -181,10 +200,10 @@ return view.extend({
 			getServiceStatus().then(r => updateStatus(document.getElementById('core_status'), r))
 		);
 
-		o = s.option(form.Button, '_reload');
+		o = s.option(form.Button, '_flush_cache');
 		o.inputstyle = 'action';
-		o.inputtitle = _('重载服务');
-		o.onclick = ev => serviceAction(ev && ev.currentTarget, 'reload', _('重载'));
+		o.inputtitle = _('刷新缓存');
+		o.onclick = ev => doFlushCache(ev && ev.currentTarget);
 
 		o = s.option(form.Button, '_restart');
 		o.inputstyle = 'negative';
