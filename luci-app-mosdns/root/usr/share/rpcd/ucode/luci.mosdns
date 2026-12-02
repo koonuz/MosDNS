@@ -159,15 +159,16 @@ function parse_mosdns_api() {
 	return { api: true, http: parsed.http, port: port, error: null };
 }
 
-// 从 config_custom.yaml 中找出 cache 插件的 tag(支持用户自定义 tag, 不硬编码 cache_cn)。
+// 从 config_custom.yaml 中找出所有 cache 插件的 tag(支持用户自定义 tag, 不硬编码 cache_cn)。
 // mosdns 配置惯例是 "- tag: xxx" 后紧跟 "type: cache", 逐行扫描记录最近的 tag。
-function get_cache_plugin_tag() {
+function get_cache_plugin_tags() {
 	let content = read_mosdns_config();
 	if (!content)
-		return null;
+		return [];
 
 	let lines = split(content, /\n/);
 	let last_tag = null;
+	let tags = [];
 	for (let i = 0; i < length(lines); i++) {
 		let line = lines[i];
 		let m = match(line, /^\s*-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
@@ -175,10 +176,19 @@ function get_cache_plugin_tag() {
 			last_tag = m[1];
 			continue;
 		}
-		if (match(line, /^\s*type:\s*cache\s*$/) && last_tag)
-			return last_tag;
+		if (match(line, /^\s*type:\s*cache\s*$/) && last_tag) {
+			let exists = false;
+			for (let j = 0; j < length(tags); j++) {
+				if (tags[j] == last_tag) {
+					exists = true;
+					break;
+				}
+			}
+			if (!exists)
+				push(tags, last_tag);
+		}
 	}
-	return null;
+	return tags;
 }
 
 function parse_json_safe(str) {
@@ -550,20 +560,36 @@ const methods = {
 				if (!api.port)
 					return { success: false, error: api.error || "MosDNS API not configured." };
 
-				// 缓存插件 tag 取自 config_custom.yaml, 不能用固定的 lazy_cache
-				let tag = get_cache_plugin_tag();
-				if (!tag)
+				// 缓存插件 tag 全部取自 config_custom.yaml, 不能用固定的 lazy_cache。
+				let tags = get_cache_plugin_tags();
+				if (length(tags) == 0)
 					return { success: false, error: sprintf('No cache plugin found in %s.', MOSDNS_CONFIG_FILE) };
 
-				let res = exec_sys(`wget -q -O - -T 10 "http://127.0.0.1:${api.port}/plugins/${tag}/flush"`);
-				// 有效端点返回空; 无效端点返回 "Invalid request ..." 但 wget 退出码仍是 0,
-				// 因此必须检查响应内容, 否则会误报成功。
-				let out = res.stdout || '';
-				if (res.code === 0 && index(out, 'Invalid request') < 0) {
-					return { success: true, tag: tag, api_http: api.http, api_port: api.port };
-				} else {
-					return { success: false, error: out || sprintf('wget exited with %d', res.code) };
+				let results = [];
+				let all_ok = true;
+				for (let i = 0; i < length(tags); i++) {
+					let tag = tags[i];
+					let res = exec_sys(`wget -q -O - -T 10 "http://127.0.0.1:${api.port}/plugins/${tag}/flush"`);
+					// 有效端点返回空; 无效端点返回 "Invalid request ..." 但 wget 退出码仍是 0,
+					// 因此必须检查响应内容, 否则会误报成功。
+					let out = res.stdout || '';
+					let ok = (res.code === 0 && index(out, 'Invalid request') < 0);
+					let err = ok ? null : (out || sprintf('wget exited with %d', res.code));
+					push(results, { tag: tag, success: ok, error: err });
+					if (!ok)
+						all_ok = false;
 				}
+
+				if (all_ok) {
+					return { success: true, tag: tags[0], tags: tags, results: results, api_http: api.http, api_port: api.port };
+				}
+
+				let failed = "";
+				for (let i = 0; i < length(results); i++) {
+					if (!results[i].success)
+						failed = failed + (failed == "" ? "" : ", ") + results[i].tag;
+				}
+				return { success: false, error: sprintf('Failed to flush cache plugin(s): %s', failed), tags: tags, results: results, api_http: api.http, api_port: api.port };
 			} catch (e) {
 				return { success: false, error: sprintf('%s', e) };
 			}
