@@ -1,6 +1,10 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:188
+msgid "(暂无输出)"
+msgstr ""
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:728
 msgid "Add domain to the blocklist to block DNS resolution:"
 msgstr ""
@@ -62,12 +66,6 @@ msgid ""
 "Are you sure you want to clear all real-time query logs and top rankings?"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/update.js:117
-msgid ""
-"Automatically update GeoIP and GeoSite databases as well as ad filtering "
-"rules through scheduled tasks."
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:488
 msgid "Average Processing Time"
 msgstr ""
@@ -78,12 +76,6 @@ msgstr ""
 
 #: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:14
 msgid "Basic Setting"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:377
-msgid ""
-"Block DNS RR Type 65 records (HTTPS/SVCB, used for HTTP/3, ECH, etc.), force "
-"using only A/AAAA records."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:31
@@ -102,12 +94,6 @@ msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:466
 msgid "Blocked by Filters"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:256
-msgid ""
-"Bootstrap DNS servers are used to resolve IP addresses of the DoH/DoT "
-"resolvers you specify as upstreams"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1090
@@ -185,20 +171,8 @@ msgstr ""
 msgid "DNS Queries Total"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:271
-msgid ""
-"DNS query request concurrency, The number of upstream DNS servers that are "
-"allowed to initiate requests at the same time"
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:184
 msgid "DNS redirect"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:289
-msgid ""
-"Disable TLS Servers certificate validation, Can be useful if system CA "
-"certificate expires or the system time is out of order"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:955
@@ -218,9 +192,9 @@ msgstr ""
 msgid "Elapsed"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:283
-msgid ""
-"Enable TCP/DoT RFC 7766 new Query Pipelining connection multiplexing mode"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:209
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:211
+msgid "Enable"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:142
@@ -250,18 +224,6 @@ msgstr ""
 msgid "First Page / Resume"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:453
-msgid ""
-"Flushing DNS Cache will clear any IP addresses or DNS records from MosDNS "
-"cache."
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:204
-msgid ""
-"For Apple domains equipped with Chinese mainland CDN, always responsive to "
-"Chinese CDN IP addresses"
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:184
 msgid "Force redirect all local DNS queries to MosDNS, a.k.a. DNS Hijacking"
 msgstr ""
@@ -282,43 +244,12 @@ msgstr ""
 msgid "Hosts"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:410
-msgid ""
-"IPv4 CIDR: <a href=\"https://www.cloudflare.com/ips-v4\" target=\"_blank"
-"\">https://www.cloudflare.com/ips-v4</a> <br /> IPv6 CIDR: <a href=\"https://"
-"www.cloudflare.com/ips-v6\" target=\"_blank\">https://www.cloudflare.com/ips-"
-"v6</a>"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:190
-msgid ""
-"IPv4 is preferred for China DNS resolution of dual-stack addresses, and is "
-"not affected when the destination is IPv6 only"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:195
-msgid ""
-"IPv4 is preferred for Remote / Streaming Media DNS resolution of dual-stack "
-"addresses, and is not affected when the destination is IPv6 only"
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:838
 msgid "Intercept"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:347
-msgid ""
-"Interval for the background thread to scan the cache for prefetching (in "
-"seconds)."
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:489
 msgid "Latency"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:323
-msgid ""
-"Lazy cache survival time (in second). To disable Lazy Cache, please set to 0."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/logs.js:70
@@ -329,28 +260,8 @@ msgstr ""
 msgid "Logs"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:398
-msgid ""
-"Match the parsing result with the Cloudflare IP ranges, and when there is a "
-"successful match, use the 'Custom IP' as the parsing result (experimental "
-"feature)"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:341
-msgid ""
-"Minimum cache hits required since the last refresh to trigger a prefetch."
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:371
-msgid ""
-"Modify the Maximum TTL value (seconds) for DNS answer results, 0 indicating "
-"no modification"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:365
-msgid ""
-"Modify the Minimum TTL value (seconds) for DNS answer results, 0 indicating "
-"no modification"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:395
+msgid "Manage subscription rule files downloaded into /etc/mosdns/rule/."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:31
@@ -404,30 +315,12 @@ msgstr ""
 msgid "Permit"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:301
-msgid ""
-"Please provide the IP address you use when accessing foreign websites. This "
-"IP subnet (0/24) will be used as the ECS address for Remote / Streaming "
-"Media DNS requests"
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:978
 msgid "Previous"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:329
-msgid ""
-"Proactively refresh hot cache entries in the background before they expire."
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:821
 msgid "Query Log Details"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:435
-msgid ""
-"Query log ring buffer capacity (FIFO overwrite, default 2000, larger values "
-"consume more memory)"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1129
@@ -460,6 +353,10 @@ msgstr ""
 msgid "Rule Settings"
 msgstr ""
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:393
+msgid "Rule Subscriptions"
+msgstr ""
+
 #: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:22
 msgid "Rules"
 msgstr ""
@@ -481,26 +378,16 @@ msgstr ""
 msgid "Streaming Media"
 msgstr ""
 
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:3
+msgid "Subscriptions"
+msgstr ""
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:733
 msgid "Target file: %s (supports domain matching rules)"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:10
 msgid "The list of rules only apply to 'Default Config' profiles."
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:302
-msgid ""
-"This feature is typically used when using a self-built DNS server as an "
-"Remote / Streaming Media DNS upstream (requires support from the upstream "
-"server)"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:479
-msgid ""
-"This is the content of the file '/etc/mosdns/config_custom.yaml' from which "
-"your MosDNS configuration will be generated. Only accepts configuration "
-"content in yaml format."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:801
@@ -520,14 +407,17 @@ msgstr ""
 msgid "Top Queried Domains"
 msgstr ""
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:496
+msgid "URL"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:271
+msgid "URL 仅支持下载 .txt 格式的规则文件"
+msgstr ""
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:494
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:17
 msgid "Unable to save contents: %s"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/update.js:153
-msgid ""
-"Update data files with GitHub Proxy, leave blank to disable proxy downloads."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:805
@@ -541,16 +431,22 @@ msgid ""
 "domain matching rules)."
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:386
-msgid ""
-"When using custom rule sources, please use rule types supported by MosDNS "
-"(domain list or AdGuardHome rules)."
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:23
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:643
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:645
 msgid "White Lists"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:64
+msgid "mosdns 已%s,新配置已生效"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:525
+msgid "mosdns 已加载当前规则文件"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:523
+msgid "mosdns 未运行"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:437
@@ -562,6 +458,238 @@ msgstr ""
 msgid "● Live Auto-refresh"
 msgstr ""
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:109
+msgid "● 有 %d 项未保存的更改, 请点页面底部\"保存并应用\""
+msgstr ""
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:237
 msgid "❚❚ Paused (Page %d)"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:641
+msgid "删除"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:626
+msgid "删除记录并删除订阅文件(即使仍被 mosdns 配置引用, config 引用行不会改动); 点保存并应用后生效"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:315
+msgid "取消"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:285
+msgid "名称(文件名)只能包含字母数字 . _ - 且以 .txt 结尾"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:498
+msgid "定时更新"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:159
+msgid "已保存 %d 项更改"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:174
+msgid "已开始下载 %d 条新增订阅规则"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:423
+msgid "已开始后台更新 %d 条规则..."
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:81
+msgid "已开始后台检查更新, 可点「更新日志」查看进度"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:537
+msgid "已生效"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:479
+msgid "所有更改需点页面底部\"保存并应用\"后生效; 删除规则会一并删除对应订阅文件(即使该文件仍被 mosdns 配置引用; config 引用行不会改动)"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:167
+msgid "插件版本"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:207
+msgid "插件配置"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:641
+msgid "撤销"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:625
+msgid "撤销删除"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:68
+msgid "操作失败: %s"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:495
+msgid "文件名"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:167
+msgid "新增规则自动下载失败: %s"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:332
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:465
+msgid "新增订阅规则"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:278
+msgid "无法从 URL 解析文件名, 请填写名称"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:95
+msgid "暂无更新日志"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:157
+msgid "更改保存失败: %s"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:309
+msgid "更改已暂存, 点页面底部\"保存并应用\"后生效"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:354
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:601
+msgid "更新"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:474
+msgid "更新全部规则"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:446
+msgid "更新失败: %s"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:471
+msgid "更新所有配置了下载地址的规则; 勾选\"自动更新\"仅控制定时任务"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:93
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:200
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:658
+msgid "更新日志"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:293
+msgid "更新时间格式应为 HH:MM, 多个时刻用英文逗号分隔"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:418
+msgid "更新请求失败"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:499
+msgid "最后更新时间"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:537
+msgid "未生效"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:167
+msgid "未知错误"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:49
+msgid "未运行"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:172
+msgid "核心版本"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:177
+msgid "核心状态"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:196
+msgid "检查更新"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:78
+msgid "检查更新失败"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:85
+msgid "检查更新失败: %s"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:164
+msgid "状态"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:317
+msgid "确定"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:587
+msgid "确认"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:494
+msgid "类型"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:613
+msgid "编辑"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:332
+msgid "编辑规则"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:493
+msgid "自动更新"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:405
+msgid "规则列表加载失败: %s"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:497
+msgid "规则数"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:526
+msgid "规则文件晚于 mosdns 启动时间, 需重启 mosdns 加载"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:492
+msgid "规则状态"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:98
+msgid "读取更新日志失败: %s"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:49
+msgid "运行中"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:192
+msgid "重启"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:191
+msgid "重启服务"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:187
+msgid "重载"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
+msgid "重载服务"
 msgstr ""
