@@ -295,6 +295,67 @@ function core_validate(path) {
 	return { ok: true, version: r.stdout, size: st.size };
 }
 
+// 安全备份的 shell 函数片段: 先做临时空间预检, 再把旧备份暂存为 .old 后复制,
+// 失败时还原旧备份, 避免半截文件覆盖掉原本可用的备份。
+// 调用方需先定义 log(), 并把源路径/备份路径作为参数传入。
+// 空间判定: 临时空间 + 旧备份实际占用 >= 待备份内核大小 + 1MB 余量。
+// 旧备份存在时其占用会在复制前被释放, 所以可以按这个公式放宽到 10MB 级别的剩余空间。
+function core_backup_shell_fn() {
+	let s = '';
+	s += 'safe_backup() {\n';
+	s += '  BK_SRC="$1"; BK_BAK="$2"\n';
+	s += '  [ -e "$BK_SRC" ] || { log "备份失败: 源文件不存在"; return 1; }\n';
+	s += '  BK_SRC_KB=$(( ($(wc -c < "$BK_SRC" 2>/dev/null | tr -d " ") + 1023) / 1024 ))\n';
+	s += '  BK_FREE_KB=$(df -k /tmp | tail -n 1 | tr -s " " | cut -d " " -f 4)\n';
+	s += '  [ -n "$BK_FREE_KB" ] || BK_FREE_KB=0\n';
+	s += '  BK_BAK_KB=0\n';
+	s += '  [ -e "$BK_BAK" ] && BK_BAK_KB=$(( ($(wc -c < "$BK_BAK" 2>/dev/null | tr -d " ") + 1023) / 1024 ))\n';
+	s += '  BK_AVAIL_KB=$(( BK_FREE_KB + BK_BAK_KB ))\n';
+	s += '  BK_NEED_KB=$(( BK_SRC_KB + 1024 ))\n';
+	s += '  log "备份空间检查: 临时空间 ${BK_FREE_KB} KB + 旧备份 ${BK_BAK_KB} KB = ${BK_AVAIL_KB} KB, 需要 ${BK_NEED_KB} KB"\n';
+	s += '  if [ "$BK_AVAIL_KB" -lt "$BK_NEED_KB" ]; then\n';
+	s += '    log "临时空间不足, 已中止备份"\n';
+	s += '    return 1\n';
+	s += '  fi\n';
+	s += '  BK_OLD="${BK_BAK}.old"\n';
+	s += '  if [ -e "$BK_BAK" ]; then\n';
+	s += '    rm -f "$BK_OLD"\n';
+	s += '    mv -f "$BK_BAK" "$BK_OLD" || { log "暂存旧备份失败, 已中止备份"; return 1; }\n';
+	s += '  fi\n';
+	s += '  if ! cp -f "$BK_SRC" "$BK_BAK"; then\n';
+	s += '    log "复制内核到备份失败"\n';
+	s += '    rm -f "$BK_BAK"\n';
+	s += '    [ -e "$BK_OLD" ] && mv -f "$BK_OLD" "$BK_BAK"\n';
+	s += '    return 1\n';
+	s += '  fi\n';
+	s += '  if ! chmod 755 "$BK_BAK"; then\n';
+	s += '    log "设置备份权限失败"\n';
+	s += '    rm -f "$BK_BAK"\n';
+	s += '    [ -e "$BK_OLD" ] && mv -f "$BK_OLD" "$BK_BAK"\n';
+	s += '    return 1\n';
+	s += '  fi\n';
+	s += '  rm -f "$BK_OLD"\n';
+	s += '  log "备份完成: $BK_BAK ($(wc -c < "$BK_BAK" 2>/dev/null | tr -d " ") 字节)"\n';
+	s += '  return 0\n';
+	s += '}\n';
+	return s;
+}
+
+// 同步执行安全备份, 供 core_backup / core_delete 复用; 返回 exec_sys 结果。
+function core_backup_run(src) {
+	let script = '#!/bin/sh\n';
+	script += 'BAK="' + CORE_BAK + '"\n';
+	script += 'LOG="' + CORE_LOG + '"\n';
+	script += 'log() { echo "[$(date +%Y-%m-%d\\ %H:%M:%S)] $1" >> "$LOG"; }\n';
+	script += core_backup_shell_fn();
+	script += 'if ! safe_backup ' + shell_quote(src) + ' "$BAK"; then\n';
+	script += '  echo "备份失败, 详情见 $LOG"\n';
+	script += '  exit 1\n';
+	script += 'fi\n';
+	script += 'exit 0\n';
+	return exec_sys('/bin/sh -c ' + shell_quote(script));
+}
+
 // 把上传/下载的候选文件规整成裸 ELF 内核, 写入 dst:
 //   裸 ELF (7f 45 4c 46)   -> 直接使用
 //   apk v2 / tar.gz (1f8b) -> tar -xzf 解包后查找 usr/bin/mosdns
@@ -385,6 +446,7 @@ function core_install_from(path, keep_backup, note, skip_backup) {
 	script += 'LOG="' + CORE_LOG + '"\n';
 	script += 'LOCK="' + CORE_LOCK + '"\n';
 	script += 'log() { echo "[$(date +%Y-%m-%d\\ %H:%M:%S)] $1" >> "$LOG"; }\n';
+	script += core_backup_shell_fn();
 	script += '> "$LOG"\n';
 	script += 'rollback() {\n';
 	script += '  log "安装失败, 正在回滚...";\n';
@@ -400,7 +462,7 @@ function core_install_from(path, keep_backup, note, skip_backup) {
 	}
 	else {
 		script += 'if [ -f "$BIN" ]; then\n';
-		script += '  cp -f "$BIN" "$BAK" && chmod 755 "$BAK" || { log "备份现有内核失败, 中止"; rm -f "$LOCK"; exit 1; }\n';
+		script += '  safe_backup "$BIN" "$BAK" || { log "备份现有内核失败, 中止"; rm -f "$LOCK"; exit 1; }\n';
 		script += '  log "已备份现有内核到 $BAK"\n';
 		script += 'fi\n';
 	}
@@ -1253,13 +1315,11 @@ const methods = {
 				core_log_append(s.code === 0 ? '已停止 mosdns 服务' : '停止 mosdns 服务返回码 ' + s.code);
 				if (keep) {
 					core_log_append('正在备份内核到 ' + CORE_BAK);
-					let b = exec_sys(sprintf('cp -f "%s" "%s" && chmod 755 "%s"', CORE_BIN, CORE_BAK, CORE_BAK));
+					let b = core_backup_run(CORE_BIN);
 					if (b.code !== 0) {
 						core_log_append('备份失败, 已中止删除: ' + b.stdout);
 						return { success: false, error: '备份失败, 已中止删除: ' + b.stdout };
 					}
-					let bs = stat(CORE_BAK);
-					core_log_append('备份完成: ' + CORE_BAK + ' (' + (bs ? bs.size : 0) + ' 字节)');
 				}
 				else {
 					core_log_append('未勾选备份, 跳过备份步骤');
@@ -1297,13 +1357,11 @@ const methods = {
 				core_log_append('=== 开始备份内核 ===');
 				core_log_append('内核路径: ' + CORE_BIN + ' (' + v.size + ' 字节)');
 				core_log_append('内核版本: ' + v.version);
-				let b = exec_sys(sprintf('cp -f "%s" "%s" && chmod 755 "%s"', CORE_BIN, CORE_BAK, CORE_BAK));
+				let b = core_backup_run(CORE_BIN);
 				if (b.code !== 0) {
 					core_log_append('备份失败: ' + b.stdout);
 					return { success: false, error: '备份失败: ' + b.stdout };
 				}
-				let bs = stat(CORE_BAK);
-				core_log_append('备份完成: ' + CORE_BAK + ' (' + (bs ? bs.size : 0) + ' 字节)');
 				core_log_append('=== 备份完成 === DONE');
 				return { success: true, version: v.version, size: v.size };
 			} catch (e) {
