@@ -1,3 +1,17 @@
+/*
+ * MosDNS 数据统计页面（LuCI View）
+ *
+ * 页面功能：
+ *   1. 总览卡片：DNS 查询总量 / 拦截数 / 缓存数 / 平均延迟，各带迷你趋势图（sparkline）
+ *   2. 排行榜：热门查询域名、热门拦截域名、热门客户端
+ *   3. 实时查询日志：搜索、过滤（all/blocked/cached）、分页、点击查看详情
+ *   4. 从日志详情弹窗直接把域名加入白名单或黑名单
+ *
+ * 数据来源：luci.mosdns RPC（get_stats / get_history / get_top / get_logs /
+ *          get_leases / clear_query_logs）
+ * 刷新机制：poll.add(pollScheduler) 定时轮询；仅当处于第 1 页、无搜索词且
+ *          未暂停时才自动刷新日志，避免干扰用户正在浏览的分页/搜索结果。
+ */
 'use strict';
 'require dom';
 'require fs';
@@ -6,12 +20,16 @@
 'require ui';
 'require view';
 
+/* ===== RPC 接口声明：对应 rpcd 插件 luci.mosdns 的方法 ===== */
+
+// 获取统计汇总（总量 / 拦截 / 缓存 / 平均延迟 / QPS）
 const callGetStats = rpc.declare({
 	object: 'luci.mosdns',
 	method: 'get_stats',
 	expect: { '': {} }
 });
 
+// 获取历史趋势点（用于 sparkline，points 参数指定点数）
 const callGetHistory = rpc.declare({
 	object: 'luci.mosdns',
 	method: 'get_history',
@@ -19,6 +37,7 @@ const callGetHistory = rpc.declare({
 	expect: { '': {} }
 });
 
+// 获取排行榜数据（热门域名 / 拦截域名 / 客户端，limit 参数限制条数）
 const callGetTop = rpc.declare({
 	object: 'luci.mosdns',
 	method: 'get_top',
@@ -26,6 +45,7 @@ const callGetTop = rpc.declare({
 	expect: { '': {} }
 });
 
+// 分页查询实时日志：limit 每页条数、offset 偏移、search 关键字、filter 过滤条件
 const callGetLogs = rpc.declare({
 	object: 'luci.mosdns',
 	method: 'get_logs',
@@ -33,41 +53,48 @@ const callGetLogs = rpc.declare({
 	expect: { '': {} }
 });
 
+// 清空实时查询日志与排行榜
 const callClearQueryLogs = rpc.declare({
 	object: 'luci.mosdns',
 	method: 'clear_query_logs',
 	expect: { '': {} }
 });
 
+// 获取 DHCP 租约表（IP → 主机名），用于把日志里的客户端 IP 显示为主机名
 const callGetLeases = rpc.declare({
 	object: 'luci.mosdns',
 	method: 'get_leases',
 	expect: { '': {} }
 });
 
+/* ===== 模块级状态：搜索/过滤/分页条件，以及 DOM 节点和缓存 ===== */
 let filterVal = 'all';
 let searchVal = '';
 let pageIdx = 0;
 const PAGE_SIZE = 20;
 const WHITELIST_FILE = '/etc/mosdns/rule/whitelist.txt';
 const BLOCKLIST_FILE = '/etc/mosdns/rule/blocklist.txt';
-let isUserPaused = false;
+let isUserPaused = false;       // 预留开关：标记用户是否手动暂停了自动刷新
 
-let nodeStats;
-let nodeTop;
-let nodeLogs;
-let autoStatusBadge;
-let statsElements = null;
-let currentBadgeState = null;
-let lastTopJson = '';
-let lastLogsJson = '';
-let clientLeases = {};
+let nodeStats;                  // 总览卡片容器
+let nodeTop;                    // 排行榜容器
+let nodeLogs;                   // 日志表格容器
+let autoStatusBadge;            // 页内「Live / Paused」状态徽章容器
+let statsElements = null;       // 总览卡片 DOM 引用集合，避免每次轮询重建
+let currentBadgeState = null;   // 徽章当前状态字符串，避免无变化时重复渲染
+let lastTopJson = '';           // 上次排行榜数据的 JSON，用于跳过无变化重绘
+let lastLogsJson = '';          // 上次日志数据的 JSON，用于跳过无变化重绘
+let clientLeases = {};          // IP → 主机名映射
 
+/* ===== 工具函数 ===== */
+
+// 去掉 ::ffff: 前缀（IPv4-mapped IPv6），空值统一显示为 '-'
 const cleanIP = ip => {
 	if (!ip) return '-';
 	return ip.replace(/^::ffff:/i, '');
 };
 
+// 把客户端 IP 显示成「主机名 (IP)」：优先从租约表查主机名，查不到则只显示 IP
 const getClientDisplay = ip => {
 	const cleaned = cleanIP(ip);
 	if (!cleaned || cleaned === '-') return { display: '-', title: '-', host: null, ip: '-' };
@@ -90,6 +117,8 @@ const getClientDisplay = ip => {
 	};
 };
 
+// 向 <head> 注入本页专用 CSS（卡片、徽章、排行榜、分页、详情弹窗、移动端适配、暗色模式）
+// 通过固定 id 保证只注入一次
 const injectStyles = () => {
 	if (document.getElementById('mosdns-statistics-styles'))
 		return;
@@ -194,6 +223,7 @@ const injectStyles = () => {
 	document.head.appendChild(E('style', { id: 'mosdns-statistics-styles' }, css));
 };
 
+// 防抖：搜索框输入停止 delay 毫秒后才执行，避免每敲一个字符就发 RPC
 const debounce = (fn, delay = 300) => {
 	let timer;
 	return (...args) => {
@@ -202,12 +232,14 @@ const debounce = (fn, delay = 300) => {
 	};
 };
 
+// 把 ISO 时间截成 HH:MM:SS，仅用于表格的紧凑显示；解析失败则原样返回
 const formatTimestamp = iso => {
 	if (!iso) return '-';
 	const d = new Date(iso);
 	return isNaN(d) ? iso : d.toTimeString().slice(0, 8);
 };
 
+// 按耗时（毫秒）映射颜色类：<5ms 最快(绿) → ≥300ms 超时(红)
 const getLatencyClass = elapsedMs => {
 	const val = parseFloat(elapsedMs) || 0;
 	if (val < 5)   return 'dns-latency-fastest';
@@ -218,6 +250,8 @@ const getLatencyClass = elapsedMs => {
 	return 'dns-latency-timeout';
 };
 
+// 更新「自动刷新状态」徽章：仅在第 1 页、无搜索、未暂停时显示 Live 动画，
+// 其余（翻页/搜索/暂停）显示 Paused 并带上当前页码
 const updateLiveStatusBadge = () => {
 	if (!autoStatusBadge) return;
 	const isLive = (pageIdx === 0 && !searchVal && !isUserPaused);
@@ -239,6 +273,11 @@ const updateLiveStatusBadge = () => {
 	}
 };
 
+/* ===== 迷你趋势图（sparkline）=====
+ * 用内联 SVG 画折线 + 渐变填充面积，返回带 update() 方法的容器。
+ * 支持鼠标/触摸悬停：显示竖线、圆点和 tooltip（数值 + 时间）。
+ * 折线用 Catmull-Rom 转三次贝塞尔做平滑，避免尖角。
+ */
 const createSparklineSVG = (strokeColor, fillGradId) => {
 	const width = 300;
 	const height = 44;
@@ -278,6 +317,7 @@ const createSparklineSVG = (strokeColor, fillGradId) => {
 	const hitbox = svgContainer.querySelector('.spark-hover-hitbox');
 	const tooltip = svgContainer.querySelector('.mosdns-sparkline-tooltip');
 
+	// 在指定数据点显示悬停竖线、圆点和 tooltip；tooltip 靠近右边缘时自动翻到左侧
 	const renderTooltipAndHover = idx => {
 		if (idx < 0 || idx >= coords.length) return;
 		const coord = coords[idx];
@@ -326,6 +366,8 @@ const createSparklineSVG = (strokeColor, fillGradId) => {
 		tooltip.style.top = '-6px';
 	};
 
+	// 用新数据重绘折线。maxScale 用于让「总量/拦截/缓存」三张图共用同一纵轴刻度，
+	// 便于视觉比较；不传时按本图最大值自适应。空数据补 24 个 0 点。
 	const update = (dataItems, maxScale) => {
 		let items = (dataItems && dataItems.length > 0) ? dataItems : [];
 		if (!items.length) {
@@ -370,6 +412,7 @@ const createSparklineSVG = (strokeColor, fillGradId) => {
 		}
 	};
 
+	// 根据鼠标/手指的横坐标算出最近的数据点索引并触发 tooltip
 	const onPositionMove = clientX => {
 		if (hideTimer) {
 			clearTimeout(hideTimer);
@@ -385,6 +428,7 @@ const createSparklineSVG = (strokeColor, fillGradId) => {
 		renderTooltipAndHover(idx);
 	};
 
+	// 隐藏 tooltip；delay>0 用于触摸结束后延迟隐藏（手指离开后还能看一会儿）
 	const onLeave = (delay = 0) => {
 		if (delay > 0) {
 			if (hideTimer) clearTimeout(hideTimer);
@@ -430,6 +474,9 @@ const createSparklineSVG = (strokeColor, fillGradId) => {
 	return svgContainer;
 };
 
+/* ===== 总览卡片 ===== */
+
+// 一次性创建四张统计卡片的 DOM，并把需要定时更新的元素存入 statsElements
 const createOverviewStatsDOM = () => {
 	const metricTotal = E('div', { class: 'metric-val' }, '-');
 	const subtextTotal = E('div', { class: 'subtext' }, '-');
@@ -513,6 +560,8 @@ const createOverviewStatsDOM = () => {
 	return grid;
 };
 
+// 用 RPC 返回的汇总数据 + 历史点更新卡片。API 不可达时显示警告而不是空白。
+// 三张趋势图共用 baseMax 作为纵轴上限，保证数量级可比。
 const updateOverviewStats = (stats, historyData) => {
 	if (!stats || stats.error) {
 		if (nodeStats) {
@@ -560,11 +609,15 @@ const updateOverviewStats = (stats, historyData) => {
 	statsElements.metricLatency.textContent = avg_ms + ' ms';
 };
 
+/* ===== 排行榜 ===== */
+
+// 渲染三栏排行榜（热门域名 / 拦截域名 / 热门客户端），每条用相对宽度的背景条表示占比
 const renderTopRankings = topData => {
 	if (!topData || topData.error) return E('div', {});
 
 	const { top_blocked = [], top_domains = [], top_clients = [] } = topData;
 
+	// 渲染单个榜单；isClient=true 时把 client_ip 通过租约表换成主机名显示
 	const renderList = (items, key, color, isClient = false) => {
 		if (!items || !items.length) {
 			return E('div', { style: 'padding: 1.5rem; text-align: center; opacity: 0.5; font-size: 0.85rem;' }, _('No data available'));
@@ -621,6 +674,7 @@ const renderTopRankings = topData => {
 	]);
 };
 
+// 合并排行榜数据里携带的租约信息，并用 JSON 比对跳过无变化重绘（减少轮询抖动）
 const updateTopRankings = topData => {
 	if (topData?.leases && typeof topData.leases === 'object') {
 		clientLeases = Object.assign(clientLeases, topData.leases);
@@ -631,6 +685,10 @@ const updateTopRankings = topData => {
 	dom.content(nodeTop, renderTopRankings(topData));
 };
 
+/* ===== 从日志详情添加白名单/黑名单规则 ===== */
+
+// 弹出输入框确认后，把域名写入白名单（permit）或黑名单（blocklist）。
+// 同时做两件事：1) 目标文件去重追加；2) 从对立文件中删除同一域名，避免规则冲突。
 const promptAddRule = (rawDomain, actionType) => {
 	const cleanDomain = (rawDomain || '').replace(/\.+$/, '').trim().toLowerCase();
 	if (!cleanDomain) {
@@ -644,6 +702,7 @@ const promptAddRule = (rawDomain, actionType) => {
 	const opposingFile = isPermit ? BLOCKLIST_FILE : WHITELIST_FILE;
 	const opposingName = isPermit ? _('Block Lists') : _('White Lists');
 
+	// 把一行规则规范化成纯域名：去掉注释、AdGuard 语法（||...^）和 domain:/full:/keyword: 前缀
 	const cleanRuleLine = l => {
 		let s = (l || '').trim().toLowerCase();
 		if (!s || s.startsWith('#')) return null;
@@ -659,6 +718,7 @@ const promptAddRule = (rawDomain, actionType) => {
 		style: 'width: 100%; font-family: monospace; font-size: 0.95rem; margin-top: 0.5rem;'
 	});
 
+	// 真正执行写文件：先读目标文件去重追加，再从对立文件过滤掉该域名
 	const executeAddRule = () => {
 		const domainToAdd = inputDomain.value.replace(/\.+$/, '').trim().toLowerCase();
 		if (!domainToAdd) {
@@ -748,6 +808,10 @@ const promptAddRule = (rawDomain, actionType) => {
 	setTimeout(() => inputDomain.focus(), 100);
 };
 
+/* ===== 查询日志 ===== */
+
+// 点击日志行后弹出的详情：状态徽章、客户端/时间/上游/命中规则、DNS 应答列表，
+// 底部按当前是否拦截给出「放行」或「拦截」按钮，分别转入添加规则流程
 const showLogDetailsModal = item => {
 	let statusBadge;
 	if (item.is_blocked) {
@@ -844,6 +908,8 @@ const showLogDetailsModal = item => {
 	]);
 };
 
+// 渲染日志表格 + 分页条。页码输入框夹在翻译文案「Page %d / %d」中间，
+// 所以用占位符 999999 拆分文案后把 input 插进去，保持多语言兼容。
 const renderLogsTable = logsData => {
 	const { total = 0, items = [] } = logsData || {};
 	const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
@@ -992,6 +1058,10 @@ const renderLogsTable = logsData => {
 		]);
 };
 
+/* ===== 定时轮询与手动刷新 ===== */
+
+// 轮询任务：并发拉取汇总/排行榜/历史，日志仅在「第 1 页 + 无搜索 + 未暂停」时一并拉取，
+// 避免用户翻页或搜索时被自动刷新打断。日志内容无变化时不重绘 DOM。
 const pollScheduler = async () => {
 	try {
 		const promises = [
@@ -1022,6 +1092,7 @@ const pollScheduler = async () => {
 	}
 };
 
+// 手动按当前 pageIdx/searchVal/filterVal 重新拉取日志（翻页、搜索、过滤、跳页时调用）
 const refreshLogs = async () => {
 	try {
 		const logs = await callGetLogs(PAGE_SIZE, pageIdx * PAGE_SIZE, searchVal, filterVal);
@@ -1033,7 +1104,10 @@ const refreshLogs = async () => {
 	}
 };
 
+/* ===== LuCI View 生命周期 ===== */
 return view.extend({
+	// 进页时一次性并发拉取全部初始数据，顺序与 render(data) 里的下标对应：
+	// [0] 汇总 [1] 排行榜 [2] 日志 [3] 历史 [4] 租约
 	async load() {
 		return Promise.all([
 			L.resolveDefault(callGetStats(), {}),
@@ -1044,6 +1118,8 @@ return view.extend({
 		]);
 	},
 
+	// 渲染页面结构并绑定搜索/过滤/回首页/清空日志等控件，最后注册轮询任务。
+	// 末尾三个 null 是显式关闭 LuCI 默认的保存/应用/重置按钮栏（本页无 UCI 配置）。
 	render(data) {
 		injectStyles();
 
