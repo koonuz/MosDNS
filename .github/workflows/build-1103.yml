@@ -3,6 +3,9 @@ name: Build MosDNS Full Suite (25.12 APK Format) - FINAL
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -84,8 +87,35 @@ jobs:
           echo "=== 成功收集的 APK 文件列表 ==="
           ls -lh output/
 
+      - name: Build release tag and tar.gz bundle
+        id: release_meta
+        run: |
+          TAG="mosdns-$(date -u +%Y%m%d)-${GITHUB_SHA::7}-r${GITHUB_RUN_NUMBER}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u '+%Y-%m-%d %H:%M UTC')" >> "$GITHUB_OUTPUT"
+          tar -czf "output/${TAG}.tar.gz" -C output \
+            $(find output -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | sort)
+          echo "=== bundle ==="
+          ls -lh output/
+
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: mosdns-full-suite-25.12-apk-final
           path: output/*
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: MosDNS Suite ${{ steps.release_meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            自动构建自 commit `${{ github.sha }}`（${{ steps.release_meta.outputs.date }}）。
+            包含 mosdns / luci-app-mosdns / luci-i18n-mosdns-zh-cn 三个 APK 及打包 tar.gz。
+          files: |
+            output/*.apk
+            output/*.tar.gz
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
