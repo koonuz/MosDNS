@@ -710,23 +710,23 @@ msgstr ""
 msgid "重载服务"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:315
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:324
 msgid "MosDNS 内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:243
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:248
 msgid "上传内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:239
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:244
 msgid "上传失败: %s"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:231
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:236
 msgid "上传完成, 开始校验安装"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:196
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:201
 msgid "下载完成, 开始安装内核"
 msgstr ""
 
@@ -738,7 +738,7 @@ msgstr ""
 msgid "内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:258
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:266
 msgid "内核已删除"
 msgstr ""
 
@@ -750,27 +750,27 @@ msgstr ""
 msgid "内核状态"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:247 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:261
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:252 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:261
 msgid "删除内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:261
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:269
 msgid "删除失败: %s"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:297
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:306
 msgid "刷新日志"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:199
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:204
 msgid "升级失败: %s"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:317
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:326
 msgid "在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:213 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:220
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:218 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:220
 msgid "在线升级"
 msgstr ""
 
@@ -782,23 +782,23 @@ msgstr ""
 msgid "安装状态"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:117 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:149
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:117 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:152
 msgid "已安装"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:282
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:291
 msgid "开始从备份恢复内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:248
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:253
 msgid "恢复备份"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:285
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:294
 msgid "恢复失败: %s"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:303
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:312
 msgid "操作日志"
 msgstr ""
 
@@ -806,19 +806,19 @@ msgstr ""
 msgid "文件大小"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:119 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:151
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:119 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:154
 msgid "无备份"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:168 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:299
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:173 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:308
 msgid "暂无操作日志"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:119 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:151
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:119 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:154
 msgid "有备份"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:117 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:149
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:117 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:152
 msgid "未安装"
 msgstr ""
 
@@ -826,7 +826,7 @@ msgstr ""
 msgid "系统架构"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:189
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:194
 msgid "请填写有效的 http(s) 下载地址"
 msgstr ""
 
@@ -835,39 +835,39 @@ msgid "运行状态"
 msgstr ""
 
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:205
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:210
 msgid "在线升级内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:207
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:212
 msgid "填写内核下载地址, 支持裸 ELF 二进制, 或包含 usr/bin/mosdns 的 apk / tar.gz 包。安装前会自动校验架构与可执行性, 失败自动回滚。"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:209
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:214
 msgid "下载并安装"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:292
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:301
 msgid "LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。"
 msgstr ""
 
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:223
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:228
 msgid "当前 LuCI 版本不支持内置上传组件"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:266
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:275
 msgid "删除 MosDNS 内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:268
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:277
 msgid "将停止 MosDNS 服务并移除内核二进制 (内核路径: %s)。"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:270
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:279
 msgid "后续可在线升级或重新上传内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:272
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:281
 msgid "删除前备份现有 MosDNS 内核"
 msgstr ""

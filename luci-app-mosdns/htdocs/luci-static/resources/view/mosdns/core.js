@@ -139,6 +139,9 @@ return view.extend({
 				]))
 		]);
 
+		// 删除按钮的引用: 在下方创建, 状态刷新时需要同步它的可用性
+		let delBtnRef = null;
+
 		// 刷新状态区: 重新拉 core_info, 原地改写只读 input 的值
 		const refreshStatus = () => L.resolveDefault(callCoreInfo(), null).then(res => {
 			const c = (res && res.core) || {};
@@ -154,6 +157,8 @@ return view.extend({
 			Object.keys(vals).forEach(k => {
 				if (cellEls[k]) cellEls[k].value = vals[k];
 			});
+			// 没有内核时不允许点「删除内核」
+			if (delBtnRef) delBtnRef.disabled = !c.installed;
 		});
 
 		// ---------- 操作区: 单一卡片 ----------
@@ -246,6 +251,9 @@ return view.extend({
 		// 删除是危险操作, 与在线升级/上传一致改用模态弹窗确认, 不再行内二次点击。
 		const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
 		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
+		// 初始状态: 没有内核则禁用删除按钮; 后续每次 refreshStatus 会重新同步
+		delBtnRef = delBtn;
+		delBtn.disabled = !info.installed;
 		// 删除前的备份开关: 默认勾选, 由弹窗里的勾选框决定传给后端的 keep_backup
 		const delKeepCb = E('input', { 'type': 'checkbox', 'id': 'mosdns_core_del_backup', 'checked': 'checked' });
 		const doDelete = () => {
@@ -259,7 +267,8 @@ return view.extend({
 					startLogPolling(logEl, refreshStatus);
 				})
 				.catch(e => notify(_('删除失败: %s').format(e.message), 'error'))
-				.finally(() => { delBtn.disabled = false; });
+				// 用 refreshStatus 收尾: 它会按实际 installed 状态决定按钮是否可点
+				.finally(() => { refreshStatus(); });
 		};
 		delBtn.onclick = () => {
 			delKeepCb.checked = true; // 每次打开弹窗都恢复默认勾选
