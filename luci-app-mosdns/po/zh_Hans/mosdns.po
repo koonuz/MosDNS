@@ -792,9 +792,9 @@ msgstr "升级失败: %s"
 msgid "在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。"
 msgstr "在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:264 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:220
-msgid "在线升级"
-msgstr "在线升级"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:297
+msgid "在线更新"
+msgstr "在线更新"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:122
 msgid "内核备份"

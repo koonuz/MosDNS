@@ -283,6 +283,7 @@ return view.extend({
 		};
 		const upgBtn = E('button', {
 			'class': 'cbi-button cbi-button-positive',
+			'style': 'background:#5cb85c;color:#fff;border-color:#449d44',
 			'click': () => {
 				upgIn.value = '';
 				ui.showModal(_('在线升级内核'), [
@@ -293,7 +294,7 @@ return view.extend({
 				]);
 				upgIn.focus();
 			}
-		}, _('在线升级'));
+		}, _('在线更新'));
 
 		// --- 上传内核: 原生上传弹窗 -> 确认弹窗 -> 结果日志弹窗 ---
 		// 1) ui.uploadFile 原生弹窗把文件直传到后端临时路径;
@@ -329,6 +330,7 @@ return view.extend({
 
 		const uplBtn = E('button', {
 			'class': 'cbi-button cbi-button-action',
+			'style': 'background:#337ab7;color:#fff;border-color:#2e6da4',
 			'click': () => {
 				if (typeof ui.uploadFile !== 'function') {
 					notify(_('当前 LuCI 版本不支持内置上传组件'), 'error');
@@ -359,7 +361,10 @@ return view.extend({
 		// --- 删除 / 恢复 ---
 		// 删除是危险操作, 与在线升级/上传一致改用模态弹窗确认, 不再行内二次点击。
 		// 确认后与上传一样弹出独立结果窗, 实时显示后端记录信息。
-		const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
+		const delBtn = E('button', {
+			'class': 'cbi-button cbi-button-negative',
+			'style': 'background:#d9534f;color:#fff;border-color:#c9302c'
+		}, _('删除内核'));
 		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
 		// 初始状态: 无内核禁用删除, 无备份禁用恢复; 后续 refreshStatus 重新同步
 		delBtnRef = delBtn;
