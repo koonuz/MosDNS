@@ -179,11 +179,31 @@ return view.extend({
 		// 注意: 本版 LuCI 的 ui.showModal(title, children, ...classes) 第三个参数是
 		// 弹窗 CSS 类, 不是页脚按钮。按钮必须作为 children 的一部分放在 .right 容器里,
 		// 否则会被当成 classList 参数而抛异常, 表现为点击按钮毫无反应。
-		// cancelClass 仅在需要强调某个操作时传入(如上传确认框: 取消红、确认绿)
-		const modalButtons = (okLabel, okClass, okFn, cancelClass) => E('div', { 'class': 'right', 'style': 'margin-top:14px' }, [
-			E('button', { 'class': cancelClass ? 'cbi-button ' + cancelClass : 'cbi-button', 'click': ui.hideModal }, _('取消')),
-			E('button', { 'class': 'cbi-button ' + (okClass || 'cbi-button-positive'), 'click': okFn }, okLabel)
-		]);
+		// cancelClass 仅在需要强调某个操作时传入(如上传确认框: 取消红、确认绿);
+		// colored=true 时再补内联背景/文字色——本版 LuCI 的 negative/positive 类只
+		// 改边框色, 默认仍是渐变灰底, 需要内联样式才是红底白字 / 绿底白字。
+		// 容器用 flex + gap, 避免两个按钮贴在一起。
+		const modalButtons = (okLabel, okClass, okFn, cancelClass, colored) => {
+			const cancelStyle = (colored && cancelClass === 'cbi-button-negative')
+				? 'background:#d9534f;color:#fff;border-color:#c9302c' : '';
+			const okStyle = (colored && okClass === 'cbi-button-positive')
+				? 'background:#5cb85c;color:#fff;border-color:#449d44' : '';
+			return E('div', {
+				'class': 'right',
+				'style': 'display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px'
+			}, [
+				E('button', {
+					'class': cancelClass ? 'cbi-button ' + cancelClass : 'cbi-button',
+					'style': cancelStyle,
+					'click': ui.hideModal
+				}, _('取消')),
+				E('button', {
+					'class': 'cbi-button ' + (okClass || 'cbi-button-positive'),
+					'style': okStyle,
+					'click': okFn
+				}, okLabel)
+			]);
+		};
 
 		// 操作结果弹窗: 确认后弹出, 显示后端逐步输出的安装日志(黑底终端风格),
 		// 执行期间「关闭」禁用, 完成后放开。参考 Oxidns 的内核操作结果窗口。
@@ -290,7 +310,7 @@ return view.extend({
 								_('内核文件已上传, 点击确认后开始校验并安装。')),
 							E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
 								_('安装前会自动备份现有内核, 失败自动回滚。')),
-							modalButtons(_('确认'), 'cbi-button-positive', doInstallUploaded, 'cbi-button-negative')
+							modalButtons(_('确认'), 'cbi-button-positive', doInstallUploaded, 'cbi-button-negative', true)
 						]);
 					})
 					.catch(e => {
