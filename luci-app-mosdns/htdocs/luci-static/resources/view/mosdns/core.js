@@ -67,7 +67,7 @@ function checkResult(res) {
 
 // ---------------- 日志轮询 ----------------
 // 操作开始后启动轮询, 直至后端 CORE_LOCK 消失; 结束后刷新状态表格。
-// logEls 可以是单个元素或数组: 页面底部日志区与操作结果弹窗同时刷新。
+// logEls 为接收日志的元素(操作结果弹窗里的日志区)。
 let logTimer = null;
 function startLogPolling(logEls, onDone) {
 	if (logTimer) window.clearInterval(logTimer);
@@ -192,12 +192,6 @@ return view.extend({
 		// 模态弹窗里, 保持页面紧凑(参考 Oxidns 的操作区布局)。
 		const wrap = E('div', { 'class': 'cbi-section', 'style': 'margin-top:16px' });
 
-		// 日志元素提前声明: 各操作启动轮询时共用同一个 <pre>
-		const logEl = E('pre', {
-			'id': 'mosdns_core_log',
-			'style': 'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;max-height:260px;overflow:auto;white-space:pre-wrap;min-height:60px'
-		}, _('暂无操作日志'));
-
 		// 模态弹窗底部按钮行: 取消 + 主操作。
 		// 注意: 本版 LuCI 的 ui.showModal(title, children, ...classes) 第三个参数是
 		// 弹窗 CSS 类, 不是页脚按钮。按钮必须作为 children 的一部分放在 .right 容器里,
@@ -273,13 +267,28 @@ return view.extend({
 				return;
 			}
 			ui.hideModal();
+			upgBtn.disabled = true;
+			showOpModal();
 			L.resolveDefault(callCoreUpgrade(url, true), {})
 				.then(checkResult)
 				.then(() => {
 					notify(_('下载完成, 开始安装内核'), 'info');
-					startLogPolling(logEl, refreshStatus);
+					startLogPolling(modalLogEl, () => {
+						modalStatusEl.textContent = _('内核操作已完成。');
+						modalCloseBtn.disabled = false;
+						upgBtn.disabled = false;
+						refreshStatus();
+					});
 				})
-				.catch(e => notify(_('升级失败: %s').format(e.message), 'error'));
+				.catch(e => {
+					// 下载/校验阶段就失败时后端不写日志, 直接把错误显示在结果窗里
+					const msg = (e && e.message) || _('操作失败');
+					modalStatusEl.textContent = _('内核操作失败');
+					modalLogEl.textContent = msg;
+					modalCloseBtn.disabled = false;
+					upgBtn.disabled = false;
+					refreshStatus();
+				});
 		};
 		const upgBtn = E('button', {
 			'class': 'cbi-button cbi-button-positive',
@@ -310,7 +319,7 @@ return view.extend({
 				.then(checkResult)
 				.then(() => {
 					notify(_('上传完成, 开始校验安装'), 'info');
-					startLogPolling([logEl, modalLogEl], () => {
+					startLogPolling(modalLogEl, () => {
 						modalStatusEl.textContent = _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
 						uplBtn.disabled = false;
@@ -385,7 +394,7 @@ return view.extend({
 				.then(checkResult)
 				.then(() => {
 					notify(_('内核已删除'), 'info');
-					startLogPolling([logEl, modalLogEl], () => {
+					startLogPolling(modalLogEl, () => {
 						modalStatusEl.textContent = _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
@@ -422,7 +431,7 @@ return view.extend({
 				.then(checkResult)
 				.then(() => {
 					notify(_('开始从备份恢复内核'), 'info');
-					startLogPolling([logEl, modalLogEl], () => {
+					startLogPolling(modalLogEl, () => {
 						modalStatusEl.textContent = _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
@@ -458,7 +467,7 @@ return view.extend({
 			L.resolveDefault(callCoreBackup(), {})
 				.then(checkResult)
 				.then(() => {
-					startLogPolling([logEl, modalLogEl], () => {
+					startLogPolling(modalLogEl, () => {
 						modalStatusEl.textContent = _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
@@ -493,7 +502,7 @@ return view.extend({
 			L.resolveDefault(callCoreDeleteBackup(), {})
 				.then(checkResult)
 				.then(() => {
-					startLogPolling([logEl, modalLogEl], () => {
+					startLogPolling(modalLogEl, () => {
 						modalStatusEl.textContent = _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
@@ -524,22 +533,6 @@ return view.extend({
 				_('LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。')),
 			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, [upgBtn, uplBtn, delBtn, rstBtn, bakBtn, delBakBtn])
 		]));
-
-		// ---------- 操作日志 ----------
-		const logBtn = E('button', { 'class': 'cbi-button' }, _('刷新日志'));
-		logBtn.onclick = () => L.resolveDefault(callCoreLog(), {}).then(res => {
-			logEl.textContent = (res && res.log) || _('暂无操作日志');
-			logEl.scrollTop = logEl.scrollHeight;
-		});
-		wrap.appendChild(E('div', { 'class': 'cbi-section-node', 'style': 'margin-top:18px' }, [
-			E('h3', {}, _('操作日志')), logEl,
-			E('div', { 'style': 'margin-top:8px' }, [logBtn])
-		]));
-
-		// 进页面先拉一次日志(可能有上次安装残留)
-		L.resolveDefault(callCoreLog(), {}).then(res => {
-			if (res && res.log) logEl.textContent = res.log;
-		});
 
 		// 页面根节点: 标题 + 描述 + 状态表 + 功能卡片
 		// 返回 Promise 与 basic.js 的 m.render() 保持一致, 兼容 LuCI 的调用方式
