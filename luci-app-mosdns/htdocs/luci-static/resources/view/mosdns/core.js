@@ -93,6 +93,12 @@ function startLogPolling(logEls, onDone) {
 // 页面主体
 // ============================================================================
 return view.extend({
+	// 本页不读写 UCI, 内核操作全是 RPC; 去掉 LuCI 基类默认渲染的
+	// 保存并应用 / 保存 / 重置 按钮栏(与 statistics.js、logs.js 一致)。
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null,
+
 	load() {
 		return Promise.all([L.resolveDefault(callCoreInfo(), null)]);
 	},
