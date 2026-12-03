@@ -18,25 +18,33 @@
 			"path": "mosdns/basic"
 		}
 	},
+	"admin/services/mosdns/core": {
+		"title": "内核管理",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "mosdns/core"
+		}
+	},
 	"admin/services/mosdns/rules": {
 		"title": "Rules",
-		"order": 15,
+		"order": 30,
 		"action": {
 			"type": "view",
 			"path": "mosdns/rules"
 		}
 	},
 	"admin/services/mosdns/subscriptions": {
-		"title": "Subscriptions",
-		"order": 20,
+		"title": "订阅管理",
+		"order": 40,
 		"action": {
 			"type": "view",
 			"path": "mosdns/subscriptions"
 		}
 	},
 	"admin/services/mosdns/statistics": {
-		"title": "Statistics",
-		"order": 25,
+		"title": "数据统计",
+		"order": 50,
 		"action": {
 			"type": "view",
 			"path": "mosdns/statistics"
@@ -44,18 +52,10 @@
 	},
 	"admin/services/mosdns/logs": {
 		"title": "Logs",
-		"order": 30,
+		"order": 60,
 		"action": {
 			"type": "view",
 			"path": "mosdns/logs"
-		}
-	},
-	"admin/services/mosdns/core": {
-		"title": "内核",
-		"order": 35,
-		"action": {
-			"type": "view",
-			"path": "mosdns/core"
 		}
 	}
 }

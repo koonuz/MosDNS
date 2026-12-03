@@ -272,7 +272,7 @@ msgstr "延迟"
 msgid "Log Data"
 msgstr "日志数据"
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:46
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:54
 msgid "Logs"
 msgstr "日志"
 
@@ -377,7 +377,7 @@ msgstr "自定义规则列表"
 msgid "Rule Subscriptions"
 msgstr "规则订阅"
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:22
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:30
 msgid "Rules"
 msgstr "规则列表"
 
@@ -386,7 +386,6 @@ msgid "Search domain or client IP..."
 msgstr "搜索域名或客户端 IP..."
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1156
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:38
 msgid "Statistics"
 msgstr "统计"
 
@@ -398,9 +397,13 @@ msgstr "状态"
 msgid "Streaming Media"
 msgstr "流媒体"
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:3
-msgid "Subscriptions"
-msgstr "订阅"
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:38
+msgid "订阅管理"
+msgstr "订阅管理"
+
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:46
+msgid "数据统计"
+msgstr "数据统计"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:733
 msgid "Target file: %s (supports domain matching rules)"
@@ -756,9 +759,9 @@ msgstr "下载完成, 开始安装内核"
 msgid "临时空间"
 msgstr "临时空间"
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:54
-msgid "内核"
-msgstr "内核"
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:22
+msgid "内核管理"
+msgstr "内核管理"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:343
 msgid "内核已删除"

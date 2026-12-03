@@ -256,7 +256,7 @@ msgstr ""
 msgid "Log Data"
 msgstr ""
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:46
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:54
 msgid "Logs"
 msgstr ""
 
@@ -357,7 +357,7 @@ msgstr ""
 msgid "Rule Subscriptions"
 msgstr ""
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:22
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:30
 msgid "Rules"
 msgstr ""
 
@@ -366,7 +366,6 @@ msgid "Search domain or client IP..."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1156
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:38
 msgid "Statistics"
 msgstr ""
 
@@ -378,8 +377,12 @@ msgstr ""
 msgid "Streaming Media"
 msgstr ""
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:3
-msgid "Subscriptions"
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:38
+msgid "订阅管理"
+msgstr ""
+
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:46
+msgid "数据统计"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:733
@@ -734,8 +737,8 @@ msgstr ""
 msgid "临时空间"
 msgstr ""
 
-#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:54
-msgid "内核"
+#: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:22
+msgid "内核管理"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:343
