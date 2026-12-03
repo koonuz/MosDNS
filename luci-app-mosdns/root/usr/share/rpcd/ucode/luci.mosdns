@@ -1237,19 +1237,35 @@ const methods = {
 					return { success: false, error: '内核未安装' };
 				let keep = request?.args?.keep_backup;
 				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
+				let st = stat(CORE_BIN);
 				// 直接写空内容清空日志; 用 `echo "" >` 会先写入一个换行, 导致前端日志首行空白
 				writefile(CORE_LOG, '');
 				core_log_append('=== 开始删除内核 ===');
-				exec_sys('/etc/init.d/mosdns stop >/dev/null 2>&1');
+				core_log_append('内核路径: ' + CORE_BIN + ' (' + (st ? st.size : 0) + ' 字节)');
+				let s = exec_sys('/etc/init.d/mosdns stop >/dev/null 2>&1');
+				core_log_append(s.code === 0 ? '已停止 mosdns 服务' : '停止 mosdns 服务返回码 ' + s.code);
 				if (keep) {
+					core_log_append('正在备份内核到 ' + CORE_BAK);
 					let b = exec_sys(sprintf('cp -f "%s" "%s" && chmod 755 "%s"', CORE_BIN, CORE_BAK, CORE_BAK));
-					if (b.code !== 0)
+					if (b.code !== 0) {
+						core_log_append('备份失败, 已中止删除: ' + b.stdout);
 						return { success: false, error: '备份失败, 已中止删除: ' + b.stdout };
-					core_log_append('已备份内核到 ' + CORE_BAK);
+					}
+					let bs = stat(CORE_BAK);
+					core_log_append('备份完成: ' + CORE_BAK + ' (' + (bs ? bs.size : 0) + ' 字节)');
 				}
+				else {
+					core_log_append('未勾选备份, 跳过备份步骤');
+				}
+				core_log_append('正在删除 ' + CORE_BIN);
 				let r = exec_sys('rm -f ' + CORE_BIN);
-				if (r.code !== 0)
+				if (r.code !== 0) {
+					core_log_append('删除失败: ' + r.stdout);
 					return { success: false, error: '删除失败: ' + r.stdout };
+				}
+				core_log_append('内核文件已移除');
+				if (keep && stat(CORE_BAK))
+					core_log_append('可通过「恢复备份」还原内核');
 				core_log_append('=== 内核已删除 === DONE');
 				return { success: true, backup: keep && stat(CORE_BAK) ? true : false };
 			} catch (e) {
