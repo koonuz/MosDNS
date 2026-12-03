@@ -445,7 +445,7 @@ return view.extend({
 		};
 
 		// --- 备份内核 / 删除备份 ---
-		// 备份会先校验当前内核, 通过后覆盖 /tmp/mosdns_core_backup, 不需要二次确认。
+		// 备份会先校验当前内核, 通过后覆盖 /tmp/mosdns_core_backup; 先确认再执行, 结果在独立窗口输出。
 		const bakBtn = E('button', { 'class': 'cbi-button cbi-button-positive' }, _('备份内核'));
 		bakBtnRef = bakBtn;
 		bakBtn.disabled = !info.installed;
@@ -469,7 +469,15 @@ return view.extend({
 					refreshStatus();
 				});
 		};
-		bakBtn.onclick = doBackup;
+		bakBtn.onclick = () => {
+			ui.showModal(_('备份内核'), [
+				E('p', { 'class': 'cbi-modal-descr' },
+					_('将校验当前内核, 通过后备份到 /tmp/mosdns_core_backup, 覆盖已有备份。')),
+				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
+					_('校验失败则不会覆盖已有备份。')),
+				modalButtons(_('确认'), 'cbi-button-positive', doBackup, null, true)
+			]);
+		};
 
 		// 删除备份是不可逆操作, 先确认再执行, 结果同样在独立窗口输出。
 		const delBakBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除备份'));

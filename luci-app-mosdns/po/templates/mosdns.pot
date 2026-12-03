@@ -935,3 +935,11 @@ msgstr ""
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:497
 msgid "删除后将无法使用「恢复备份」, 除非重新备份内核。"
 msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:475
+msgid "将校验当前内核, 通过后备份到 /tmp/mosdns_core_backup, 覆盖已有备份。"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:477
+msgid "校验失败则不会覆盖已有备份。"
+msgstr ""
