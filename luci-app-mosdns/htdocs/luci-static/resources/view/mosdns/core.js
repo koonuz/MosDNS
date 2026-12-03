@@ -365,7 +365,10 @@ return view.extend({
 			'class': 'cbi-button cbi-button-negative',
 			'style': 'background:#d9534f;color:#fff;border-color:#c9302c'
 		}, _('删除内核'));
-		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
+		const rstBtn = E('button', {
+			'class': 'cbi-button',
+			'style': 'background:#333;color:#fff;border-color:#000'
+		}, _('恢复备份'));
 		// 初始状态: 无内核禁用删除, 无备份禁用恢复; 后续 refreshStatus 重新同步
 		delBtnRef = delBtn;
 		rstBtnRef = rstBtn;
