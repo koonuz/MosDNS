@@ -128,7 +128,7 @@ return view.extend({
 			['_size', _('内核大小'), humanSize(info.size)],
 			['_installed', _('安装状态'), info.installed ? _('已安装') : _('未安装'), !!info.installed],
 			['_running', _('运行状态'), info.running ? _('运行中') : _('未运行'), !!info.running],
-			['_backup', _('备份状态'), info.backup ? _('有备份') : _('无备份'), !!info.backup],
+			['_backup', _('内核备份'), info.backup ? _('有') : _('无'), !!info.backup],
 			['_space', _('临时空间'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
 		];
 
@@ -165,7 +165,7 @@ return view.extend({
 				'_size': humanSize(c.size),
 				'_installed': c.installed ? _('已安装') : _('未安装'),
 				'_running': c.running ? _('运行中') : _('未运行'),
-				'_backup': c.backup ? _('有备份') : _('无备份'),
+				'_backup': c.backup ? _('有') : _('无'),
 				'_space': c.tmp_free_kb ? humanSize(c.tmp_free_kb * 1024) : '-'
 			};
 			const okFlags = {

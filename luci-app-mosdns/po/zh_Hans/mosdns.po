@@ -797,8 +797,8 @@ msgid "在线升级"
 msgstr "在线升级"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:122
-msgid "备份状态"
-msgstr "备份状态"
+msgid "内核备份"
+msgstr "内核备份"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:120
 msgid "安装状态"
@@ -829,16 +829,16 @@ msgid "内核大小"
 msgstr "内核大小"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:122 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:157
-msgid "无备份"
-msgstr "无备份"
+msgid "无"
+msgstr "无"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:176 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:385
 msgid "暂无操作日志"
 msgstr "暂无操作日志"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:122 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:157
-msgid "有备份"
-msgstr "有备份"
+msgid "有"
+msgstr "有"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:120 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:155
 msgid "未安装"
