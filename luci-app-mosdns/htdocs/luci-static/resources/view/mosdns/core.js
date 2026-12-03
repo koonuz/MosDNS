@@ -102,11 +102,17 @@ return view.extend({
 		// 本页没有 corestatus 类型的 UCI 段, 于是 tbody 只会渲染一个几乎不可见的
 		// 占位行, 页面表现为「只有标题、没有任何数据」。这里直接建表, 不依赖 UCI。
 		const cellEls = {};
-		const cellInput = (key, value) => {
+		// 三个二元状态用主题色区分: 正常绿字, 异常红字。
+		const statusKeys = ['_installed', '_running', '_backup'];
+		const OK_COLOR = 'var(--success-color-high)';
+		const BAD_COLOR = 'var(--error-color-high)';
+		const cellInput = (key, value, ok) => {
 			const el = E('input', {
 				'type': 'text',
 				'readonly': '',
-				'style': 'width:100%;padding:0;border:unset;background:transparent;text-align:center;font-weight:bold;font-size:inherit'
+				'style': 'width:100%;padding:0;border:unset;background:transparent;text-align:center;' +
+					'font-weight:bold;font-size:inherit' +
+					(statusKeys.indexOf(key) >= 0 ? ';color:' + (ok ? OK_COLOR : BAD_COLOR) : '')
 			});
 			el.value = value;
 			cellEls[key] = el;
@@ -117,9 +123,9 @@ return view.extend({
 			['_version', _('内核版本'), info.version || '-'],
 			['_arch', _('系统架构'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
 			['_size', _('文件大小'), humanSize(info.size)],
-			['_installed', _('安装状态'), info.installed ? _('已安装') : _('未安装')],
-			['_running', _('运行状态'), info.running ? _('运行中') : _('未运行')],
-			['_backup', _('备份状态'), info.backup ? _('有备份') : _('无备份')],
+			['_installed', _('安装状态'), info.installed ? _('已安装') : _('未安装'), !!info.installed],
+			['_running', _('运行状态'), info.running ? _('运行中') : _('未运行'), !!info.running],
+			['_backup', _('备份状态'), info.backup ? _('有备份') : _('无备份'), !!info.backup],
 			['_space', _('临时空间'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
 		];
 
@@ -138,7 +144,7 @@ return view.extend({
 							defs.map(d => E('td', {
 								'class': 'td cbi-section-table-cell',
 								'style': 'text-align:center;white-space:nowrap;min-width:90px'
-							}, cellInput(d[0], d[2])))))
+							}, cellInput(d[0], d[2], d[3])))))
 				]))
 		]);
 
@@ -157,8 +163,16 @@ return view.extend({
 				'_backup': c.backup ? _('有备份') : _('无备份'),
 				'_space': c.tmp_free_kb ? humanSize(c.tmp_free_kb * 1024) : '-'
 			};
+			const okFlags = {
+				'_installed': !!c.installed,
+				'_running': !!c.running,
+				'_backup': !!c.backup
+			};
 			Object.keys(vals).forEach(k => {
-				if (cellEls[k]) cellEls[k].value = vals[k];
+				if (!cellEls[k]) return;
+				cellEls[k].value = vals[k];
+				if (statusKeys.indexOf(k) >= 0)
+					cellEls[k].style.color = okFlags[k] ? OK_COLOR : BAD_COLOR;
 			});
 			// 没有内核时不允许点「删除内核」
 			if (delBtnRef) delBtnRef.disabled = !c.installed;
