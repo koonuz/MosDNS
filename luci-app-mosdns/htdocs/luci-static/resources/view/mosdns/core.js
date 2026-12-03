@@ -132,14 +132,14 @@ return view.extend({
 			['_version', _('内核版本'), info.version || '-'],
 			['_arch', _('系统架构'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
 			['_size', _('内核大小'), humanSize(info.size)],
-			['_installed', _('安装状态'), info.installed ? _('已安装') : _('未安装'), !!info.installed],
+			['_installed', _('已安装'), info.installed ? _('是') : _('否'), !!info.installed],
 			['_running', _('运行状态'), info.running ? _('运行中') : _('未运行'), !!info.running],
 			['_backup', _('内核备份'), info.backup ? _('有') : _('无'), !!info.backup],
 			['_space', _('临时空间'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
 		];
 
 		const statusSection = E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, _('内核状态')),
+			E('h3', {}, _('概况')),
 			E('div', { 'style': 'overflow-x:auto' },
 				E('table', { 'class': 'table cbi-section-table' }, [
 					E('thead', { 'class': 'thead cbi-section-thead' },
@@ -170,7 +170,7 @@ return view.extend({
 				'_version': c.version || '-',
 				'_arch': (c.arch || '-') + (c.machine ? ' / ' + c.machine : ''),
 				'_size': humanSize(c.size),
-				'_installed': c.installed ? _('已安装') : _('未安装'),
+				'_installed': c.installed ? _('是') : _('否'),
 				'_running': c.running ? _('运行中') : _('未运行'),
 				'_backup': c.backup ? _('有') : _('无'),
 				'_space': c.tmp_free_kb ? humanSize(c.tmp_free_kb * 1024) : '-'
@@ -358,7 +358,7 @@ return view.extend({
 							E('p', { 'class': 'cbi-modal-descr' },
 								_('内核文件已上传, 点击确认后开始校验并安装。')),
 							E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-								_('安装前会自动备份现有内核, 失败自动回滚。')),
+								_('更新前自动备份现有内核, 失败则自动回滚。')),
 							modalButtons(_('确认'), 'cbi-button-positive', doInstallUploaded, 'cbi-button-negative', true)
 						]);
 					})
@@ -536,7 +536,9 @@ return view.extend({
 		wrap.appendChild(E('div', { 'class': 'cbi-section-node' }, [
 			E('h3', {}, _('操作')),
 			E('p', { 'class': 'cbi-section-descr' },
-				_('LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。')),
+				_('LuCI 可实现在线更新MosDNS内核包(裸 ELF / apk / tar.gz), 也可以本地上传单个 MosDNS 二进制。'),
+				E('br'),
+				_('更新前自动备份现有内核, 失败则自动回滚。')),
 			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, [upgBtn, uplBtn, delBtn, rstBtn, bakBtn, delBakBtn])
 		]));
 
@@ -545,7 +547,7 @@ return view.extend({
 		return Promise.resolve(E('div', { 'class': 'cbi-map' }, [
 			E('h2', { 'name': 'content' }, _('MosDNS 内核')),
 			E('div', { 'class': 'cbi-map-descr' },
-				_('在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。')),
+				_('管理 MosDNS 内核二进制: 实现在线和本地上传更新、删除及备份。')),
 			statusSection,
 			wrap
 		]));

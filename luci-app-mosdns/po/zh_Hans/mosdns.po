@@ -771,9 +771,9 @@ msgstr "内核已删除"
 msgid "内核版本"
 msgstr "内核版本"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:127
-msgid "内核状态"
-msgstr "内核状态"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:142
+msgid "概况"
+msgstr "概况"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:329 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:261
 msgid "删除内核"
@@ -783,9 +783,9 @@ msgstr "删除内核"
 msgid "删除失败: %s"
 msgstr "删除失败: %s"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:403
-msgid "在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。"
-msgstr "在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:550
+msgid "管理 MosDNS 内核二进制: 实现在线和本地上传更新、删除及备份。"
+msgstr "管理 MosDNS 内核二进制: 实现在线和本地上传更新、删除及备份。"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:297
 msgid "在线更新"
@@ -795,11 +795,7 @@ msgstr "在线更新"
 msgid "内核备份"
 msgstr "内核备份"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:120
-msgid "安装状态"
-msgstr "安装状态"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:120 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:155
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:135
 msgid "已安装"
 msgstr "已安装"
 
@@ -827,9 +823,13 @@ msgstr "无"
 msgid "有"
 msgstr "有"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:120 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:155
-msgid "未安装"
-msgstr "未安装"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:135 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:173
+msgid "是"
+msgstr "是"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:135 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:173
+msgid "否"
+msgstr "否"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:118
 msgid "系统架构"
@@ -856,9 +856,9 @@ msgstr "填写内核下载地址, 支持裸 ELF 二进制, 或包含 usr/bin/mos
 msgid "下载并安装"
 msgstr "下载并安装"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:378
-msgid "LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。"
-msgstr "LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:539
+msgid "LuCI 可实现在线更新MosDNS内核包(裸 ELF / apk / tar.gz), 也可以本地上传单个 MosDNS 二进制。"
+msgstr "LuCI 可实现在线更新MosDNS内核包(裸 ELF / apk / tar.gz), 也可以本地上传单个 MosDNS 二进制。"
 
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:302
@@ -913,9 +913,9 @@ msgstr "内核操作失败"
 msgid "内核文件已上传, 点击确认后开始校验并安装。"
 msgstr "内核文件已上传, 点击确认后开始校验并安装。"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:312
-msgid "安装前会自动备份现有内核, 失败自动回滚。"
-msgstr "安装前会自动备份现有内核, 失败自动回滚。"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:361 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:541
+msgid "更新前自动备份现有内核, 失败则自动回滚。"
+msgstr "更新前自动备份现有内核, 失败则自动回滚。"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:289
 msgid "操作失败"
