@@ -803,7 +803,7 @@ msgid "操作日志"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:119
-msgid "文件大小"
+msgid "内核大小"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:122 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:157

@@ -825,8 +825,8 @@ msgid "操作日志"
 msgstr "操作日志"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:119
-msgid "文件大小"
-msgstr "文件大小"
+msgid "内核大小"
+msgstr "内核大小"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:122 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:157
 msgid "无备份"

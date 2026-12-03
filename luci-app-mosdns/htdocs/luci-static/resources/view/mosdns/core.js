@@ -122,7 +122,7 @@ return view.extend({
 		const defs = [
 			['_version', _('内核版本'), info.version || '-'],
 			['_arch', _('系统架构'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
-			['_size', _('文件大小'), humanSize(info.size)],
+			['_size', _('内核大小'), humanSize(info.size)],
 			['_installed', _('安装状态'), info.installed ? _('已安装') : _('未安装'), !!info.installed],
 			['_running', _('运行状态'), info.running ? _('运行中') : _('未运行'), !!info.running],
 			['_backup', _('备份状态'), info.backup ? _('有备份') : _('无备份'), !!info.backup],
