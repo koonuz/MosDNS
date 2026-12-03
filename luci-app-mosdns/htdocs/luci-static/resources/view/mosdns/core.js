@@ -167,11 +167,14 @@ return view.extend({
 			'style': 'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;max-height:260px;overflow:auto;white-space:pre-wrap;min-height:60px'
 		}, _('暂无操作日志'));
 
-		// 模态弹窗通用页脚: 取消 + 主操作按钮
-		const modalFooter = (okLabel, okClass, okFn) => [
+		// 模态弹窗底部按钮行: 取消 + 主操作。
+		// 注意: 本版 LuCI 的 ui.showModal(title, children, ...classes) 第三个参数是
+		// 弹窗 CSS 类, 不是页脚按钮。按钮必须作为 children 的一部分放在 .right 容器里,
+		// 否则会被当成 classList 参数而抛异常, 表现为点击按钮毫无反应。
+		const modalButtons = (okLabel, okClass, okFn) => E('div', { 'class': 'right', 'style': 'margin-top:14px' }, [
 			E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('取消')),
 			E('button', { 'class': 'cbi-button ' + (okClass || 'cbi-button-positive'), 'click': okFn }, okLabel)
-		];
+		]);
 
 		// --- 在线升级: 弹窗内输入下载地址 ---
 		const upgIn = E('input', {
@@ -202,8 +205,9 @@ return view.extend({
 				ui.showModal(_('在线升级内核'), [
 					E('p', { 'class': 'cbi-modal-descr' },
 						_('填写内核下载地址, 支持裸 ELF 二进制, 或包含 usr/bin/mosdns 的 apk / tar.gz 包。安装前会自动校验架构与可执行性, 失败自动回滚。')),
-					E('div', { 'style': 'margin-top:8px' }, upgIn)
-				], modalFooter(_('下载并安装'), 'cbi-button-positive', doUpgrade));
+					E('div', { 'style': 'margin-top:8px' }, upgIn),
+					modalButtons(_('下载并安装'), 'cbi-button-positive', doUpgrade)
+				]);
 				upgIn.focus();
 			}
 		}, _('在线升级'));
@@ -252,10 +256,8 @@ return view.extend({
 			E('p', { 'class': 'cbi-modal-descr' },
 				_('将停止 mosdns 服务并移除内核二进制, 本界面与后端脚本会保留, 之后可重新上传或在线升级。')),
 			E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-				_('删除前会自动备份到路由器临时目录, 可随时从备份恢复。'))
-		], [
-			E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('取消')),
-			E('button', { 'class': 'cbi-button cbi-button-negative', 'click': doDelete }, _('确认删除'))
+				_('删除前会自动备份到路由器临时目录, 可随时从备份恢复。')),
+			modalButtons(_('确认删除'), 'cbi-button-negative', doDelete)
 		]);
 		rstBtn.onclick = () => {
 			rstBtn.disabled = true;
