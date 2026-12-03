@@ -856,15 +856,14 @@ msgstr ""
 msgid "当前 LuCI 版本不支持内置上传组件"
 msgstr ""
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:261
+msgid "删除 MosDNS 内核"
+msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:263
-msgid "将停止 mosdns 服务并移除内核二进制, 本界面与后端脚本会保留, 之后可重新上传或在线升级。"
+msgid "将停止 MosDNS 服务并移除内核二进制 (内核路径: %s)。"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:265
-msgid "删除前会自动备份到路由器临时目录, 可随时从备份恢复。"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:266
-msgid "确认删除"
+msgid "后续可在线升级或重新上传内核"
 msgstr ""

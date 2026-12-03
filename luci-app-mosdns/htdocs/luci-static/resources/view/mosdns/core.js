@@ -258,12 +258,12 @@ return view.extend({
 				.catch(e => notify(_('删除失败: %s').format(e.message), 'error'))
 				.finally(() => { delBtn.disabled = false; });
 		};
-		delBtn.onclick = () => ui.showModal(_('删除内核'), [
+		delBtn.onclick = () => ui.showModal(_('删除 MosDNS 内核'), [
 			E('p', { 'class': 'cbi-modal-descr' },
-				_('将停止 mosdns 服务并移除内核二进制, 本界面与后端脚本会保留, 之后可重新上传或在线升级。')),
+				_('将停止 MosDNS 服务并移除内核二进制 (内核路径: %s)。').format(info.bin || '/usr/bin/mosdns')),
 			E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-				_('删除前会自动备份到路由器临时目录, 可随时从备份恢复。')),
-			modalButtons(_('确认删除'), 'cbi-button-negative', doDelete)
+				_('后续可在线升级或重新上传内核')),
+			modalButtons(_('确认'), 'cbi-button-negative', doDelete)
 		]);
 		rstBtn.onclick = () => {
 			rstBtn.disabled = true;
