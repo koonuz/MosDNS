@@ -53,7 +53,9 @@
 				"file": [ "write" ],
 				"luci.mosdns": [
 					"clear_query_logs",
+					"core_backup",
 					"core_delete",
+					"core_delete_backup",
 					"core_restore",
 					"core_upgrade",
 					"core_upload_chunk",

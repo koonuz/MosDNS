@@ -919,3 +919,19 @@ msgstr ""
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:422
 msgid "恢复期间 DNS 服务会短暂中断。"
 msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:442
+msgid "备份内核"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:468 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:493
+msgid "删除备份"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:495
+msgid "将删除备份文件 /tmp/mosdns_core_backup。"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:497
+msgid "删除后将无法使用「恢复备份」, 除非重新备份内核。"
+msgstr ""

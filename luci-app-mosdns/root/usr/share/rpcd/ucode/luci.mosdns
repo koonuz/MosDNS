@@ -1281,6 +1281,62 @@ const methods = {
 		}
 	},
 
+	// 手动备份内核: 先校验当前内核可用, 再写到 CORE_BAK。
+	// 与安装流程不同, 这里不会覆盖正在运行的二进制, 只是复制一份。
+	core_backup: {
+		call: function() {
+			try {
+				if (stat(CORE_LOCK))
+					return { success: false, error: '内核正在安装中, 请稍后重试' };
+				if (!stat(CORE_BIN))
+					return { success: false, error: '内核未安装' };
+				let v = core_validate(CORE_BIN);
+				if (!v.ok)
+					return { success: false, error: '当前内核无效, 已拒绝备份: ' + v.error };
+				writefile(CORE_LOG, '');
+				core_log_append('=== 开始备份内核 ===');
+				core_log_append('内核路径: ' + CORE_BIN + ' (' + v.size + ' 字节)');
+				core_log_append('内核版本: ' + v.version);
+				let b = exec_sys(sprintf('cp -f "%s" "%s" && chmod 755 "%s"', CORE_BIN, CORE_BAK, CORE_BAK));
+				if (b.code !== 0) {
+					core_log_append('备份失败: ' + b.stdout);
+					return { success: false, error: '备份失败: ' + b.stdout };
+				}
+				let bs = stat(CORE_BAK);
+				core_log_append('备份完成: ' + CORE_BAK + ' (' + (bs ? bs.size : 0) + ' 字节)');
+				core_log_append('=== 备份完成 === DONE');
+				return { success: true, version: v.version, size: v.size };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 删除备份: 只移除 CORE_BAK, 不触碰当前内核。
+	core_delete_backup: {
+		call: function() {
+			try {
+				if (stat(CORE_LOCK))
+					return { success: false, error: '内核正在安装中, 请稍后重试' };
+				if (!stat(CORE_BAK))
+					return { success: false, error: '没有可删除的备份' };
+				writefile(CORE_LOG, '');
+				core_log_append('=== 开始删除备份 ===');
+				core_log_append('正在删除 ' + CORE_BAK);
+				let r = exec_sys('rm -f ' + CORE_BAK + ' /tmp/mosdns_core_restore.bin');
+				if (r.code !== 0) {
+					core_log_append('删除备份失败: ' + r.stdout);
+					return { success: false, error: '删除备份失败: ' + r.stdout };
+				}
+				core_log_append('备份文件已移除');
+				core_log_append('=== 备份已删除 === DONE');
+				return { success: true };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
 	// 从 /tmp 备份恢复内核(误删或升级失败后的兜底)
 	core_restore: {
 		call: function() {

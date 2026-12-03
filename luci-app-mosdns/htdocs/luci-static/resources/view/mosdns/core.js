@@ -4,7 +4,7 @@
 //       替换/删除/回滚全部由后端 rpcd 方法完成。上传走 LuCI 原生 cgi-upload。
 // 文件结构:
 //   ① require 依赖   ② 后端 RPC 声明   ③ 工具函数(通知/格式化/base64/日志)
-//   ④ 状态表格渲染   ⑤ 操作卡片(升级/上传/删除整合, URL 与文件在弹窗内) + 日志
+//   ④ 状态表格渲染   ⑤ 操作卡片(升级/上传/删除/恢复/备份/删除备份) + 日志
 // 后端方法见 /usr/share/rpcd/ucode/luci.mosdns 的 core_* 段。
 // ============================================================================
 'use strict';
@@ -40,6 +40,9 @@ const callCoreDelete = rpc.declare({
 });
 // 从 /tmp 备份恢复内核
 const callCoreRestore = rpc.declare({ object: 'luci.mosdns', method: 'core_restore', expect: { '': {} } });
+// 手动备份当前内核 / 删除已有备份
+const callCoreBackup = rpc.declare({ object: 'luci.mosdns', method: 'core_backup', expect: { '': {} } });
+const callCoreDeleteBackup = rpc.declare({ object: 'luci.mosdns', method: 'core_delete_backup', expect: { '': {} } });
 // 轮询安装日志与运行状态
 const callCoreLog = rpc.declare({ object: 'luci.mosdns', method: 'core_log', expect: { '': {} } });
 
@@ -148,8 +151,10 @@ return view.extend({
 				]))
 		]);
 
-		// 删除按钮的引用: 在下方创建, 状态刷新时需要同步它的可用性
+		// 操作按钮的引用: 在下方创建, 状态刷新时同步可用性
 		let delBtnRef = null;
+		let bakBtnRef = null;
+		let delBakBtnRef = null;
 
 		// 刷新状态区: 重新拉 core_info, 原地改写只读 input 的值
 		const refreshStatus = () => L.resolveDefault(callCoreInfo(), null).then(res => {
@@ -174,8 +179,10 @@ return view.extend({
 				if (statusKeys.indexOf(k) >= 0)
 					cellEls[k].style.color = okFlags[k] ? OK_COLOR : BAD_COLOR;
 			});
-			// 没有内核时不允许点「删除内核」
+			// 没有内核时不允许删除/备份; 没有备份时不允许删除备份
 			if (delBtnRef) delBtnRef.disabled = !c.installed;
+			if (bakBtnRef) bakBtnRef.disabled = !c.installed;
+			if (delBakBtnRef) delBakBtnRef.disabled = !c.backup;
 		});
 
 		// ---------- 操作区: 单一卡片 ----------
@@ -430,12 +437,74 @@ return view.extend({
 			]);
 		};
 
-		// 操作卡片: 描述 + 一行按钮(升级 / 上传 / 恢复 / 删除)
+		// --- 备份内核 / 删除备份 ---
+		// 备份会先校验当前内核, 通过后覆盖 /tmp/mosdns_core_backup, 不需要二次确认。
+		const bakBtn = E('button', { 'class': 'cbi-button cbi-button-positive' }, _('备份内核'));
+		bakBtnRef = bakBtn;
+		bakBtn.disabled = !info.installed;
+		const doBackup = () => {
+			bakBtn.disabled = true;
+			showOpModal(_('正在执行内核操作...'));
+			L.resolveDefault(callCoreBackup(), {})
+				.then(checkResult)
+				.then(() => {
+					startLogPolling([logEl, modalLogEl], () => {
+						modalStatusEl.textContent = _('内核操作已完成。');
+						modalCloseBtn.disabled = false;
+						refreshStatus();
+					});
+				})
+				.catch(e => {
+					const msg = (e && e.message) || _('操作失败');
+					modalStatusEl.textContent = _('内核操作失败');
+					modalLogEl.textContent = msg;
+					modalCloseBtn.disabled = false;
+					refreshStatus();
+				});
+		};
+		bakBtn.onclick = doBackup;
+
+		// 删除备份是不可逆操作, 先确认再执行, 结果同样在独立窗口输出。
+		const delBakBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除备份'));
+		delBakBtnRef = delBakBtn;
+		delBakBtn.disabled = !info.backup;
+		const doDeleteBackup = () => {
+			ui.hideModal();
+			delBakBtn.disabled = true;
+			showOpModal(_('正在执行内核操作...'));
+			L.resolveDefault(callCoreDeleteBackup(), {})
+				.then(checkResult)
+				.then(() => {
+					startLogPolling([logEl, modalLogEl], () => {
+						modalStatusEl.textContent = _('内核操作已完成。');
+						modalCloseBtn.disabled = false;
+						refreshStatus();
+					});
+				})
+				.catch(e => {
+					const msg = (e && e.message) || _('操作失败');
+					modalStatusEl.textContent = _('内核操作失败');
+					modalLogEl.textContent = msg;
+					modalCloseBtn.disabled = false;
+					refreshStatus();
+				});
+		};
+		delBakBtn.onclick = () => {
+			ui.showModal(_('删除备份'), [
+				E('p', { 'class': 'cbi-modal-descr' },
+					_('将删除备份文件 /tmp/mosdns_core_backup。')),
+				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
+					_('删除后将无法使用「恢复备份」, 除非重新备份内核。')),
+				modalButtons(_('确认'), 'cbi-button-negative', doDeleteBackup, null, true)
+			]);
+		};
+
+		// 操作卡片: 描述 + 一行按钮(升级 / 上传 / 删除 / 恢复 / 备份 / 删除备份)
 		wrap.appendChild(E('div', { 'class': 'cbi-section-node' }, [
 			E('h3', {}, _('操作')),
 			E('p', { 'class': 'cbi-section-descr' },
 				_('LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。')),
-			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, [upgBtn, uplBtn, rstBtn, delBtn])
+			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, [upgBtn, uplBtn, delBtn, rstBtn, bakBtn, delBakBtn])
 		]));
 
 		// ---------- 操作日志 ----------
