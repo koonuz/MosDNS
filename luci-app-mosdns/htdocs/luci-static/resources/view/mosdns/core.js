@@ -232,27 +232,31 @@ return view.extend({
 			}
 		}, _('上传内核'));
 
-		// --- 删除 / 恢复: 危险操作, 行内二次确认 ---
+		// --- 删除 / 恢复 ---
+		// 删除是危险操作, 与在线升级/上传一致改用模态弹窗确认, 不再行内二次点击。
 		const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
 		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
-		let confirmTimer = null;
-		const resetDel = () => { delBtn.textContent = _('删除内核'); delBtn.dataset.confirm = ''; };
-		delBtn.onclick = () => {
-			if (delBtn.dataset.confirm !== '1') {
-				delBtn.dataset.confirm = '1';
-				delBtn.textContent = _('再次点击确认删除');
-				if (confirmTimer) window.clearTimeout(confirmTimer);
-				confirmTimer = window.setTimeout(resetDel, 5000);
-				return;
-			}
-			if (confirmTimer) { window.clearTimeout(confirmTimer); confirmTimer = null; }
-			resetDel();
+		const doDelete = () => {
+			ui.hideModal();
 			delBtn.disabled = true;
 			L.resolveDefault(callCoreDelete(true), {})
 				.then(checkResult)
-				.then(() => { notify(_('内核已删除'), 'info'); delBtn.disabled = false; refreshStatus(); })
-				.catch(e => { delBtn.disabled = false; notify(_('删除失败: %s').format(e.message), 'error'); });
+				.then(() => {
+					notify(_('内核已删除'), 'info');
+					startLogPolling(logEl, refreshStatus);
+				})
+				.catch(e => notify(_('删除失败: %s').format(e.message), 'error'))
+				.finally(() => { delBtn.disabled = false; });
 		};
+		delBtn.onclick = () => ui.showModal(_('删除内核'), [
+			E('p', { 'class': 'cbi-modal-descr' },
+				_('将停止 mosdns 服务并移除内核二进制, 本界面与后端脚本会保留, 之后可重新上传或在线升级。')),
+			E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
+				_('删除前会自动备份到路由器临时目录, 可随时从备份恢复。'))
+		], [
+			E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('取消')),
+			E('button', { 'class': 'cbi-button cbi-button-negative', 'click': doDelete }, _('确认删除'))
+		]);
 		rstBtn.onclick = () => {
 			rstBtn.disabled = true;
 			L.resolveDefault(callCoreRestore(), {})
