@@ -536,7 +536,7 @@ return view.extend({
 		wrap.appendChild(E('div', { 'class': 'cbi-section-node' }, [
 			E('h3', {}, _('操作')),
 			E('p', { 'class': 'cbi-section-descr' },
-				_('LuCI 可实现在线更新MosDNS内核包(裸 ELF / apk / tar.gz), 也可以本地上传单个 MosDNS 二进制。'),
+				_('LuCI 可以在线更新 MosDNS 内核包（裸 ELF / apk / tar.gz）, 也可以本地上传 MosDNS 二进制。'),
 				E('br'),
 				_('更新前自动备份现有内核, 失败则自动回滚。')),
 			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, [upgBtn, uplBtn, delBtn, rstBtn, bakBtn, delBakBtn])

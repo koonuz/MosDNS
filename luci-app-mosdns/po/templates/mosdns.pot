@@ -835,7 +835,7 @@ msgid "下载并安装"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:539
-msgid "LuCI 可实现在线更新MosDNS内核包(裸 ELF / apk / tar.gz), 也可以本地上传单个 MosDNS 二进制。"
+msgid "LuCI 可以在线更新 MosDNS 内核包（裸 ELF / apk / tar.gz）, 也可以本地上传 MosDNS 二进制。"
 msgstr ""
 
 
