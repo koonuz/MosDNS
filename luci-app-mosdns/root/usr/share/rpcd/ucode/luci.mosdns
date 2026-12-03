@@ -1233,17 +1233,21 @@ const methods = {
 		call: function() {
 			let res = exec_sys('mosdns version');
 
-			// 插件版本来自系统包管理器。当前固件用 apk(OpenWrt 新版), apk info 首行形如
-			// "luci-app-mosdns-1.7.15-r1 description:", 正则捕获版本号。
-			// 兼容旧版 opkg: "luci-app-mosdns - 1.7.15-r1"。
-			// 注意 ucode 正则不支持 \d, 用 [0-9]。
-			let plugin_version = '';
-			let pk = exec_sys('apk info luci-app-mosdns');
-			if (pk.code === 0) {
-				let m = match(pk.stdout, /^luci-app-mosdns-([0-9][^ \t\r\n]*)/);
-				if (m != null)
-					plugin_version = m[1];
-			}
+		// 插件版本来自系统包管理器。当前固件用 apk(OpenWrt 新版), apk info 输出形如
+		// "luci-app-mosdns-1.7.15-r1 description:", 正则捕获版本号。
+		// 兼容旧版 opkg: "luci-app-mosdns - 1.7.15-r1"。
+		// 注意: exec_sys 用 popen("... 2>&1") 合并了 stderr, 重启后 apk 常因软件源
+		// 索引未就绪先输出若干 "WARNING: opening from cache ..." 行(stdout 经管道
+		// 全缓冲, stderr 先刷出), 版本行不一定位于输出开头。因此不能用 ^ 锚定行首,
+		// 改为全文搜索——警告行不含 "luci-app-mosdns-", 不会误匹配。
+		// 另外 ucode 正则不支持 \d, 用 [0-9]。
+		let plugin_version = '';
+		let pk = exec_sys('apk info luci-app-mosdns');
+		if (pk.code === 0) {
+			let m = match(pk.stdout, /luci-app-mosdns-([0-9][^ \t\r\n]*)/);
+			if (m != null)
+				plugin_version = m[1];
+		}
 			if (plugin_version == '') {
 				pk = exec_sys('opkg list-installed luci-app-mosdns');
 				if (pk.code === 0) {
