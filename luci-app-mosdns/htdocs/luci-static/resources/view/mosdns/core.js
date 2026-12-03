@@ -153,6 +153,7 @@ return view.extend({
 
 		// 操作按钮的引用: 在下方创建, 状态刷新时同步可用性
 		let delBtnRef = null;
+		let rstBtnRef = null;
 		let bakBtnRef = null;
 		let delBakBtnRef = null;
 
@@ -179,8 +180,9 @@ return view.extend({
 				if (statusKeys.indexOf(k) >= 0)
 					cellEls[k].style.color = okFlags[k] ? OK_COLOR : BAD_COLOR;
 			});
-			// 没有内核时不允许删除/备份; 没有备份时不允许删除备份
+			// 没有内核时不允许删除/备份; 没有备份时不允许恢复/删除备份
 			if (delBtnRef) delBtnRef.disabled = !c.installed;
+			if (rstBtnRef) rstBtnRef.disabled = !c.backup;
 			if (bakBtnRef) bakBtnRef.disabled = !c.installed;
 			if (delBakBtnRef) delBakBtnRef.disabled = !c.backup;
 		});
@@ -359,9 +361,11 @@ return view.extend({
 		// 确认后与上传一样弹出独立结果窗, 实时显示后端记录信息。
 		const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
 		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
-		// 初始状态: 没有内核则禁用删除按钮; 后续每次 refreshStatus 会重新同步
+		// 初始状态: 无内核禁用删除, 无备份禁用恢复; 后续 refreshStatus 重新同步
 		delBtnRef = delBtn;
+		rstBtnRef = rstBtn;
 		delBtn.disabled = !info.installed;
+		rstBtn.disabled = !info.backup;
 		// 删除前的备份开关: 默认勾选, 由弹窗里的勾选框决定传给后端的 keep_backup
 		const delKeepCb = E('input', { 'type': 'checkbox', 'id': 'mosdns_core_del_backup', 'checked': 'checked' });
 		const doDelete = () => {
@@ -413,7 +417,6 @@ return view.extend({
 					startLogPolling([logEl, modalLogEl], () => {
 						modalStatusEl.textContent = _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
-						rstBtn.disabled = false;
 						refreshStatus();
 					});
 				})
@@ -423,7 +426,6 @@ return view.extend({
 					modalStatusEl.textContent = _('内核操作失败');
 					modalLogEl.textContent = msg;
 					modalCloseBtn.disabled = false;
-					rstBtn.disabled = false;
 					refreshStatus();
 				});
 		};
