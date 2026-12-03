@@ -231,8 +231,9 @@ return view.extend({
 		}, _('正在执行内核操作...'));
 		const modalCloseBtn = E('button', { 'class': 'cbi-button' }, _('关闭'));
 		modalCloseBtn.onclick = () => ui.hideModal();
-		const showOpModal = () => {
-			modalStatusEl.textContent = _('正在安装内核, 请稍候...');
+		const showOpModal = (busyText) => {
+			// 上传/升级沿用「正在安装内核」; 删除等通用操作传入中性文案。
+			modalStatusEl.textContent = busyText || _('正在安装内核, 请稍候...');
 			modalLogEl.textContent = _('正在执行内核操作...');
 			modalCloseBtn.disabled = true;
 			ui.showModal(_('内核操作'), [
@@ -342,6 +343,7 @@ return view.extend({
 
 		// --- 删除 / 恢复 ---
 		// 删除是危险操作, 与在线升级/上传一致改用模态弹窗确认, 不再行内二次点击。
+		// 确认后与上传一样弹出独立结果窗, 实时显示后端记录信息。
 		const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
 		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
 		// 初始状态: 没有内核则禁用删除按钮; 后续每次 refreshStatus 会重新同步
@@ -353,15 +355,25 @@ return view.extend({
 			const keep = !!delKeepCb.checked;
 			ui.hideModal();
 			delBtn.disabled = true;
+			showOpModal(_('正在执行内核操作...'));
 			L.resolveDefault(callCoreDelete(keep), {})
 				.then(checkResult)
 				.then(() => {
 					notify(_('内核已删除'), 'info');
-					startLogPolling(logEl, refreshStatus);
+					startLogPolling([logEl, modalLogEl], () => {
+						modalStatusEl.textContent = _('内核操作已完成。');
+						modalCloseBtn.disabled = false;
+						refreshStatus();
+					});
 				})
-				.catch(e => notify(_('删除失败: %s').format(e.message), 'error'))
-				// 用 refreshStatus 收尾: 它会按实际 installed 状态决定按钮是否可点
-				.finally(() => { refreshStatus(); });
+				.catch(e => {
+					// 后端在写日志前就失败时, 直接把错误显示在结果窗里
+					const msg = (e && e.message) || _('操作失败');
+					modalStatusEl.textContent = _('内核操作失败');
+					modalLogEl.textContent = msg;
+					modalCloseBtn.disabled = false;
+					refreshStatus();
+				});
 		};
 		delBtn.onclick = () => {
 			delKeepCb.checked = true; // 每次打开弹窗都恢复默认勾选
