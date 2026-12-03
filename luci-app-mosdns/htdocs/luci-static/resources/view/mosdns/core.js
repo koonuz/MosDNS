@@ -182,7 +182,8 @@ return view.extend({
 		// cancelClass 仅在需要强调某个操作时传入(如上传确认框: 取消红、确认绿);
 		// colored=true 时再补内联背景/文字色——本版 LuCI 的 negative/positive 类只
 		// 改边框色, 默认仍是渐变灰底, 需要内联样式才是红底白字 / 绿底白字。
-		// 容器用 flex + gap, 避免两个按钮贴在一起。
+		// 间距与 LuCI 原生上传弹窗一致: .right 靠右 + 两个 inline-block 按钮之间
+		// 放一个普通空格文本节点, 不额外用 flex gap。
 		const modalButtons = (okLabel, okClass, okFn, cancelClass, colored) => {
 			const cancelStyle = (colored && cancelClass === 'cbi-button-negative')
 				? 'background:#d9534f;color:#fff;border-color:#c9302c' : '';
@@ -190,13 +191,14 @@ return view.extend({
 				? 'background:#5cb85c;color:#fff;border-color:#449d44' : '';
 			return E('div', {
 				'class': 'right',
-				'style': 'display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px'
+				'style': 'margin-top:14px'
 			}, [
 				E('button', {
 					'class': cancelClass ? 'cbi-button ' + cancelClass : 'cbi-button',
 					'style': cancelStyle,
 					'click': ui.hideModal
 				}, _('取消')),
+				' ',
 				E('button', {
 					'class': 'cbi-button ' + (okClass || 'cbi-button-positive'),
 					'style': okStyle,
