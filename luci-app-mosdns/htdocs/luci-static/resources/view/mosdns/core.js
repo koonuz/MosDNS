@@ -179,8 +179,9 @@ return view.extend({
 		// 注意: 本版 LuCI 的 ui.showModal(title, children, ...classes) 第三个参数是
 		// 弹窗 CSS 类, 不是页脚按钮。按钮必须作为 children 的一部分放在 .right 容器里,
 		// 否则会被当成 classList 参数而抛异常, 表现为点击按钮毫无反应。
-		const modalButtons = (okLabel, okClass, okFn) => E('div', { 'class': 'right', 'style': 'margin-top:14px' }, [
-			E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('取消')),
+		// cancelClass 仅在需要强调某个操作时传入(如上传确认框: 取消红、确认绿)
+		const modalButtons = (okLabel, okClass, okFn, cancelClass) => E('div', { 'class': 'right', 'style': 'margin-top:14px' }, [
+			E('button', { 'class': cancelClass ? 'cbi-button ' + cancelClass : 'cbi-button', 'click': ui.hideModal }, _('取消')),
 			E('button', { 'class': 'cbi-button ' + (okClass || 'cbi-button-positive'), 'click': okFn }, okLabel)
 		]);
 
@@ -289,7 +290,7 @@ return view.extend({
 								_('内核文件已上传, 点击确认后开始校验并安装。')),
 							E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
 								_('安装前会自动备份现有内核, 失败自动回滚。')),
-							modalButtons(_('确认'), 'cbi-button-action', doInstallUploaded)
+							modalButtons(_('确认'), 'cbi-button-positive', doInstallUploaded, 'cbi-button-negative')
 						]);
 					})
 					.catch(e => {
