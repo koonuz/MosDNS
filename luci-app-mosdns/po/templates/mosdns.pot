@@ -822,12 +822,12 @@ msgid "运行状态"
 msgstr ""
 
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:256
-msgid "在线升级内核"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:304
+msgid "更新内核"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:258
-msgid "填写内核下载地址, 支持裸 ELF 二进制, 或包含 usr/bin/mosdns 的 apk / tar.gz 包。安装前会自动校验架构与可执行性, 失败自动回滚。"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:306
+msgid "填写 MosDNS 内核下载地址, 支持裸 ELF / apk / tar.gz，更新前自动校验架构与可执行性，失败则自动回滚。"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:260
