@@ -246,10 +246,13 @@ return view.extend({
 		// 删除是危险操作, 与在线升级/上传一致改用模态弹窗确认, 不再行内二次点击。
 		const delBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除内核'));
 		const rstBtn = E('button', { 'class': 'cbi-button' }, _('恢复备份'));
+		// 删除前的备份开关: 默认勾选, 由弹窗里的勾选框决定传给后端的 keep_backup
+		const delKeepCb = E('input', { 'type': 'checkbox', 'id': 'mosdns_core_del_backup', 'checked': 'checked' });
 		const doDelete = () => {
+			const keep = !!delKeepCb.checked;
 			ui.hideModal();
 			delBtn.disabled = true;
-			L.resolveDefault(callCoreDelete(true), {})
+			L.resolveDefault(callCoreDelete(keep), {})
 				.then(checkResult)
 				.then(() => {
 					notify(_('内核已删除'), 'info');
@@ -258,13 +261,19 @@ return view.extend({
 				.catch(e => notify(_('删除失败: %s').format(e.message), 'error'))
 				.finally(() => { delBtn.disabled = false; });
 		};
-		delBtn.onclick = () => ui.showModal(_('删除 MosDNS 内核'), [
-			E('p', { 'class': 'cbi-modal-descr' },
-				_('将停止 MosDNS 服务并移除内核二进制 (内核路径: %s)。').format(info.bin || '/usr/bin/mosdns')),
-			E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-				_('后续可在线升级或重新上传内核')),
-			modalButtons(_('确认'), 'cbi-button-negative', doDelete)
-		]);
+		delBtn.onclick = () => {
+			delKeepCb.checked = true; // 每次打开弹窗都恢复默认勾选
+			ui.showModal(_('删除 MosDNS 内核'), [
+				E('p', { 'class': 'cbi-modal-descr' },
+					_('将停止 MosDNS 服务并移除内核二进制 (内核路径: %s)。').format(info.bin || '/usr/bin/mosdns')),
+				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
+					_('后续可在线升级或重新上传内核')),
+				E('label', { 'style': 'display:inline-flex;gap:6px;align-items:center;margin-top:12px' }, [
+					delKeepCb, _('删除前备份现有 MosDNS 内核')
+				]),
+				modalButtons(_('确认'), 'cbi-button-negative', doDelete)
+			]);
+		};
 		rstBtn.onclick = () => {
 			rstBtn.disabled = true;
 			L.resolveDefault(callCoreRestore(), {})
