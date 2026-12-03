@@ -911,3 +911,11 @@ msgstr ""
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:289
 msgid "操作失败"
 msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:420
+msgid "将从 /tmp/mosdns_core_backup 恢复内核, 覆盖当前内核并重启 MosDNS 服务。"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:422
+msgid "恢复期间 DNS 服务会短暂中断。"
+msgstr ""

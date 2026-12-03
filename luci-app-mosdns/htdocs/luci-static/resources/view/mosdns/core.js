@@ -388,15 +388,40 @@ return view.extend({
 				modalButtons(_('确认'), 'cbi-button-negative', doDelete)
 			]);
 		};
-		rstBtn.onclick = () => {
+		// 恢复备份也要先确认, 确认后复用同一个结果窗显示执行日志。
+		const doRestore = () => {
+			ui.hideModal();
 			rstBtn.disabled = true;
+			showOpModal(_('正在执行内核操作...'));
 			L.resolveDefault(callCoreRestore(), {})
 				.then(checkResult)
 				.then(() => {
 					notify(_('开始从备份恢复内核'), 'info');
-					startLogPolling(logEl, refreshStatus);
+					startLogPolling([logEl, modalLogEl], () => {
+						modalStatusEl.textContent = _('内核操作已完成。');
+						modalCloseBtn.disabled = false;
+						rstBtn.disabled = false;
+						refreshStatus();
+					});
 				})
-				.catch(e => { rstBtn.disabled = false; notify(_('恢复失败: %s').format(e.message), 'error'); });
+				.catch(e => {
+					// 没有备份或校验失败时后端不会写锁, 直接把错误显示在结果窗里
+					const msg = (e && e.message) || _('操作失败');
+					modalStatusEl.textContent = _('内核操作失败');
+					modalLogEl.textContent = msg;
+					modalCloseBtn.disabled = false;
+					rstBtn.disabled = false;
+					refreshStatus();
+				});
+		};
+		rstBtn.onclick = () => {
+			ui.showModal(_('恢复备份'), [
+				E('p', { 'class': 'cbi-modal-descr' },
+					_('将从 /tmp/mosdns_core_backup 恢复内核, 覆盖当前内核并重启 MosDNS 服务。')),
+				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
+					_('恢复期间 DNS 服务会短暂中断。')),
+				modalButtons(_('确认'), 'cbi-button-positive', doRestore)
+			]);
 		};
 
 		// 操作卡片: 描述 + 一行按钮(升级 / 上传 / 恢复 / 删除)
