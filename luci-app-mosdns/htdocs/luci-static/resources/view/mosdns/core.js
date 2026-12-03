@@ -420,7 +420,7 @@ return view.extend({
 					_('将从 /tmp/mosdns_core_backup 恢复内核, 覆盖当前内核并重启 MosDNS 服务。')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
 					_('恢复期间 DNS 服务会短暂中断。')),
-				modalButtons(_('确认'), 'cbi-button-positive', doRestore)
+				modalButtons(_('确认'), 'cbi-button-positive', doRestore, null, true)
 			]);
 		};
 
