@@ -396,7 +396,7 @@ function core_install_from(path, keep_backup, note, skip_backup) {
 	if (note)
 		script += 'log ' + shell_quote(note) + '\n';
 	if (skip_backup) {
-		script += 'log "恢复模式: 保留已校验的备份, 不覆盖 $BAK"\n';
+		script += 'log "恢复模式: 恢复完成后，仍保留当前已校验的备份"\n';
 	}
 	else {
 		script += 'if [ -f "$BIN" ]; then\n';
