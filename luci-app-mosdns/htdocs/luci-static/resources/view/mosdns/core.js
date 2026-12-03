@@ -194,15 +194,21 @@ return view.extend({
 		// 弹窗 CSS 类, 不是页脚按钮。按钮必须作为 children 的一部分放在 .right 容器里,
 		// 否则会被当成 classList 参数而抛异常, 表现为点击按钮毫无反应。
 		// cancelClass 仅在需要强调某个操作时传入(如上传确认框: 取消红、确认绿);
-		// colored=true 时再补内联背景/文字色——本版 LuCI 的 negative/positive 类只
-		// 改边框色, 默认仍是渐变灰底, 需要内联样式才是红底白字 / 绿底白字。
+		// colored=true 时按 okClass/cancelClass 补内联背景/文字色——本版 LuCI 的
+		// negative/positive 类只改边框色, 默认仍是渐变灰底, 需要内联样式才是
+		// 红底白字 / 绿底白字。删除确认框只给确认键上红色。
 		// 间距与 LuCI 原生上传弹窗一致: .right 靠右 + 两个 inline-block 按钮之间
 		// 放一个普通空格文本节点, 不额外用 flex gap。
 		const modalButtons = (okLabel, okClass, okFn, cancelClass, colored) => {
 			const cancelStyle = (colored && cancelClass === 'cbi-button-negative')
 				? 'background:#d9534f;color:#fff;border-color:#c9302c' : '';
-			const okStyle = (colored && okClass === 'cbi-button-positive')
-				? 'background:#5cb85c;color:#fff;border-color:#449d44' : '';
+			const okStyle = colored
+				? (okClass === 'cbi-button-negative'
+					? 'background:#d9534f;color:#fff;border-color:#c9302c'
+					: okClass === 'cbi-button-positive'
+						? 'background:#5cb85c;color:#fff;border-color:#449d44'
+						: '')
+				: '';
 			return E('div', {
 				'class': 'right',
 				'style': 'margin-top:14px'
@@ -385,7 +391,7 @@ return view.extend({
 				E('label', { 'style': 'display:inline-flex;gap:6px;align-items:center;margin-top:12px' }, [
 					delKeepCb, _('删除前备份现有 MosDNS 内核')
 				]),
-				modalButtons(_('确认'), 'cbi-button-negative', doDelete)
+				modalButtons(_('确认'), 'cbi-button-negative', doDelete, null, true)
 			]);
 		};
 		// 恢复备份也要先确认, 确认后复用同一个结果窗显示执行日志。
