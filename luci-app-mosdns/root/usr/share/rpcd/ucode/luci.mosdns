@@ -373,9 +373,11 @@ function core_prepare(src, dst) {
 }
 
 // 安装: 备份 -> 停服务 -> 替换 -> 启动 -> 复核; 任何一步失败都用备份回滚。
+// skip_backup=true 用于「从备份恢复」: 源本身就是已校验的备份, 不能再把当前
+// 内核覆盖写到同一个备份路径上, 否则会丢失唯一的好备份, 回滚也会拿坏内核。
 // 由后台脚本异步执行。日志清空与全部步骤日志都由同一个脚本顺序写入,
 // 避免 rpcd 进程与后台脚本跨进程写同一文件造成截断/丢行。
-function core_install_from(path, keep_backup, note) {
+function core_install_from(path, keep_backup, note, skip_backup) {
 	let script = '#!/bin/sh\n';
 	script += 'BIN="' + CORE_BIN + '"\n';
 	script += 'SRC="' + path + '"\n';
@@ -393,10 +395,15 @@ function core_install_from(path, keep_backup, note) {
 	script += 'log "=== 开始安装内核 ==="\n';
 	if (note)
 		script += 'log ' + shell_quote(note) + '\n';
-	script += 'if [ -f "$BIN" ]; then\n';
-	script += '  cp -f "$BIN" "$BAK" && chmod 755 "$BAK" || { log "备份现有内核失败, 中止"; rm -f "$LOCK"; exit 1; }\n';
-	script += '  log "已备份现有内核到 $BAK"\n';
-	script += 'fi\n';
+	if (skip_backup) {
+		script += 'log "恢复模式: 保留已校验的备份, 不覆盖 $BAK"\n';
+	}
+	else {
+		script += 'if [ -f "$BIN" ]; then\n';
+		script += '  cp -f "$BIN" "$BAK" && chmod 755 "$BAK" || { log "备份现有内核失败, 中止"; rm -f "$LOCK"; exit 1; }\n';
+		script += '  log "已备份现有内核到 $BAK"\n';
+		script += 'fi\n';
+	}
 	script += '/etc/init.d/mosdns stop >/dev/null 2>&1\n';
 	script += 'log "已停止 mosdns 服务"\n';
 	script += 'if ! cp -f "$SRC" "$BIN"; then log "写入内核失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
@@ -407,7 +414,7 @@ function core_install_from(path, keep_backup, note) {
 	script += 'log "新内核版本: $VER"\n';
 	script += 'if ! /etc/init.d/mosdns start >/dev/null 2>&1; then log "服务启动失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
 	script += 'log "mosdns 服务已启动"\n';
-	if (!keep_backup)
+	if (!keep_backup && !skip_backup)
 		script += 'rm -f "$BAK"\n';
 	script += 'rm -f "$SRC" "$LOCK"\n';
 	script += 'log "=== 安装完成 === DONE"\n';
@@ -1289,7 +1296,8 @@ const methods = {
 				// 复制一份再安装, 避免安装脚本结束时把备份一起删掉
 				let src = '/tmp/mosdns_core_restore.bin';
 				exec_sys(sprintf('cp -f "%s" "%s"', CORE_BAK, src));
-				core_install_from(src, true, '从备份恢复内核, 版本 ' + v.version);
+				// 不覆盖 BAK: 它刚刚通过 core_validate, 是当前唯一可信的好内核。
+				core_install_from(src, true, '从备份恢复内核, 版本 ' + v.version, true);
 				return { success: true, version: v.version };
 			} catch (e) {
 				exec_sys('rm -f ' + CORE_LOCK);
