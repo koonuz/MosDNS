@@ -295,6 +295,83 @@ function core_validate(path) {
 	return { ok: true, version: r.stdout, size: st.size };
 }
 
+// 把上传/下载的候选文件规整成裸 ELF 内核, 写入 dst:
+//   裸 ELF (7f 45 4c 46)   -> 直接使用
+//   apk v2 / tar.gz (1f8b) -> tar -xzf 解包后查找 usr/bin/mosdns
+//   apk v3 (ADBd magic)    -> OpenWrt 25.12 的 apk-tools 3.x 新格式, 必须用
+//                            `apk extract --allow-untrusted --destination` 解包
+// 返回 { ok: true, format: ... } 或 { ok: false, error: ... }。
+// 失败时源文件由调用方清理; 成功时源文件也会被保留(调用方自行删除)。
+function core_prepare(src, dst) {
+	let st = stat(src);
+	if (!st || st.type != 'file')
+		return { ok: false, error: '内核文件不存在或不是普通文件' };
+
+	let f = open(src, 'r');
+	let head = f ? f.read(4) : '';
+	if (f) f.close();
+	let b0 = length(head) >= 1 ? ord(substr(head, 0, 1)) : 0;
+	let b1 = length(head) >= 2 ? ord(substr(head, 1, 1)) : 0;
+	let b2 = length(head) >= 3 ? ord(substr(head, 2, 1)) : 0;
+	let b3 = length(head) >= 4 ? ord(substr(head, 3, 1)) : 0;
+	let is_elf = (b0 == 127 && b1 == 69 && b2 == 76 && b3 == 70);
+	let is_gz = (b0 == 31 && b1 == 139);
+	let is_adb = (head == 'ADBd');
+
+	if (!is_elf && !is_gz && !is_adb)
+		return { ok: false, error: '不支持的内核文件格式(只接受 ELF 二进制 / apk / tar.gz)' };
+
+	if (is_elf) {
+		if (src != dst) {
+			let cp = exec_sys(sprintf('cp -f "%s" "%s"', src, dst));
+			if (cp.code !== 0)
+				return { ok: false, error: '复制内核文件失败: ' + cp.stdout };
+		}
+		return { ok: true, format: 'ELF' };
+	}
+
+	let ex = '/tmp/mosdns_core_extract';
+	exec_sys('rm -rf ' + ex + ' && mkdir -p ' + ex);
+	let r = is_adb
+		? exec_sys(sprintf('apk extract --allow-untrusted --destination "%s" "%s" 2>&1', ex, src))
+		: exec_sys(sprintf('tar -xzf "%s" -C "%s" 2>&1', src, ex));
+	if (r.code !== 0) {
+		exec_sys('rm -rf ' + ex);
+		return { ok: false, error: '解包失败: ' + (r.stdout || '未知错误') };
+	}
+
+	let found = '';
+	let cand = [ex + '/usr/bin/mosdns', ex + '/mosdns', ex + '/mosdns.bin'];
+	for (let i = 0; i < length(cand); i++) {
+		if (stat(cand[i])) { found = cand[i]; break; }
+	}
+	// 老式 apk v2 常把真正内容放在嵌套的 data.tar.gz 里, 再解一层
+	if (found == '' && !is_adb) {
+		let nested = [ex + '/data.tar.gz', ex + '/data.tar'];
+		for (let i = 0; i < length(nested); i++) {
+			if (!stat(nested[i])) continue;
+			let sub = ex + '/data';
+			exec_sys('mkdir -p ' + sub);
+			let rr = exec_sys(sprintf('tar -xf "%s" -C "%s" 2>&1', nested[i], sub));
+			if (rr.code !== 0) continue;
+			let c2 = [sub + '/usr/bin/mosdns', sub + '/mosdns', sub + '/mosdns.bin'];
+			for (let j = 0; j < length(c2); j++) {
+				if (stat(c2[j])) { found = c2[j]; break; }
+			}
+			if (found != '') break;
+		}
+	}
+	if (found == '') {
+		exec_sys('rm -rf ' + ex);
+		return { ok: false, error: '压缩包内未找到 mosdns 内核文件' };
+	}
+	let cp2 = exec_sys(sprintf('cp -f "%s" "%s"', found, dst));
+	exec_sys('rm -rf ' + ex);
+	if (cp2.code !== 0)
+		return { ok: false, error: '提取内核文件失败: ' + cp2.stdout };
+	return { ok: true, format: is_adb ? 'apk v3' : 'tar.gz' };
+}
+
 // 安装: 备份 -> 停服务 -> 替换 -> 启动 -> 复核; 任何一步失败都用备份回滚。
 // 由后台脚本异步执行。日志清空与全部步骤日志都由同一个脚本顺序写入,
 // 避免 rpcd 进程与后台脚本跨进程写同一文件造成截断/丢行。
@@ -1079,6 +1156,12 @@ const methods = {
 					return { success: false, error: '内核正在安装中, 请稍后重试' };
 				if (!stat(CORE_TMP))
 					return { success: false, error: '没有上传的内核文件' };
+				// 上传的文件可能是 ELF / apk / tar.gz, 先统一解成裸 ELF 再校验
+				let p = core_prepare(CORE_TMP, CORE_TMP);
+				if (!p.ok) {
+					exec_sys('rm -f ' + CORE_TMP);
+					return { success: false, error: p.error };
+				}
 				let v = core_validate(CORE_TMP);
 				if (!v.ok) {
 					exec_sys('rm -f ' + CORE_TMP);
@@ -1088,7 +1171,7 @@ const methods = {
 				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
 				writefile(CORE_LOCK, '');
 				core_install_from(CORE_TMP, keep,
-					'上传内核校验通过, 版本 ' + v.version + ', 大小 ' + v.size + ' 字节');
+					'上传内核校验通过(' + p.format + '), 版本 ' + v.version + ', 大小 ' + v.size + ' 字节');
 				return { success: true, version: v.version };
 			} catch (e) {
 				exec_sys('rm -f ' + CORE_TMP + ' ' + CORE_LOCK);
@@ -1116,28 +1199,12 @@ const methods = {
 					exec_sys('rm -f ' + dl);
 					return { success: false, error: '下载失败: ' + (r.stdout || '无响应') };
 				}
-				// 判断是否为 tar.gz/apk 包: gzip magic 1f8b 或 tar 的 ustar; 解出 usr/bin/mosdns
-				let f = open(dl, 'r');
-				let head = f ? f.read(2) : '';
-				if (f) f.close();
-				let is_gz = (length(head) >= 2 && ord(substr(head, 0, 1)) == 31 && ord(substr(head, 1, 1)) == 139);
-				if (is_gz) {
-					let ex = '/tmp/mosdns_core_extract';
-					exec_sys('rm -rf ' + ex + ' && mkdir -p ' + ex);
-					let t = exec_sys(sprintf('tar -xzf "%s" -C %s 2>&1', dl, ex));
-					let found = '';
-					let cand = [ex + '/usr/bin/mosdns', ex + '/mosdns', ex + '/mosdns.bin'];
-					for (let i = 0; i < length(cand); i++) {
-						if (stat(cand[i])) { found = cand[i]; break; }
-					}
-					if (found == '') {
-						exec_sys('rm -rf ' + dl + ' ' + ex);
-						return { success: false, error: '压缩包内未找到 mosdns 内核文件' };
-					}
-					exec_sys(sprintf('cp -f "%s" "%s" && rm -rf "%s"', found, CORE_TMP, dl));
-					exec_sys('rm -rf ' + ex);
-				} else {
-					exec_sys(sprintf('mv -f "%s" "%s"', dl, CORE_TMP));
+				// 与上传共用同一套解包逻辑: 裸 ELF / apk v2 / tar.gz / apk v3(ADBd)
+				let p = core_prepare(dl, CORE_TMP);
+				exec_sys('rm -f ' + dl);
+				if (!p.ok) {
+					exec_sys('rm -f ' + CORE_TMP);
+					return { success: false, error: p.error };
 				}
 
 				let v = core_validate(CORE_TMP);
@@ -1149,7 +1216,7 @@ const methods = {
 				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
 				writefile(CORE_LOCK, '');
 				core_install_from(CORE_TMP, keep,
-					'下载内核校验通过, 版本 ' + v.version + ', 大小 ' + v.size + ' 字节');
+					'下载内核校验通过(' + p.format + '), 版本 ' + v.version + ', 大小 ' + v.size + ' 字节');
 				return { success: true, version: v.version };
 			} catch (e) {
 				exec_sys('rm -f /tmp/mosdns_core_download.bin ' + CORE_TMP + ' ' + CORE_LOCK);
