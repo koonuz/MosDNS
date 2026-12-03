@@ -59,34 +59,22 @@ return view.extend({
 				desc: red(_("Added domain names always permit resolution using 'local DNS' with the highest priority (one domain per line, supports domain matching rules)."))
 			},
 			{
-				name: 'blocklist',
-				title: _('Block Lists'),
-				file: '/etc/mosdns/rule/blocklist.txt',
-				desc: red(_('Added domain names will block DNS resolution (one domain per line, supports domain matching rules).'))
-			},
-			{
 				name: 'greylist',
 				title: _('Grey Lists'),
 				file: '/etc/mosdns/rule/greylist.txt',
 				desc: red(_("Added domain names will always use 'Remote DNS' for resolution (one domain per line, supports domain matching rules)."))
 			},
 			{
-				name: 'ddnslist',
-				title: _('DDNS Lists'),
-				file: '/etc/mosdns/rule/ddnslist.txt',
-				desc: red(_("Added domain names will always use 'Local DNS' for resolution, with a forced TTL of 5 seconds, and results will not be cached (one domain per line, supports domain matching rules)."))
+				name: 'blocklist',
+				title: _('Block Lists'),
+				file: '/etc/mosdns/rule/blocklist.txt',
+				desc: red(_('Added domain names will block DNS resolution (one domain per line, supports domain matching rules).'))
 			},
 			{
 				name: 'hostslist',
 				title: _('Hosts'),
 				file: '/etc/mosdns/rule/hosts.txt',
 				desc: red(_('Custom Hosts rewrite, for example: baidu.com 10.0.0.1 (one rule per line, supports domain matching rules).'))
-			},
-			{
-				name: 'redirectlist',
-				title: _('Redirect'),
-				file: '/etc/mosdns/rule/redirect.txt',
-				desc: red(_('Redirecting requests for domain names. Request domain A, but return records for domain B, for example: baidu.com qq.com (one rule per line).'))
 			},
 			{
 				name: 'localptrlist',
@@ -99,6 +87,18 @@ return view.extend({
 				title: _('Streaming Media'),
 				file: '/etc/mosdns/rule/streaming.txt',
 				desc: red(_("When enabling 'Custom Stream Media DNS', added domains will always use the 'Streaming Media DNS server' for resolution (one domain per line, supports domain matching rules)."))
+			},
+			{
+				name: 'ddnslist',
+				title: _('DDNS Lists'),
+				file: '/etc/mosdns/rule/ddnslist.txt',
+				desc: red(_("Added domain names will always use 'Local DNS' for resolution, with a forced TTL of 5 seconds, and results will not be cached (one domain per line, supports domain matching rules)."))
+			},
+			{
+				name: 'redirectlist',
+				title: _('Redirect'),
+				file: '/etc/mosdns/rule/redirect.txt',
+				desc: red(_('Redirecting requests for domain names. Request domain A, but return records for domain B, for example: baidu.com qq.com (one rule per line).'))
 			}
 		];
 
