@@ -64,15 +64,18 @@ function checkResult(res) {
 
 // ---------------- 日志轮询 ----------------
 // 操作开始后启动轮询, 直至后端 CORE_LOCK 消失; 结束后刷新状态表格。
+// logEls 可以是单个元素或数组: 页面底部日志区与操作结果弹窗同时刷新。
 let logTimer = null;
-function startLogPolling(logEl, onDone) {
+function startLogPolling(logEls, onDone) {
 	if (logTimer) window.clearInterval(logTimer);
+	const els = Array.isArray(logEls) ? logEls : (logEls ? [logEls] : []);
 	const tick = () => {
 		L.resolveDefault(callCoreLog(), {}).then(res => {
-			if (logEl) {
-				logEl.textContent = (res && res.log) || '';
-				logEl.scrollTop = logEl.scrollHeight;
-			}
+			const text = (res && res.log) || '';
+			els.forEach(el => {
+				el.textContent = text;
+				el.scrollTop = el.scrollHeight;
+			});
 			if (res && res.running === false) {
 				if (logTimer) { window.clearInterval(logTimer); logTimer = null; }
 				if (onDone) onDone();
@@ -181,6 +184,28 @@ return view.extend({
 			E('button', { 'class': 'cbi-button ' + (okClass || 'cbi-button-positive'), 'click': okFn }, okLabel)
 		]);
 
+		// 操作结果弹窗: 确认后弹出, 显示后端逐步输出的安装日志(黑底终端风格),
+		// 执行期间「关闭」禁用, 完成后放开。参考 Oxidns 的内核操作结果窗口。
+		const modalStatusEl = E('p', { 'class': 'cbi-modal-descr' }, _('正在安装内核, 请稍候...'));
+		const modalLogEl = E('pre', {
+			'style': 'background:#1e1e28;color:#ddd;padding:10px;border-radius:6px;' +
+				'max-height:50vh;overflow:auto;white-space:pre-wrap;word-break:break-word;' +
+				'font-family:monospace;font-size:12px;line-height:1.5;min-height:120px;margin:8px 0'
+		}, _('正在执行内核操作...'));
+		const modalCloseBtn = E('button', { 'class': 'cbi-button' }, _('关闭'));
+		modalCloseBtn.onclick = () => ui.hideModal();
+		const showOpModal = () => {
+			modalStatusEl.textContent = _('正在安装内核, 请稍候...');
+			modalLogEl.textContent = _('正在执行内核操作...');
+			modalCloseBtn.disabled = true;
+			ui.showModal(_('内核操作'), [
+				modalStatusEl,
+				E('h4', {}, _('命令输出')),
+				modalLogEl,
+				E('div', { 'class': 'right', 'style': 'margin-top:14px' }, [modalCloseBtn])
+			]);
+		};
+
 		// --- 在线升级: 弹窗内输入下载地址 ---
 		const upgIn = E('input', {
 			'type': 'text',
@@ -217,10 +242,38 @@ return view.extend({
 			}
 		}, _('在线升级'));
 
-		// --- 上传内核: LuCI 原生 ui.uploadFile 弹窗 ---
-		// 弹出系统自带的「正在上传文件…」对话框(选择文件/Browse…/取消/上传),
-		// 经 cgi-upload 直传到后端约定的临时路径, 完成后调 commit 校验安装。
+		// --- 上传内核: 原生上传弹窗 -> 确认弹窗 -> 结果日志弹窗 ---
+		// 1) ui.uploadFile 原生弹窗把文件直传到后端临时路径;
+		// 2) 上传完成后先弹确认框, 用户点「确认」才真正执行安装;
+		// 3) 执行期间弹出独立的结果窗口, 实时显示后端逐步输出(黑底终端风格)。
 		const CORE_TMP_PATH = '/tmp/mosdns_core_upload.bin';
+
+		const doInstallUploaded = () => {
+			ui.hideModal();
+			uplBtn.disabled = true;
+			showOpModal();
+			L.resolveDefault(callUploadCommit(true), {})
+				.then(checkResult)
+				.then(() => {
+					notify(_('上传完成, 开始校验安装'), 'info');
+					startLogPolling([logEl, modalLogEl], () => {
+						modalStatusEl.textContent = _('内核操作已完成。');
+						modalCloseBtn.disabled = false;
+						uplBtn.disabled = false;
+						refreshStatus();
+					});
+				})
+				.catch(e => {
+					// 校验阶段就失败时后端不写锁也不写日志, 直接把错误显示在结果窗里
+					const msg = (e && e.message) || _('操作失败');
+					modalStatusEl.textContent = _('内核操作失败');
+					modalLogEl.textContent = msg;
+					modalCloseBtn.disabled = false;
+					uplBtn.disabled = false;
+					refreshStatus();
+				});
+		};
+
 		const uplBtn = E('button', {
 			'class': 'cbi-button cbi-button-action',
 			'click': () => {
@@ -230,11 +283,14 @@ return view.extend({
 				}
 				uplBtn.disabled = true;
 				ui.uploadFile(CORE_TMP_PATH, null)
-					.then(() => L.resolveDefault(callUploadCommit(true), {}))
-					.then(checkResult)
 					.then(() => {
-						notify(_('上传完成, 开始校验安装'), 'info');
-						startLogPolling(logEl, refreshStatus);
+						ui.showModal(_('上传内核'), [
+							E('p', { 'class': 'cbi-modal-descr' },
+								_('内核文件已上传, 点击确认后开始校验并安装。')),
+							E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
+								_('安装前会自动备份现有内核, 失败自动回滚。')),
+							modalButtons(_('确认'), 'cbi-button-action', doInstallUploaded)
+						]);
 					})
 					.catch(e => {
 						// 用户在原生弹窗里点「取消」时, ui.uploadFile 会以
