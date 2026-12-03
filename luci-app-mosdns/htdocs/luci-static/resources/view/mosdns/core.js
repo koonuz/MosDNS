@@ -280,7 +280,7 @@ return view.extend({
 					E('p', { 'class': 'cbi-modal-descr' },
 						_('填写内核下载地址, 支持裸 ELF 二进制, 或包含 usr/bin/mosdns 的 apk / tar.gz 包。安装前会自动校验架构与可执行性, 失败自动回滚。')),
 					E('div', { 'style': 'margin-top:8px' }, upgIn),
-					modalButtons(_('下载并安装'), 'cbi-button-positive', doUpgrade)
+					modalButtons(_('下载并安装'), 'cbi-button-positive', doUpgrade, null, true)
 				]);
 				upgIn.focus();
 			}
