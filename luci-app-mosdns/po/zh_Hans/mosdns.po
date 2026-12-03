@@ -732,15 +732,15 @@ msgstr "重载"
 msgid "重载服务"
 msgstr "重载服务"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:300
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:306
 msgid "MosDNS 内核"
 msgstr "MosDNS 内核"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:237
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:243
 msgid "上传内核"
 msgstr "上传内核"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:234
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:239
 msgid "上传失败: %s"
 msgstr "上传失败: %s"
 
@@ -760,7 +760,7 @@ msgstr "临时空间"
 msgid "内核"
 msgstr "内核"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:249
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:255
 msgid "内核已删除"
 msgstr "内核已删除"
 
@@ -772,15 +772,15 @@ msgstr "内核版本"
 msgid "内核状态"
 msgstr "内核状态"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:241 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:255
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:247 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:261
 msgid "删除内核"
 msgstr "删除内核"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:252
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:258
 msgid "删除失败: %s"
 msgstr "删除失败: %s"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:282
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:288
 msgid "刷新日志"
 msgstr "刷新日志"
 
@@ -788,7 +788,7 @@ msgstr "刷新日志"
 msgid "升级失败: %s"
 msgstr "升级失败: %s"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:302
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:308
 msgid "在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。"
 msgstr "在此管理 mosdns 内核二进制: 在线升级、本地上传或删除。所有文件操作均由后端完成, 前端仅负责交互。"
 
@@ -808,19 +808,19 @@ msgstr "安装状态"
 msgid "已安装"
 msgstr "已安装"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:267
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:273
 msgid "开始从备份恢复内核"
 msgstr "开始从备份恢复内核"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:242
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:248
 msgid "恢复备份"
 msgstr "恢复备份"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:270
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:276
 msgid "恢复失败: %s"
 msgstr "恢复失败: %s"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:288
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:294
 msgid "操作日志"
 msgstr "操作日志"
 
@@ -832,7 +832,7 @@ msgstr "文件大小"
 msgid "无备份"
 msgstr "无备份"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:168 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:284
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:168 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:290
 msgid "暂无操作日志"
 msgstr "暂无操作日志"
 
@@ -869,7 +869,7 @@ msgstr "填写内核下载地址, 支持裸 ELF 二进制, 或包含 usr/bin/mos
 msgid "下载并安装"
 msgstr "下载并安装"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:277
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:283
 msgid "LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。"
 msgstr "LuCI 可在线下载官方内核包(裸 ELF / apk / tar.gz), 也可以安装从本机上传的单个 mosdns 二进制。安装前会自动备份现有内核, 失败自动回滚。"
 
@@ -879,14 +879,14 @@ msgid "当前 LuCI 版本不支持内置上传组件"
 msgstr "当前 LuCI 版本不支持内置上传组件"
 
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:257
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:263
 msgid "将停止 mosdns 服务并移除内核二进制, 本界面与后端脚本会保留, 之后可重新上传或在线升级。"
 msgstr "将停止 mosdns 服务并移除内核二进制, 本界面与后端脚本会保留, 之后可重新上传或在线升级。"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:259
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:265
 msgid "删除前会自动备份到路由器临时目录, 可随时从备份恢复。"
 msgstr "删除前会自动备份到路由器临时目录, 可随时从备份恢复。"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:260
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:266
 msgid "确认删除"
 msgstr "确认删除"

@@ -231,7 +231,13 @@ return view.extend({
 						notify(_('上传完成, 开始校验安装'), 'info');
 						startLogPolling(logEl, refreshStatus);
 					})
-					.catch(e => notify(_('上传失败: %s').format(e.message), 'error'))
+					.catch(e => {
+						// 用户在原生弹窗里点「取消」时, ui.uploadFile 会以
+						// 'Upload has been cancelled' 拒绝, 这属于正常操作, 不提示失败。
+						const msg = (e && e.message) || '';
+						if (/cancel|取消/i.test(msg)) return;
+						notify(_('上传失败: %s').format(msg), 'error');
+					})
 					.finally(() => { uplBtn.disabled = false; });
 			}
 		}, _('上传内核'));
