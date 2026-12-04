@@ -488,8 +488,7 @@ function ruleManagerPanel(initialData) {
 				_(
 					'所有更改需点页面底部"保存并应用"后生效; 删除规则会一并删除对应订阅文件(即使该文件仍被 mosdns 配置引用; config 引用行不会改动)'
 				)
-			),
-			E('span', { id: 'mosdns_rule_pending_hint', style: 'font-size:12px;font-weight:bold' }, '')
+			)
 		]);
 		box.appendChild(head);
 		const tbl = E('table', { class: 'table cbi-table mosdns-rule-table' });
@@ -656,6 +655,14 @@ function ruleManagerPanel(initialData) {
 		});
 		tbl.appendChild(tbody);
 		box.appendChild(tbl);
+		// 未保存提示放在表格最后一行: 放在表头上方时, 提示出现/消失会把
+		// 表头和整个表格往下顶一行, 视觉跳动明显; 放在表格下方则只影响尾部。
+		box.appendChild(
+			E('span', {
+				id: 'mosdns_rule_pending_hint',
+				style: 'display:block;margin-top:8px;font-size:12px;font-weight:bold'
+			}, '')
+		);
 		box.appendChild(
 			E(
 				'pre',
