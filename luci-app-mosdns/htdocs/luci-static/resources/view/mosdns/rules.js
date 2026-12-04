@@ -84,9 +84,17 @@ return view.extend({
 			},
 			{
 				name: 'autolearndirect',
-				title: _('Auto Learn (Direct)'),
+				// 中文直写 msgid: 设备上的 lmo 翻译文件不一定包含新条目,
+				// 中文 msgid 无翻译时回退显示自身, 中英文界面都能正常显示。
+				title: _('自动学习(直连)'),
 				file: '/etc/mosdns/rule/autolearn_direct.txt',
-				desc: red(_('This list is auto-maintained by MosDNS (query_set): domains resolved via direct DNS are recorded here automatically. You can view or clear the learned result; manual edits may be overwritten by the core.'))
+				desc: red(_('由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里。可在此查看或清空学习结果；手动修改的内容可能被核心覆盖。'))
+			},
+			{
+				name: 'autolearnremote',
+				title: _('自动学习(远端解析)'),
+				file: '/etc/mosdns/rule/autolearn_remote.txt',
+				desc: red(_('由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里。可在此查看或清空学习结果；手动修改的内容可能被核心覆盖。'))
 			},
 			{
 				name: 'ddnslist',
