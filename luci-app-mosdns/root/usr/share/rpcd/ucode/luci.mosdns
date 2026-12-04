@@ -203,7 +203,6 @@ function parse_json_safe(str) {
 }
 
 const RULE_DIR = '/etc/mosdns/rule';
-const RULE_META = RULE_DIR + '/.rules.json';
 const RULE_LOCK = '/var/lock/mosdns_rule_update.lock';
 const RULE_LOG = '/var/log/mosdns_rule_update.log';
 
@@ -611,23 +610,6 @@ function core_upgrade_run(url, keep_backup) {
 	exec_sys('setsid sh /tmp/mosdns_core_upgrade.sh >/dev/null 2>&1 < /dev/null &');
 }
 
-const DEFAULT_RULES = [
-	{ id: 'china_domain_list.txt', name: '中国域名', type: 'domain', file: 'china_domain_list.txt', url: 'https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf', filter: 'dnsmasq_conf', enabled: true },
-	{ id: 'china_ip_list.txt', name: '中国 IP', type: 'ip', file: 'china_ip_list.txt', url: 'https://raw.githubusercontent.com/17mon/china_ip_list/master/china_ip_list.txt', filter: '', enabled: true },
-	{ id: 'gfw_domain_list.txt', name: 'GFW 域名', type: 'domain', file: 'gfw_domain_list.txt', url: 'https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/gfw.txt', filter: '', enabled: true },
-	{ id: 'ad_domain_list.txt', name: '广告域名', type: 'domain', file: 'ad_domain_list.txt', url: 'https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt', filter: '', enabled: true },
-	{ id: 'cdn_domain_list.txt', name: 'CDN 域名', type: 'domain', file: 'cdn_domain_list.txt', url: '', filter: '', enabled: true },
-	{ id: 'gfw_ip_list.txt', name: 'GFW IP', type: 'ip', file: 'gfw_ip_list.txt', url: '', filter: '', enabled: true },
-	{ id: 'whitelist.txt', name: '白名单', type: 'domain', file: 'whitelist.txt', url: '', filter: '', enabled: true },
-	{ id: 'greylist.txt', name: '灰名单', type: 'domain', file: 'greylist.txt', url: '', filter: '', enabled: true },
-	{ id: 'learned_cn.txt', name: '学习名单', type: 'domain', file: 'learned_cn.txt', url: '', filter: '', enabled: true },
-	{ id: 'ptr_list.txt', name: 'PTR 列表', type: 'ptr', file: 'ptr_list.txt', url: '', filter: '', enabled: true },
-	{ id: 'hosts.txt', name: 'Hosts 映射', type: 'hosts', file: 'hosts.txt', url: '', filter: '', enabled: true },
-	{ id: 'blocklist.txt', name: '屏蔽名单', type: 'domain', file: 'blocklist.txt', url: '', filter: '', enabled: true },
-	{ id: 'redirect.txt', name: '重定向', type: 'domain', file: 'redirect.txt', url: '', filter: '', enabled: true },
-	{ id: 'ddnslist.txt', name: 'DDNS 名单', type: 'domain', file: 'ddnslist.txt', url: '', filter: '', enabled: true }
-];
-
 function valid_file_name(f) {
 	return f && match(f, /^[A-Za-z0-9][A-Za-z0-9._-]*$/) != null;
 }
@@ -689,19 +671,8 @@ function load_rules() {
 			last_update: int(s.last_update) || 0
 		});
 	});
-	if (length(arr) == 0) {
-		// UCI 尚无 rule 数据: 优先导入旧 .rules.json, 否则写入种子默认规则
-		let legacy = stat(RULE_META) ? parse_json_safe(readfile(RULE_META)) : null;
-		if (legacy && type(legacy) == 'array' && length(legacy) > 0) {
-			arr = legacy;
-			save_rules(arr);
-			// 导入完成后改名备份, 避免之后删空规则时被重复导入
-			exec_sys(sprintf('mv "%s" "%s.migrated"', RULE_META, RULE_META));
-		} else {
-			arr = DEFAULT_RULES;
-			save_rules(arr);
-		}
-	}
+	// UCI 无 rule 数据时直接返回空列表: 不预置任何种子规则, 也不从旧
+	// .rules.json 导入, 订阅列表完全由用户自己添加。
 	return arr;
 }
 
