@@ -376,10 +376,9 @@ function ruleManagerPanel(initialData) {
 	let lastRuleRes = null;
 	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)
 	const renderRules = res => {
-		// 整表重建前必须复位「更新」两段式确认态: 重建后旧按钮 DOM 已销毁,
-		// 若 confirmId 残留, 同一行新渲染的按钮(显示正常"更新")会被状态机
-		// 当成确认态的"第二次点击", 单击就直接触发真实更新。
-		resetConfirm();
+		// 注意: 整表重建不复位「更新」确认态——确认态在 buildUI 里按 confirmId
+		// 重新挂到新 DOM 上(见行构建处的"确认态跨重建恢复"), 否则删除触发的
+		// 延迟渲染会把用户刚点的红「确认」抹掉, 防误触形同虚设。
 		// 后端超时/无响应时 resolveDefault 会给 {}, 绝不能拿空数据清空表格:
 		// 有缓存就用缓存重绘顶上, 否则提示错误并保留现状
 		if (!res || !res.rules) {
@@ -670,6 +669,24 @@ function ruleManagerPanel(initialData) {
 				pend ? _('撤销') : _('删除')
 			);
 			delBtn.disabled = otherLocked;
+			// 确认态跨重建恢复: 表格重绘(删除/撤销触发的缓存渲染、延迟 RPC 渲染)
+			// 会销毁处于确认态的按钮 DOM。若不重新挂载, 残留的 confirmId 会让
+			// 同一行的新按钮被状态机当作"第二次点击", 单击即触发真实更新;
+			// 若粗暴 resetConfirm, 又会把用户刚点的红「确认」抹掉(定时器被清,
+			// 防误触失效)。这里按 confirmId 把新按钮重新置为红「确认」,
+			// 恢复同行编辑/删除的禁用蒙灰, 5 秒定时器保持原有节奏不变。
+			if (confirmId === r.id && confirmBtn) {
+				confirmBtn = updBtn;
+				updBtn.textContent = _('确认');
+				updBtn.style.background = '#dc3545';
+				updBtn.style.borderColor = '#dc3545';
+				confirmEdit = editBtn;
+				editBtn.disabled = true;
+				editBtn.style.opacity = 0.45;
+				confirmDel = delBtn;
+				delBtn.disabled = true;
+				delBtn.style.opacity = 0.45;
+			}
 			// 统一渲染三个按钮; 聚焦行的更新按钮只是 visibility:hidden 占位, 位置不移动
 			tr.appendChild(E('td', {}, [updBtn, editBtn, delBtn]));
 			tbody.appendChild(tr);
