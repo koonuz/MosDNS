@@ -369,8 +369,14 @@ function ruleManagerPanel(initialData) {
 		}
 		confirmId = null;
 	};
+	// 上一次 rule_list RPC 的结果缓存: 点删除/撤销时先用它同步重绘表格,
+	// 暂存状态(rulePending)在渲染时实时合并, 因此缓存旧不影响标记正确性;
+	// 随后再异步拉取最新数据校正, 消除等 RPC 往返的 1-2s 空窗。
+	// 只缓存有效响应(带 rules 字段), RPC 失败时保留旧缓存继续展示。
+	let lastRuleRes = null;
 	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)
 	const renderRules = res => {
+		if (res && res.rules) lastRuleRes = res;
 		// 合并暂存显示: 待删除的行隐藏, 待保存的用暂存值覆盖, 纯新增(后端暂无)的插入
 		const backend = ((res && res.rules) || []).filter(r => r.url && String(r.url).trim() !== '');
 		const rules = [];
@@ -398,6 +404,9 @@ function ruleManagerPanel(initialData) {
 		ruleUpdatePendingHint();
 	};
 	const refresh = () => {
+		// 先用缓存同步重绘: 暂存(待删除/待应用)立即上屏, 不等后端往返;
+		// 之后 RPC 返回的最新数据会再渲染一次覆盖(mtime/启动时间等以最新为准)
+		if (lastRuleRes) renderRules(lastRuleRes);
 		return L.resolveDefault(callRuleList(), {})
 			.then(renderRules)
 			.catch(e => {
