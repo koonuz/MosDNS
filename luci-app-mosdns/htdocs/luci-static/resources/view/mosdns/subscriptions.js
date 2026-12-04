@@ -502,6 +502,14 @@ function ruleManagerPanel(initialData) {
 				},
 				_('更新全部规则')
 			),
+			// 手动刷新列表: 本页不会感知页面外发生的变化(mosdns 重启会改变
+			// "已生效/未生效"的判断基准、核心自动写学习文件会改变 mtime),
+			// 提供与 basic 页一致的右上角刷新入口, 点击即重新拉取并重算状态
+			E(
+				'button',
+				{ class: 'cbi-button', click: () => refresh() },
+				_('刷新')
+			),
 			E(
 				'span',
 				{ style: 'font-size:12px;color:#888' },
