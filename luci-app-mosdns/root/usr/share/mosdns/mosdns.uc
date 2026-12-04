@@ -112,7 +112,6 @@ function update_adlist() {
 
 	let lock_file = '/var/lock/mosdns_ad_update.lock';
 	let ad_source = to_array(uci_cursor.get('mosdns', 'config', 'ad_source'));
-	let github_proxy = uci_cursor.get('mosdns', 'config', 'github_proxy') || '';
 
 	mkdir('/etc/mosdns/rule', 0755);
 	writefile('/etc/mosdns/rule/.ad_source', '');
@@ -139,15 +138,10 @@ function update_adlist() {
 
 			let parts = split(url, '/');
 			let filename = parts[length(parts) - 1];
-			let mirror = "";
-
-			if (match(url, /^https:\/\/raw\.githubusercontent\.com/)) {
-				mirror = github_proxy ? github_proxy + '/' : '';
-			}
-
-			print(`Downloading ${mirror}${url}\n`);
+			// 按用户要求: 只使用 ad_source 里填写的原 URL, 不再套镜像前缀
+			print(`Downloading ${url}\n`);
 			stdout.flush();
-			let dl_res = exec_sys(`wget -4 -q --no-check-certificate -T 90 -O "${ad_tmpdir}/${filename}" "${mirror}${url}"`);
+			let dl_res = exec_sys(`wget -4 -q --no-check-certificate -T 90 -O "${ad_tmpdir}/${filename}" "${url}"`);
 			if (dl_res.code !== 0) download_failed = true;
 		}
 	}

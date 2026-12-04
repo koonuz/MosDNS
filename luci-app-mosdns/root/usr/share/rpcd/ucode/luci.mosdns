@@ -689,14 +689,11 @@ function rule_stats(rule) {
 	return res;
 }
 
-function spawn_rule_update(targets, github_proxy, restart_after) {
+function spawn_rule_update(targets, restart_after) {
 	let script = '#!/bin/sh\n';
-	script += 'GP="' + (github_proxy || '') + '"\n';
+	// 按用户要求: 只使用订阅里填写的原 URL 下载, 不再拼接任何镜像前缀
 	script += 'dl() {\n';
-	script += '  if [ -n "$GP" ] && curl -kfsSL --connect-timeout 8 --max-time 180 -o "$1" "$GP/$2" 2>/dev/null; then return 0; fi\n';
-	script += '  if curl -kfsSL --connect-timeout 8 --max-time 180 -o "$1" "https://ghfast.top/$2" 2>/dev/null; then return 0; fi\n';
-	script += '  if curl -kfsSL --connect-timeout 8 --max-time 180 -o "$1" "$2" 2>/dev/null; then return 0; fi\n';
-	script += '  return 1\n';
+	script += '  curl -kfsSL --connect-timeout 8 --max-time 180 -o "$1" "$2" 2>/dev/null\n';
 	script += '}\n';
 	script += 'echo "=== 规则更新开始 $(date +%Y-%m-%d\\ %H:%M:%S) ===" > ' + RULE_LOG + '\n';
 	script += 'OK=0\n';
@@ -1165,9 +1162,6 @@ const methods = {
 				}
 				if (length(targets) == 0)
 					return { success: false, error: '没有可更新的规则 (未配置 URL)' };
-				let uci_cursor = cursor();
-				uci_cursor.load('mosdns');
-				let github_proxy = uci_cursor.get('mosdns', 'config', 'github_proxy') || '';
 				// 手动更新也重置自动更新的计时起点, 避免紧接着又被 cron 重下一次
 				let now = int(exec_sys('date +%s').stdout) || 0;
 				for (let i = 0; i < length(rules); i++) {
@@ -1176,7 +1170,7 @@ const methods = {
 				}
 				save_rules(rules);
 				writefile(RULE_LOCK, '');
-				spawn_rule_update(targets, github_proxy, false);
+				spawn_rule_update(targets, false);
 				return { success: true, count: length(targets) };
 			} catch (e) {
 				return { error: sprintf('%s', e) };
@@ -1239,12 +1233,9 @@ const methods = {
 					for (let j = 0; j < length(touched); j++)
 						if (rules[i].id == touched[j]) { rules[i].last_update = now; break; }
 				save_rules(rules);
-				let uci_cursor = cursor();
-				uci_cursor.load('mosdns');
-				let github_proxy = uci_cursor.get('mosdns', 'config', 'github_proxy') || '';
 				writefile(RULE_LOCK, '');
 				// 按用户要求: 自动更新完成后不自动重启 mosdns, 新规则需手动重启才生效
-				spawn_rule_update(targets, github_proxy, false);
+				spawn_rule_update(targets, false);
 				return { success: true, count: length(targets) };
 			} catch (e) {
 				return { error: sprintf('%s', e) };
