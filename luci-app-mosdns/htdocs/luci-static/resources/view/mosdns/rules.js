@@ -92,7 +92,7 @@ return view.extend({
 			},
 			{
 				name: 'autolearnremote',
-				title: _('自动学习(远端解析)'),
+				title: _('自动学习【远端解析】'),
 				file: '/etc/mosdns/rule/autolearn_remote.txt',
 				desc: red(_('由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里。可在此查看或清空学习结果；手动修改的内容可能被核心覆盖。'))
 			},
