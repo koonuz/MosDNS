@@ -373,8 +373,8 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:99
-msgid "Streaming Media"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:86
+msgid "Auto Learn (Direct)"
 msgstr ""
 
 #: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:38
@@ -427,11 +427,11 @@ msgstr ""
 msgid "Upstream"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:101
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:88
 msgid ""
-"When enabling 'Custom Stream Media DNS', added domains will always use the "
-"'Streaming Media DNS server' for resolution (one domain per line, supports "
-"domain matching rules)."
+"This list is auto-maintained by MosDNS (query_set): domains resolved via "
+"direct DNS are recorded here automatically. You can view or clear the "
+"learned result; manual edits may be overwritten by the core."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:57

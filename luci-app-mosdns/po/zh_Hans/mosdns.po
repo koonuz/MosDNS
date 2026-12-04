@@ -393,9 +393,9 @@ msgstr "统计"
 msgid "Status"
 msgstr "状态"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:99
-msgid "Streaming Media"
-msgstr "流媒体"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:86
+msgid "Auto Learn (Direct)"
+msgstr "自动学习(直连)"
 
 #: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:38
 msgid "订阅管理"
@@ -447,14 +447,14 @@ msgstr "无法保存内容：%s"
 msgid "Upstream"
 msgstr "上游服务器"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:101
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:88
 msgid ""
-"When enabling 'Custom Stream Media DNS', added domains will always use the "
-"'Streaming Media DNS server' for resolution (one domain per line, supports "
-"domain matching rules)."
+"This list is auto-maintained by MosDNS (query_set): domains resolved via "
+"direct DNS are recorded here automatically. You can view or clear the "
+"learned result; manual edits may be overwritten by the core."
 msgstr ""
-"启用 “自定义流媒体 DNS” 时，加入的域名始终使用 “流媒体 DNS 服务器” 进行解析"
-"（每个域名一行，支持域名匹配规则）"
+"由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里。可在此"
+"查看或清空学习结果；手动修改的内容可能被核心覆盖。"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:57
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:643

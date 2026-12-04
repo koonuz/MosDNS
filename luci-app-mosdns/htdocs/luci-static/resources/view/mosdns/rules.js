@@ -83,10 +83,10 @@ return view.extend({
 				desc: red(_('Added domain names will block PTR requests (one domain per line, supports domain matching rules).'))
 			},
 			{
-				name: 'streamingmedialist',
-				title: _('Streaming Media'),
-				file: '/etc/mosdns/rule/streaming.txt',
-				desc: red(_("When enabling 'Custom Stream Media DNS', added domains will always use the 'Streaming Media DNS server' for resolution (one domain per line, supports domain matching rules)."))
+				name: 'autolearndirect',
+				title: _('Auto Learn (Direct)'),
+				file: '/etc/mosdns/rule/autolearn_direct.txt',
+				desc: red(_('This list is auto-maintained by MosDNS (query_set): domains resolved via direct DNS are recorded here automatically. You can view or clear the learned result; manual edits may be overwritten by the core.'))
 			},
 			{
 				name: 'ddnslist',
