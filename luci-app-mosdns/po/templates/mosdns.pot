@@ -84,9 +84,6 @@ msgstr ""
 msgid "Block Lists"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:93
-msgid "Block PTR"
-msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1089
 msgid "Blocked Only"

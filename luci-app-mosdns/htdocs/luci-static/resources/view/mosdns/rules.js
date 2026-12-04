@@ -78,7 +78,7 @@ return view.extend({
 			},
 			{
 				name: 'localptrlist',
-				title: _('Block PTR'),
+				title: _('PTR 列表'),
 				file: '/etc/mosdns/rule/local-ptr.txt',
 				desc: red(_('Added domain names will block PTR requests (one domain per line, supports domain matching rules).'))
 			},
@@ -86,7 +86,7 @@ return view.extend({
 				name: 'autolearndirect',
 				// 中文直写 msgid: 设备上的 lmo 翻译文件不一定包含新条目,
 				// 中文 msgid 无翻译时回退显示自身, 中英文界面都能正常显示。
-				title: _('自动学习(直连)'),
+				title: _('自动学习【直连解析】'),
 				file: '/etc/mosdns/rule/autolearn_direct.txt',
 				desc: red(_('由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里。可在此查看或清空学习结果；手动修改的内容可能被核心覆盖。'))
 			},

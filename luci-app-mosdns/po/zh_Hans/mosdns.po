@@ -99,9 +99,6 @@ msgstr "基本设置"
 msgid "Block Lists"
 msgstr "黑名单"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:93
-msgid "Block PTR"
-msgstr "PTR 黑名单"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1089
 msgid "Blocked Only"
