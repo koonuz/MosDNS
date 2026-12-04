@@ -512,7 +512,29 @@ function ruleManagerPanel(initialData) {
 				{
 					class: 'cbi-button cbi-button-positive important',
 					title: _('更新所有配置了下载地址的规则; 勾选"自动更新"仅控制定时任务'),
-					click: ev => startUpdate('all', ev.target)
+					click: ev => {
+						if (updating) return;
+						// 先弹窗二次确认再执行, 避免误点触发全量下载;
+						// 按钮引用要在弹窗回调外捕获, 弹窗里 ev.target 是确认按钮
+						const btn = ev.target;
+						const body = E('div', { style: 'min-width:340px' }, [
+							E('p', { style: 'line-height:1.5;margin:0' },
+								_('确认立即更新所有配置了下载地址的规则? 下载文件会覆盖本地规则文件, 更新期间所有规则操作将被锁定。')
+							),
+							E('div', { class: 'right', style: 'margin-top:16px' }, [
+								E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
+								' ',
+								E('button', {
+									class: 'btn cbi-button-positive important',
+									click: () => {
+										ui.hideModal();
+										startUpdate('all', btn);
+									}
+								}, _('确认更新'))
+							])
+						]);
+						ui.showModal(_('更新全部规则'), body);
+					}
 				},
 				_('更新全部规则')
 			),
