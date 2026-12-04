@@ -79,7 +79,7 @@ return view.extend({
 			{
 				name: 'localptrlist',
 				title: _('PTR 列表'),
-				file: '/etc/mosdns/rule/local-ptr.txt',
+				file: '/etc/mosdns/rule/ptr_list.txt',
 				desc: red(_('Added domain names will block PTR requests (one domain per line, supports domain matching rules).'))
 			},
 			{
