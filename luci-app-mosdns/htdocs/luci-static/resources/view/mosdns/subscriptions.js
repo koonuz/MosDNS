@@ -376,7 +376,17 @@ function ruleManagerPanel(initialData) {
 	let lastRuleRes = null;
 	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)
 	const renderRules = res => {
-		if (res && res.rules) lastRuleRes = res;
+		// 后端超时/无响应时 resolveDefault 会给 {}, 绝不能拿空数据清空表格:
+		// 有缓存就用缓存重绘顶上, 否则提示错误并保留现状
+		if (!res || !res.rules) {
+			if (lastRuleRes) {
+				renderRules(lastRuleRes);
+				return;
+			}
+			ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: 后端无响应')), 5000, 'error');
+			return;
+		}
+		lastRuleRes = res;
 		// 合并暂存显示: 待删除的行隐藏, 待保存的用暂存值覆盖, 纯新增(后端暂无)的插入
 		const backend = ((res && res.rules) || []).filter(r => r.url && String(r.url).trim() !== '');
 		const rules = [];
@@ -403,16 +413,23 @@ function ruleManagerPanel(initialData) {
 		wrap.appendChild(buildUI(rules, Number(res && res.mosdns_start) || 0));
 		ruleUpdatePendingHint();
 	};
+	// RPC 合并窗口: 连点删除/撤销时每次都调 refresh, 不合并的话 rpcd(单线程)
+	// 会被 rule_list 打爆, 超时请求被 resolveDefault 吞成空数据进而清空表格
+	// (实测 30 并发 8 超时)。同步先用缓存重绘保证即时反馈, RPC 尾随合并 300ms。
+	let refreshTimer = null;
 	const refresh = () => {
-		// 先用缓存同步重绘: 暂存(待删除/待应用)立即上屏, 不等后端往返;
-		// 之后 RPC 返回的最新数据会再渲染一次覆盖(mtime/启动时间等以最新为准)
 		if (lastRuleRes) renderRules(lastRuleRes);
-		return L.resolveDefault(callRuleList(), {})
-			.then(renderRules)
-			.catch(e => {
-				wrap.innerHTML = '';
-				wrap.appendChild(E('p', { style: 'color:red' }, _('规则列表加载失败: %s').format(e.message)));
-			});
+		if (refreshTimer) window.clearTimeout(refreshTimer);
+		refreshTimer = window.setTimeout(() => {
+			refreshTimer = null;
+			L.resolveDefault(callRuleList(), {})
+				.then(renderRules)
+				.catch(e => {
+					// 失败不清空表格, 保留上次有效渲染
+					ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: %s').format(e.message)), 5000, 'error');
+				});
+		}, 300);
+		return Promise.resolve();
 	};
 	ruleMgrRefresh = refresh; // 暴露给 handleSave: 点「保存」后强制重建表格
 	const startUpdate = (id, btn) => {
