@@ -435,15 +435,26 @@ function ruleManagerPanel(initialData) {
 		return Promise.resolve();
 	};
 	ruleMgrRefresh = refresh; // 暴露给 handleSave: 点「保存」后强制重建表格
+	// 整表按钮锁定: 后台更新期间禁用并蒙灰所有行的「更新/编辑/删除(撤销)」按钮,
+	// 防止更新进行中再改动规则造成状态混乱; 更新结束(含失败)后解锁,
+	// 随后 refresh() 重建表格时按各行的暂存状态重新决定按钮可用性
+	const setRowButtonsLocked = lock => {
+		wrap.querySelectorAll('tbody button').forEach(b => {
+			b.disabled = lock;
+			b.style.opacity = lock ? 0.45 : '';
+		});
+	};
 	const startUpdate = (id, btn) => {
 		if (updating) return;
 		updating = true;
 		if (btn) btn.disabled = true;
+		setRowButtonsLocked(true);
 		L.resolveDefault(callRuleUpdate(id), {})
 			.then(res => {
 				if (!res || res.error || res.success === false) {
 					updating = false;
 					if (btn) btn.disabled = false;
+					setRowButtonsLocked(false);
 					ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('更新请求失败')), 5000, 'error');
 					return;
 				}
@@ -457,6 +468,8 @@ function ruleManagerPanel(initialData) {
 				if (logPre) logPre.style.display = 'block';
 				ruleMgrPollLog(logPre || E('pre'), () => {
 					updating = false;
+					setRowButtonsLocked(false);
+					resetConfirm(); // 清掉可能残留的「确认」态, 避免重建表格时错误恢复
 					refresh();
 				});
 				if (!logPre) {
@@ -472,6 +485,7 @@ function ruleManagerPanel(initialData) {
 			.catch(e => {
 				updating = false;
 				if (btn) btn.disabled = false;
+				setRowButtonsLocked(false);
 				ui.addTimeLimitedNotification(null, E('p', _('更新失败: %s').format(e.message)), 5000, 'error');
 			});
 	};
@@ -501,14 +515,6 @@ function ruleManagerPanel(initialData) {
 					click: ev => startUpdate('all', ev.target)
 				},
 				_('更新全部规则')
-			),
-			// 手动刷新列表: 本页不会感知页面外发生的变化(mosdns 重启会改变
-			// "已生效/未生效"的判断基准、核心自动写学习文件会改变 mtime),
-			// 提供与 basic 页一致的右上角刷新入口, 点击即重新拉取并重算状态
-			E(
-				'button',
-				{ class: 'cbi-button', click: () => refresh() },
-				_('刷新')
 			),
 			E(
 				'span',
