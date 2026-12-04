@@ -182,16 +182,30 @@ function ruleFlushPending() {
 }
 
 // 轮询后端更新日志直到 running=false, 结束后把结果交给 doneCb(通常是 refresh)
-function ruleMgrPollLog(logPre, doneCb) {
-	return L.resolveDefault(callRuleLog(), {}).then(res => {
-		if (res && res.log != null) {
+// 注意: resolveDefault 会把 RPC 失败吞成 {}, 旧逻辑 !res.running 对 {} 成立,
+// 会把查询失败误判成"更新已结束", 日志停在半途不再刷新。
+// 只有明确拿到 running===false 才算结束; 查询失败时保留上次日志继续轮询。
+function ruleMgrPollLog(logPre, doneCb, misses) {
+	const failed = misses || 0;
+	return L.resolveDefault(callRuleLog(), null).then(res => {
+		if (!res || res.error || typeof res.running !== 'boolean') {
+			// 连续失败 10 次(约 15s)才放弃, 避免后端永久异常时无限轮询
+			if (failed >= 9) {
+				ui.addTimeLimitedNotification(null, E('p', _('更新日志查询失败, 请刷新页面后查看')), 5000, 'error');
+				doneCb(res || {});
+				return;
+			}
+			window.setTimeout(() => ruleMgrPollLog(logPre, doneCb, failed + 1), 1500);
+			return;
+		}
+		if (res.log != null) {
 			logPre.textContent = res.log || _('(暂无输出)');
 			logPre.scrollTop = logPre.scrollHeight;
 		}
-		if (res && !res.running) {
+		if (!res.running) {
 			doneCb(res);
 		} else {
-			window.setTimeout(() => ruleMgrPollLog(logPre, doneCb), 1500);
+			window.setTimeout(() => ruleMgrPollLog(logPre, doneCb, 0), 1500);
 		}
 	});
 }
