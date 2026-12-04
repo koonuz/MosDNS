@@ -519,7 +519,7 @@ function ruleManagerPanel(initialData) {
 						const btn = ev.target;
 						const body = E('div', { style: 'min-width:340px' }, [
 							E('p', { style: 'line-height:1.5;margin:0' },
-								_('确认立即更新所有配置了下载地址的规则? 下载文件会覆盖本地规则文件, 更新期间所有规则操作将被锁定。')
+								_('点击确认将会立即进行全部订阅规则文件的覆盖更新。更新期间，所有规则的操作都将被锁定。')
 							),
 							E('div', { class: 'right', style: 'margin-top:16px' }, [
 								E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
@@ -530,10 +530,10 @@ function ruleManagerPanel(initialData) {
 										ui.hideModal();
 										startUpdate('all', btn);
 									}
-								}, _('确认更新'))
+								}, _('确认'))
 							])
 						]);
-						ui.showModal(_('更新全部规则'), body);
+						ui.showModal(_('更新 MosDNS 全部订阅规则'), body);
 					}
 				},
 				_('更新全部规则')
