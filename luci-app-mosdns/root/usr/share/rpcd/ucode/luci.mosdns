@@ -438,7 +438,7 @@ function core_prepare(src, dst) {
 // 内核覆盖写到同一个备份路径上, 否则会丢失唯一的好备份, 回滚也会拿坏内核。
 // 由后台脚本异步执行。日志清空与全部步骤日志都由同一个脚本顺序写入,
 // 避免 rpcd 进程与后台脚本跨进程写同一文件造成截断/丢行。
-function core_install_from(path, keep_backup, note, skip_backup) {
+function core_install_from(path, keep_backup, note, skip_backup, keep_log) {
 	let script = '#!/bin/sh\n';
 	script += 'BIN="' + CORE_BIN + '"\n';
 	script += 'SRC="' + path + '"\n';
@@ -447,7 +447,9 @@ function core_install_from(path, keep_backup, note, skip_backup) {
 	script += 'LOCK="' + CORE_LOCK + '"\n';
 	script += 'log() { echo "[$(date +%Y-%m-%d\\ %H:%M:%S)] $1" >> "$LOG"; }\n';
 	script += core_backup_shell_fn();
-	script += '> "$LOG"\n';
+	// keep_log 为真时保留下载阶段已经写入的进度日志, 否则从零开始记录安装过程
+	if (!keep_log)
+		script += '> "$LOG"\n';
 	script += 'rollback() {\n';
 	script += '  log "安装失败, 正在回滚...";\n';
 	script += '  if [ -f "$BAK" ]; then cp -f "$BAK" "$BIN" && chmod 755 "$BIN"; fi\n';
@@ -484,6 +486,51 @@ function core_install_from(path, keep_backup, note, skip_backup) {
 	// setsid 让脚本脱离 rpcd 会话, 避免 popen 管道关闭时被 SIGHUP 中断;
 	// 重定向全部标准流, 后台运行不阻塞 RPC 返回。
 	exec_sys('setsid sh /tmp/mosdns_core_install.sh >/dev/null 2>&1 < /dev/null &');
+}
+
+// 带进度日志的下载。
+//   - 先用 HEAD 请求取 Content-Length(取不到就退化为只显示已下载大小);
+//   - 后台启动 curl, 主循环每秒采样目标文件大小, 百分比每增长 5% 写一行日志;
+//   - 进度直接追加到 CORE_LOG, 前端日志轮询即可实时看到。
+// 返回值与 exec_sys 一致(code/stdout), 失败时 code 为 curl 的退出码。
+function core_download_with_progress(url, dst) {
+	let s = '#!/bin/sh\n';
+	s += 'LOG=' + shell_quote(CORE_LOG) + '\n';
+	s += 'DL=' + shell_quote(dst) + '\n';
+	s += 'URL=' + shell_quote(url) + '\n';
+	s += "log() { echo \"[$(date '+%Y-%m-%d %H:%M:%S')] $*\" >> \"$LOG\"; }\n";
+	s += 'rm -f "$DL"\n';
+	// HEAD 取总大小; 去掉 \r 后匹配最后一个 content-length, 只保留数字
+	s += "TOTAL=$(curl -kfsSIL --connect-timeout 10 --max-time 30 \"$URL\" 2>/dev/null | tr -d '\\r' | grep -i '^content-length:' | tail -n 1 | tr -dc '0-9')\n";
+	s += "curl -kfsSL --connect-timeout 10 --max-time 300 -o \"$DL\" \"$URL\" &\n";
+	s += 'CPID=$!\n';
+	s += 'LAST=-5\n';
+	s += 'FIRST=1\n';
+	s += 'while kill -0 "$CPID" 2>/dev/null; do\n';
+	// curl 刚启动时目标文件可能还不存在, 先判断再取大小, 避免 shell 报重定向错误
+	s += '  if [ -f "$DL" ]; then CUR=$(wc -c < "$DL" | tr -d " "); else CUR=0; fi\n';
+	s += '  [ -z "$CUR" ] && CUR=0\n';
+	s += '  if [ -n "$TOTAL" ] && [ "$TOTAL" -gt 0 ] 2>/dev/null; then\n';
+	s += '    PCT=$((CUR * 100 / TOTAL))\n';
+	s += '    if [ "$FIRST" = "1" ] || [ "$PCT" -ge $((LAST + 5)) ]; then\n';
+	s += '      log "下载进度: $((CUR / 1024)) KB / $((TOTAL / 1024)) KB (${PCT}%)"\n';
+	s += '      LAST=$PCT\n';
+	s += '      FIRST=0\n';
+	s += '    fi\n';
+	s += '  else\n';
+	s += '    log "下载中: $((CUR / 1024)) KB"\n';
+	s += '  fi\n';
+	s += '  sleep 1\n';
+	s += 'done\n';
+	s += 'wait "$CPID"\n';
+	s += 'RC=$?\n';
+	s += 'if [ -f "$DL" ]; then CUR=$(wc -c < "$DL" | tr -d " "); else CUR=0; fi\n';
+	s += 'if [ "$RC" = "0" ]; then log "下载完成: $((CUR / 1024)) KB"; else log "下载中断, curl 退出码 $RC"; fi\n';
+	s += 'exit $RC\n';
+	writefile('/tmp/mosdns_core_dl.sh', s);
+	let r = exec_sys('sh /tmp/mosdns_core_dl.sh');
+	exec_sys('rm -f /tmp/mosdns_core_dl.sh');
+	return r;
 }
 
 const DEFAULT_RULES = [
@@ -1262,30 +1309,42 @@ const methods = {
 					return { success: false, error: '无效的下载地址' };
 
 				let dl = '/tmp/mosdns_core_download.bin';
-				let cmd = sprintf('curl -kfsSL --connect-timeout 10 --max-time 300 -o "%s" "%s"', dl, url);
-				let r = exec_sys(cmd);
+				// 下载阶段就持锁: 阻止并发操作, 并让前端日志轮询的 running 始终为 true,
+				// 否则前端第一个 tick 看到 running=false 会误判为已结束。
+				writefile(CORE_LOCK, '');
+				// 清空旧日志, 结果窗只显示本次升级过程
+				writefile(CORE_LOG, '');
+				core_log_append('=== 开始在线更新内核 ===');
+				core_log_append('下载地址: ' + url);
+
+				let r = core_download_with_progress(url, dl);
 				if (r.code !== 0 || !stat(dl)) {
-					exec_sys('rm -f ' + dl);
+					core_log_append('下载失败: ' + (r.stdout || '无响应'));
+					exec_sys('rm -f ' + dl + ' ' + CORE_LOCK);
 					return { success: false, error: '下载失败: ' + (r.stdout || '无响应') };
 				}
+				core_log_append('开始解包与校验');
 				// 与上传共用同一套解包逻辑: 裸 ELF / apk v2 / tar.gz / apk v3(ADBd)
 				let p = core_prepare(dl, CORE_TMP);
 				exec_sys('rm -f ' + dl);
 				if (!p.ok) {
-					exec_sys('rm -f ' + CORE_TMP);
+					core_log_append('解包失败: ' + p.error);
+					exec_sys('rm -f ' + CORE_TMP + ' ' + CORE_LOCK);
 					return { success: false, error: p.error };
 				}
 
 				let v = core_validate(CORE_TMP);
 				if (!v.ok) {
-					exec_sys('rm -f ' + CORE_TMP);
+					core_log_append('校验失败: ' + v.error);
+					exec_sys('rm -f ' + CORE_TMP + ' ' + CORE_LOCK);
 					return { success: false, error: v.error };
 				}
 				let keep = request?.args?.keep_backup;
 				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
-				writefile(CORE_LOCK, '');
+				// keep_log=true: 安装脚本不再清空日志, 保留下载阶段的进度记录
 				core_install_from(CORE_TMP, keep,
-					'下载内核校验通过(' + p.format + '), 版本 ' + v.version + ', 大小 ' + v.size + ' 字节');
+					'下载内核校验通过(' + p.format + '), 版本 ' + v.version + ', 大小 ' + v.size + ' 字节',
+					false, true);
 				return { success: true, version: v.version };
 			} catch (e) {
 				exec_sys('rm -f /tmp/mosdns_core_download.bin ' + CORE_TMP + ' ' + CORE_LOCK);

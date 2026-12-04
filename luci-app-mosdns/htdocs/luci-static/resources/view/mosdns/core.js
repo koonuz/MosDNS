@@ -69,9 +69,16 @@ function checkResult(res) {
 // 操作开始后启动轮询, 直至后端 CORE_LOCK 消失; 结束后刷新状态表格。
 // logEls 为接收日志的元素(操作结果弹窗里的日志区)。
 let logTimer = null;
-function startLogPolling(logEls, onDone) {
+// 停止轮询(失败/取消时调用, 避免定时器继续空转)
+function stopLogPolling() {
+	if (logTimer) { window.clearInterval(logTimer); logTimer = null; }
+}
+// opts.stopOnIdle=false 用于下载阶段: 此时后端可能还没写锁,
+// 不能因为 running=false 就提前结束轮询。
+function startLogPolling(logEls, onDone, opts) {
 	if (logTimer) window.clearInterval(logTimer);
 	const els = Array.isArray(logEls) ? logEls : (logEls ? [logEls] : []);
+	const stopOnIdle = !opts || opts.stopOnIdle !== false;
 	const tick = () => {
 		L.resolveDefault(callCoreLog(), {}).then(res => {
 			const text = (res && res.log) || '';
@@ -79,7 +86,7 @@ function startLogPolling(logEls, onDone) {
 				el.textContent = text;
 				el.scrollTop = el.scrollHeight;
 			});
-			if (res && res.running === false) {
+			if (stopOnIdle && res && res.running === false) {
 				if (logTimer) { window.clearInterval(logTimer); logTimer = null; }
 				if (onDone) onDone();
 			}
@@ -274,11 +281,14 @@ return view.extend({
 			}
 			ui.hideModal();
 			upgBtn.disabled = true;
-			showOpModal();
+			showOpModal(_('正在下载内核...'));
+			// 下载阶段就开始轮询: 后端边下边把进度写进日志, 不必等 RPC 返回
+			startLogPolling(modalLogEl, null, { stopOnIdle: false });
 			L.resolveDefault(callCoreUpgrade(url, true), {})
 				.then(checkResult)
 				.then(() => {
 					notify(_('下载完成, 开始安装内核'), 'info');
+					modalStatusEl.textContent = _('正在安装内核, 请稍候...');
 					startLogPolling(modalLogEl, () => {
 						modalStatusEl.textContent = _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
@@ -287,7 +297,8 @@ return view.extend({
 					});
 				})
 				.catch(e => {
-					// 下载/校验阶段就失败时后端不写日志, 直接把错误显示在结果窗里
+					stopLogPolling();
+					// 下载/校验失败时后端会把原因写进日志, 这里同时把错误显示在结果窗里
 					const msg = (e && e.message) || _('操作失败');
 					modalStatusEl.textContent = _('内核操作失败');
 					modalLogEl.textContent = msg;

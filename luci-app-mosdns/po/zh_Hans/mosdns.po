@@ -881,6 +881,10 @@ msgstr "后续可在线升级或重新上传内核"
 msgid "删除前备份现有 MosDNS 内核"
 msgstr "删除前备份现有 MosDNS 内核"
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:284
+msgid "正在下载内核..."
+msgstr "正在下载内核..."
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:210
 msgid "正在安装内核, 请稍候..."
 msgstr "正在安装内核, 请稍候..."
