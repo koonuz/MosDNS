@@ -34,6 +34,9 @@ const callRuleUpdate = rpc.declare({
 });
 // 轮询后台更新日志(返回 log 文本与 running 标志)
 const callRuleLog = rpc.declare({ object: 'luci.mosdns', method: 'rule_update_log', expect: { '': {} } });
+// 更新日志快照: refresh() 会整表重建(含 <pre id=mosdns_rule_log>), 若不保存文本,
+// 更新完成那次 refresh 会把刚拿到的最终日志一起冲掉, 用户只看到中间两行。
+let ruleLogText = '';
 
 // 规则类型代码 -> 中文显示名(domain/ip/ptr/hosts)
 function ruleTypeName(t) {
@@ -199,7 +202,8 @@ function ruleMgrPollLog(logPre, doneCb, misses) {
 			return;
 		}
 		if (res.log != null) {
-			logPre.textContent = res.log || _('(暂无输出)');
+			ruleLogText = res.log || '';
+			logPre.textContent = ruleLogText || _('(暂无输出)');
 			logPre.scrollTop = logPre.scrollHeight;
 		}
 		if (!res.running) {
@@ -461,6 +465,7 @@ function ruleManagerPanel(initialData) {
 	const startUpdate = (id, btn) => {
 		if (updating) return;
 		updating = true;
+		ruleLogText = ''; // 后端每次更新都会清空日志文件, 旧快照不再有效
 		if (btn) btn.disabled = true;
 		setRowButtonsLocked(true);
 		L.resolveDefault(callRuleUpdate(id), {})
@@ -479,7 +484,10 @@ function ruleManagerPanel(initialData) {
 					'info'
 				);
 				const logPre = wrap.querySelector('#mosdns_rule_log');
-				if (logPre) logPre.style.display = 'block';
+				if (logPre) {
+					logPre.style.display = 'block';
+					logPre.textContent = '';
+				}
 				ruleMgrPollLog(logPre || E('pre'), () => {
 					updating = false;
 					setRowButtonsLocked(false);
@@ -757,9 +765,10 @@ function ruleManagerPanel(initialData) {
 				{
 					id: 'mosdns_rule_log',
 					style:
-						'display:none;background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;font-size:12px;max-height:220px;overflow:auto;margin-top:10px;white-space:pre-wrap'
+						(ruleLogText ? 'display:block;' : 'display:none;') +
+						'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;font-size:12px;max-height:220px;overflow:auto;margin-top:10px;white-space:pre-wrap'
 				},
-				_('更新日志')
+				ruleLogText || _('更新日志')
 			)
 		);
 		return box;
