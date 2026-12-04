@@ -751,10 +751,6 @@ msgstr "上传失败: %s"
 msgid "上传完成, 开始校验安装"
 msgstr "上传完成, 开始校验安装"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:247
-msgid "下载完成, 开始安装内核"
-msgstr "下载完成, 开始安装内核"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:123
 msgid "临时空间"
 msgstr "临时空间"

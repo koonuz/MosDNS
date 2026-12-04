@@ -79,6 +79,8 @@ function startLogPolling(logEls, onDone, opts) {
 	if (logTimer) window.clearInterval(logTimer);
 	const els = Array.isArray(logEls) ? logEls : (logEls ? [logEls] : []);
 	const stopOnIdle = !opts || opts.stopOnIdle !== false;
+	// onText: 每次拿到日志后回调, 用于根据日志内容切换状态文案(如进入安装阶段)
+	const onText = (opts && opts.onText) || null;
 	const tick = () => {
 		L.resolveDefault(callCoreLog(), {}).then(res => {
 			const text = (res && res.log) || '';
@@ -86,9 +88,11 @@ function startLogPolling(logEls, onDone, opts) {
 				el.textContent = text;
 				el.scrollTop = el.scrollHeight;
 			});
+			if (onText) onText(text);
 			if (stopOnIdle && res && res.running === false) {
 				if (logTimer) { window.clearInterval(logTimer); logTimer = null; }
-				if (onDone) onDone();
+				// 把最终日志交给 onDone, 便于调用方判断本次操作是成功还是失败
+				if (onDone) onDone(text);
 			}
 		}).catch(() => {});
 	};
@@ -282,23 +286,30 @@ return view.extend({
 			ui.hideModal();
 			upgBtn.disabled = true;
 			showOpModal(_('正在下载内核...'));
-			// 下载阶段就开始轮询: 后端边下边把进度写进日志, 不必等 RPC 返回
-			startLogPolling(modalLogEl, null, { stopOnIdle: false });
+			// 后端只做「建锁 + 拉起后台脚本 + 立即返回」, 下载/解包/安装都在后台跑,
+			// 日志靠下面每秒一次的轮询逐条刷出来(之前后端同步下载, 单线程 rpcd 会把
+			// 轮询请求一起堵住, 结果日志要等全部结束才一次性显示)。
 			L.resolveDefault(callCoreUpgrade(url, true), {})
 				.then(checkResult)
 				.then(() => {
-					notify(_('下载完成, 开始安装内核'), 'info');
-					modalStatusEl.textContent = _('正在安装内核, 请稍候...');
-					startLogPolling(modalLogEl, () => {
-						modalStatusEl.textContent = _('内核操作已完成。');
+					startLogPolling(modalLogEl, text => {
+						// 后端把失败原因写在日志里, 结束后按关键字判断本次操作成败
+						const failed = /失败|中止|中断|出错/.test(text || '');
+						modalStatusEl.textContent = failed ? _('内核操作失败') : _('内核操作已完成。');
 						modalCloseBtn.disabled = false;
 						upgBtn.disabled = false;
 						refreshStatus();
+					}, {
+						// 日志进入安装阶段时同步切换状态文案
+						onText: text => {
+							if (modalCloseBtn.disabled && (text || '').indexOf('开始安装内核') >= 0)
+								modalStatusEl.textContent = _('正在安装内核, 请稍候...');
+						}
 					});
 				})
 				.catch(e => {
 					stopLogPolling();
-					// 下载/校验失败时后端会把原因写进日志, 这里同时把错误显示在结果窗里
+					// 地址无效/已有内核操作在跑等前置错误由 RPC 直接返回
 					const msg = (e && e.message) || _('操作失败');
 					modalStatusEl.textContent = _('内核操作失败');
 					modalLogEl.textContent = msg;

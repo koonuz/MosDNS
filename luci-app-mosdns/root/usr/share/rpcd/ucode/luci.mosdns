@@ -433,11 +433,52 @@ function core_prepare(src, dst) {
 	return { ok: true, format: is_adb ? 'apk v3' : 'tar.gz' };
 }
 
-// 安装: 备份 -> 停服务 -> 替换 -> 启动 -> 复核; 任何一步失败都用备份回滚。
+// 安装步骤的 shell 片段: 备份 -> 停服务 -> 替换 -> 启动 -> 复核, 任何一步失败都回滚。
+// 调用方需先定义 log() / safe_backup() 以及 BIN/SRC/BAK/LOG/LOCK 变量。
+// note_cmd 是一条完整 shell 命令(一般是 log "..."), 在「开始安装内核」之后执行;
+// 在线更新需要它引用运行时变量, 所以这里收命令而不是收字符串。
 // skip_backup=true 用于「从备份恢复」: 源本身就是已校验的备份, 不能再把当前
 // 内核覆盖写到同一个备份路径上, 否则会丢失唯一的好备份, 回滚也会拿坏内核。
-// 由后台脚本异步执行。日志清空与全部步骤日志都由同一个脚本顺序写入,
-// 避免 rpcd 进程与后台脚本跨进程写同一文件造成截断/丢行。
+function core_install_body(keep_backup, skip_backup, note_cmd) {
+	let s = '';
+	s += 'rollback() {\n';
+	s += '  log "安装失败, 正在回滚...";\n';
+	s += '  if [ -f "$BAK" ]; then cp -f "$BAK" "$BIN" && chmod 755 "$BIN"; fi\n';
+	s += '  /etc/init.d/mosdns start >/dev/null 2>&1\n';
+	s += '  log "已回滚到原内核";\n';
+	s += '}\n';
+	s += 'log "=== 开始安装内核 ==="\n';
+	if (note_cmd)
+		s += note_cmd + '\n';
+	if (skip_backup) {
+		s += 'log "恢复模式: 恢复完成后，仍保留当前已校验的备份"\n';
+	}
+	else {
+		s += 'if [ -f "$BIN" ]; then\n';
+		s += '  safe_backup "$BIN" "$BAK" || { log "备份现有内核失败, 中止"; rm -f "$LOCK"; exit 1; }\n';
+		s += '  log "已备份现有内核到 $BAK"\n';
+		s += 'fi\n';
+	}
+	s += '/etc/init.d/mosdns stop >/dev/null 2>&1\n';
+	s += 'log "已停止 mosdns 服务"\n';
+	s += 'if ! cp -f "$SRC" "$BIN"; then log "写入内核失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
+	s += 'chmod 755 "$BIN"\n';
+	s += 'log "已写入新内核"\n';
+	s += 'VER=$("$BIN" version 2>&1)\n';
+	s += 'case "$VER" in v*|[0-9]*) ;; *) log "新内核自检失败: $VER"; rollback; rm -f "$LOCK"; exit 1 ;; esac\n';
+	s += 'log "新内核版本: $VER"\n';
+	s += 'if ! /etc/init.d/mosdns start >/dev/null 2>&1; then log "服务启动失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
+	s += 'log "mosdns 服务已启动"\n';
+	if (!keep_backup && !skip_backup)
+		s += 'rm -f "$BAK"\n';
+	s += 'rm -f "$SRC" "$LOCK"\n';
+	s += 'log "=== 安装完成 === DONE"\n';
+	return s;
+}
+
+// 安装(上传/恢复路径): 由后台脚本异步执行。
+// 日志清空与全部步骤日志都由同一个脚本顺序写入, 避免 rpcd 进程与后台脚本
+// 跨进程写同一文件造成截断/丢行。
 function core_install_from(path, keep_backup, note, skip_backup, keep_log) {
 	let script = '#!/bin/sh\n';
 	script += 'BIN="' + CORE_BIN + '"\n';
@@ -450,55 +491,34 @@ function core_install_from(path, keep_backup, note, skip_backup, keep_log) {
 	// keep_log 为真时保留下载阶段已经写入的进度日志, 否则从零开始记录安装过程
 	if (!keep_log)
 		script += '> "$LOG"\n';
-	script += 'rollback() {\n';
-	script += '  log "安装失败, 正在回滚...";\n';
-	script += '  if [ -f "$BAK" ]; then cp -f "$BAK" "$BIN" && chmod 755 "$BIN"; fi\n';
-	script += '  /etc/init.d/mosdns start >/dev/null 2>&1\n';
-	script += '  log "已回滚到原内核";\n';
-	script += '}\n';
-	script += 'log "=== 开始安装内核 ==="\n';
-	if (note)
-		script += 'log ' + shell_quote(note) + '\n';
-	if (skip_backup) {
-		script += 'log "恢复模式: 恢复完成后，仍保留当前已校验的备份"\n';
-	}
-	else {
-		script += 'if [ -f "$BIN" ]; then\n';
-		script += '  safe_backup "$BIN" "$BAK" || { log "备份现有内核失败, 中止"; rm -f "$LOCK"; exit 1; }\n';
-		script += '  log "已备份现有内核到 $BAK"\n';
-		script += 'fi\n';
-	}
-	script += '/etc/init.d/mosdns stop >/dev/null 2>&1\n';
-	script += 'log "已停止 mosdns 服务"\n';
-	script += 'if ! cp -f "$SRC" "$BIN"; then log "写入内核失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
-	script += 'chmod 755 "$BIN"\n';
-	script += 'log "已写入新内核"\n';
-	script += 'VER=$("$BIN" version 2>&1)\n';
-	script += 'case "$VER" in v*|[0-9]*) ;; *) log "新内核自检失败: $VER"; rollback; rm -f "$LOCK"; exit 1 ;; esac\n';
-	script += 'log "新内核版本: $VER"\n';
-	script += 'if ! /etc/init.d/mosdns start >/dev/null 2>&1; then log "服务启动失败"; rollback; rm -f "$LOCK"; exit 1; fi\n';
-	script += 'log "mosdns 服务已启动"\n';
-	if (!keep_backup && !skip_backup)
-		script += 'rm -f "$BAK"\n';
-	script += 'rm -f "$SRC" "$LOCK"\n';
-	script += 'log "=== 安装完成 === DONE"\n';
+	script += core_install_body(keep_backup, skip_backup, note ? 'log ' + shell_quote(note) : '');
 	writefile('/tmp/mosdns_core_install.sh', script);
 	// setsid 让脚本脱离 rpcd 会话, 避免 popen 管道关闭时被 SIGHUP 中断;
 	// 重定向全部标准流, 后台运行不阻塞 RPC 返回。
 	exec_sys('setsid sh /tmp/mosdns_core_install.sh >/dev/null 2>&1 < /dev/null &');
 }
 
-// 带进度日志的下载。
-//   - 先用 HEAD 请求取 Content-Length(取不到就退化为只显示已下载大小);
-//   - 后台启动 curl, 主循环每秒采样目标文件大小, 百分比每增长 5% 写一行日志;
-//   - 进度直接追加到 CORE_LOG, 前端日志轮询即可实时看到。
-// 返回值与 exec_sys 一致(code/stdout), 失败时 code 为 curl 的退出码。
-function core_download_with_progress(url, dst) {
+// 在线更新的完整后台脚本: 下载(带进度) -> 解包 -> 校验 -> 安装, 一气呵成。
+// 关键: 绝不能在 RPC 调用里同步执行。rpcd 是单线程的, 同步下载期间所有 RPC
+// (包括前端每秒一次的 core_log 轮询)都会排队, 直到下载结束才一起返回,
+// 前端就只能在最后把日志一次性刷出来, 而不是逐条显示。
+// 由 core_upgrade 先建锁/清空日志, 再调用本函数丢到后台, RPC 立即返回。
+function core_upgrade_run(url, keep_backup) {
 	let s = '#!/bin/sh\n';
-	s += 'LOG=' + shell_quote(CORE_LOG) + '\n';
-	s += 'DL=' + shell_quote(dst) + '\n';
+	s += 'BIN="' + CORE_BIN + '"\n';
+	s += 'DL="/tmp/mosdns_core_download.bin"\n';
+	s += 'SRC="' + CORE_TMP + '"\n';
+	s += 'BAK="' + CORE_BAK + '"\n';
+	s += 'LOG="' + CORE_LOG + '"\n';
+	s += 'LOCK="' + CORE_LOCK + '"\n';
+	s += 'EX="/tmp/mosdns_core_extract"\n';
 	s += 'URL=' + shell_quote(url) + '\n';
 	s += "log() { echo \"[$(date '+%Y-%m-%d %H:%M:%S')] $*\" >> \"$LOG\"; }\n";
+	s += core_backup_shell_fn();
+	// 统一失败出口: 写日志 -> 清理临时文件 -> 释放锁(前端轮询据此收尾)
+	s += 'fail() { log "$1"; rm -f "$DL" "$SRC"; rm -rf "$EX"; rm -f "$LOCK"; exit 1; }\n';
+
+	// ---- 下载阶段: 后台 curl + 每秒采样文件大小, 百分比每涨 5% 记一行 ----
 	s += 'rm -f "$DL"\n';
 	// HEAD 取总大小; 去掉 \r 后匹配最后一个 content-length, 只保留数字
 	s += "TOTAL=$(curl -kfsSIL --connect-timeout 10 --max-time 30 \"$URL\" 2>/dev/null | tr -d '\\r' | grep -i '^content-length:' | tail -n 1 | tr -dc '0-9')\n";
@@ -525,12 +545,70 @@ function core_download_with_progress(url, dst) {
 	s += 'wait "$CPID"\n';
 	s += 'RC=$?\n';
 	s += 'if [ -f "$DL" ]; then CUR=$(wc -c < "$DL" | tr -d " "); else CUR=0; fi\n';
-	s += 'if [ "$RC" = "0" ]; then log "下载完成: $((CUR / 1024)) KB"; else log "下载中断, curl 退出码 $RC"; fi\n';
-	s += 'exit $RC\n';
-	writefile('/tmp/mosdns_core_dl.sh', s);
-	let r = exec_sys('sh /tmp/mosdns_core_dl.sh');
-	exec_sys('rm -f /tmp/mosdns_core_dl.sh');
-	return r;
+	s += 'if [ "$RC" != "0" ]; then log "下载中断, curl 退出码 $RC"; fail "下载失败: curl 退出码 $RC"; fi\n';
+	s += 'log "下载完成: $((CUR / 1024)) KB"\n';
+	s += 'log "开始解包与校验"\n';
+
+	// ---- 解包: 裸 ELF / tar.gz / apk v3(ADBd) ----
+	// 本机没有 od/xxd: ELF 用 dd 取第 2~4 字节比对 "ELF", apk 用 head -c 4 比对 "ADBd",
+	// 其余交给 tar -tzf 判断是否为 gzip 压缩包。
+	s += 'FMT=""\n';
+	s += 'if [ "$(dd if="$DL" bs=1 skip=1 count=3 2>/dev/null)" = "ELF" ]; then\n';
+	s += '  FMT="ELF"; cp -f "$DL" "$SRC" || fail "复制内核文件失败"\n';
+	s += 'elif [ "$(head -c 4 "$DL" 2>/dev/null)" = "ADBd" ]; then\n';
+	s += '  FMT="apk v3"\n';
+	s += 'elif tar -tzf "$DL" >/dev/null 2>&1; then\n';
+	s += '  FMT="tar.gz"\n';
+	s += 'else\n';
+	s += '  fail "不支持的内核文件格式(只接受 ELF 二进制 / apk / tar.gz)"\n';
+	s += 'fi\n';
+	s += 'if [ "$FMT" != "ELF" ]; then\n';
+	s += '  rm -rf "$EX"; mkdir -p "$EX"\n';
+	s += '  if [ "$FMT" = "apk v3" ]; then\n';
+	s += '    apk extract --allow-untrusted --destination "$EX" "$DL" >/dev/null 2>&1 || fail "解包失败: apk extract 返回错误"\n';
+	s += '  else\n';
+	s += '    tar -xzf "$DL" -C "$EX" >/dev/null 2>&1 || fail "解包失败: tar 返回错误"\n';
+	s += '  fi\n';
+	s += '  CORE=""\n';
+	s += '  for c in "$EX/usr/bin/mosdns" "$EX/mosdns" "$EX/mosdns.bin"; do\n';
+	s += '    [ -f "$c" ] && { CORE="$c"; break; }\n';
+	s += '  done\n';
+	// 老式 apk v2 常把真正内容放在嵌套的 data.tar.gz 里, 再解一层
+	s += '  if [ -z "$CORE" ] && [ "$FMT" = "tar.gz" ]; then\n';
+	s += '    for n in "$EX/data.tar.gz" "$EX/data.tar"; do\n';
+	s += '      [ -f "$n" ] || continue\n';
+	s += '      mkdir -p "$EX/data"\n';
+	s += '      tar -xf "$n" -C "$EX/data" >/dev/null 2>&1 || continue\n';
+	s += '      for c in "$EX/data/usr/bin/mosdns" "$EX/data/mosdns" "$EX/data/mosdns.bin"; do\n';
+	s += '        [ -f "$c" ] && { CORE="$c"; break; }\n';
+	s += '      done\n';
+	s += '      [ -n "$CORE" ] && break\n';
+	s += '    done\n';
+	s += '  fi\n';
+	s += '  [ -n "$CORE" ] || fail "压缩包内未找到 mosdns 内核文件"\n';
+	s += '  cp -f "$CORE" "$SRC" || fail "提取内核文件失败"\n';
+	s += '  rm -rf "$EX"\n';
+	s += 'fi\n';
+	s += 'rm -f "$DL"\n';
+
+	// ---- 校验: 大小 + 能执行 version + 架构匹配(架构不符会报 Exec format error) ----
+	s += '[ -f "$SRC" ] || fail "内核文件不存在或不是普通文件"\n';
+	s += 'SZ=$(wc -c < "$SRC" | tr -d " ")\n';
+	s += '[ -n "$SZ" ] || SZ=0\n';
+	s += '[ "$SZ" -ge 1048576 ] || fail "文件过小, 不像有效的 mosdns 内核"\n';
+	s += 'chmod 755 "$SRC"\n';
+	s += 'VER=$("$SRC" version 2>&1)\n';
+	s += 'VRC=$?\n';
+	s += 'case "$VER" in *version*) fail "内核无法执行(架构不匹配或文件损坏): $VER" ;; esac\n';
+	s += '[ "$VRC" = "0" ] || fail "内核无法执行(架构不匹配或文件损坏): $VER"\n';
+	s += 'case "$VER" in v*|[0-9]*) ;; *) fail "内核无法执行(架构不匹配或文件损坏): $VER" ;; esac\n';
+
+	// ---- 安装: 与上传/恢复共用同一段安装步骤 ----
+	s += core_install_body(keep_backup, false,
+		'log "下载内核校验通过($FMT), 版本 $VER, 大小 $SZ 字节"');
+
+	writefile('/tmp/mosdns_core_upgrade.sh', s);
+	exec_sys('setsid sh /tmp/mosdns_core_upgrade.sh >/dev/null 2>&1 < /dev/null &');
 }
 
 const DEFAULT_RULES = [
@@ -1297,7 +1375,10 @@ const methods = {
 	},
 
 	// 在线升级: 从 URL 下载内核(支持裸 ELF 或 .apk/.tar.gz 内含 usr/bin/mosdns),
-	// 落到临时文件后走与上传相同的校验 + 安装流程。
+	// 下载 + 解包 + 校验 + 安装全部交给后台脚本执行。
+	// 这里只负责: 冲突检查 -> 建锁 -> 清空旧日志 -> 拉起脚本 -> 立即返回。
+	// 为什么必须异步: rpcd 是单线程的, 之前同步跑下载时, 前端每秒一次的
+	// core_log 轮询会被排队到下载结束, 日志只能"一次性蹦出来"而不是逐条刷新。
 	core_upgrade: {
 		args: { url: '', keep_backup: true },
 		call: function(request) {
@@ -1307,45 +1388,19 @@ const methods = {
 				let url = request?.args?.url || '';
 				if (!valid_url(url))
 					return { success: false, error: '无效的下载地址' };
+				let keep = request?.args?.keep_backup;
+				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
 
-				let dl = '/tmp/mosdns_core_download.bin';
-				// 下载阶段就持锁: 阻止并发操作, 并让前端日志轮询的 running 始终为 true,
-				// 否则前端第一个 tick 看到 running=false 会误判为已结束。
+				// 先建锁再返回: 前端紧接着的轮询立刻能读到 running=true,
+				// 不会把"后台脚本尚未启动"误判成操作已结束。脚本结束时删除锁。
 				writefile(CORE_LOCK, '');
 				// 清空旧日志, 结果窗只显示本次升级过程
 				writefile(CORE_LOG, '');
 				core_log_append('=== 开始在线更新内核 ===');
 				core_log_append('下载地址: ' + url);
 
-				let r = core_download_with_progress(url, dl);
-				if (r.code !== 0 || !stat(dl)) {
-					core_log_append('下载失败: ' + (r.stdout || '无响应'));
-					exec_sys('rm -f ' + dl + ' ' + CORE_LOCK);
-					return { success: false, error: '下载失败: ' + (r.stdout || '无响应') };
-				}
-				core_log_append('开始解包与校验');
-				// 与上传共用同一套解包逻辑: 裸 ELF / apk v2 / tar.gz / apk v3(ADBd)
-				let p = core_prepare(dl, CORE_TMP);
-				exec_sys('rm -f ' + dl);
-				if (!p.ok) {
-					core_log_append('解包失败: ' + p.error);
-					exec_sys('rm -f ' + CORE_TMP + ' ' + CORE_LOCK);
-					return { success: false, error: p.error };
-				}
-
-				let v = core_validate(CORE_TMP);
-				if (!v.ok) {
-					core_log_append('校验失败: ' + v.error);
-					exec_sys('rm -f ' + CORE_TMP + ' ' + CORE_LOCK);
-					return { success: false, error: v.error };
-				}
-				let keep = request?.args?.keep_backup;
-				keep = (keep === false || keep === '0' || keep === 0) ? false : true;
-				// keep_log=true: 安装脚本不再清空日志, 保留下载阶段的进度记录
-				core_install_from(CORE_TMP, keep,
-					'下载内核校验通过(' + p.format + '), 版本 ' + v.version + ', 大小 ' + v.size + ' 字节',
-					false, true);
-				return { success: true, version: v.version };
+				core_upgrade_run(url, keep);
+				return { success: true, async: true };
 			} catch (e) {
 				exec_sys('rm -f /tmp/mosdns_core_download.bin ' + CORE_TMP + ' ' + CORE_LOCK);
 				return { success: false, error: sprintf('%s', e) };
