@@ -376,6 +376,10 @@ function ruleManagerPanel(initialData) {
 	let lastRuleRes = null;
 	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)
 	const renderRules = res => {
+		// 整表重建前必须复位「更新」两段式确认态: 重建后旧按钮 DOM 已销毁,
+		// 若 confirmId 残留, 同一行新渲染的按钮(显示正常"更新")会被状态机
+		// 当成确认态的"第二次点击", 单击就直接触发真实更新。
+		resetConfirm();
 		// 后端超时/无响应时 resolveDefault 会给 {}, 绝不能拿空数据清空表格:
 		// 有缓存就用缓存重绘顶上, 否则提示错误并保留现状
 		if (!res || !res.rules) {
