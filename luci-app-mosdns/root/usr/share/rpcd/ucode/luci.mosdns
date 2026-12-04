@@ -621,7 +621,6 @@ const DEFAULT_RULES = [
 	{ id: 'whitelist.txt', name: '白名单', type: 'domain', file: 'whitelist.txt', url: '', filter: '', enabled: true },
 	{ id: 'greylist.txt', name: '灰名单', type: 'domain', file: 'greylist.txt', url: '', filter: '', enabled: true },
 	{ id: 'learned_cn.txt', name: '学习名单', type: 'domain', file: 'learned_cn.txt', url: '', filter: '', enabled: true },
-	{ id: 'streaming.txt', name: '流媒体', type: 'domain', file: 'streaming.txt', url: '', filter: '', enabled: true },
 	{ id: 'local-ptr.txt', name: 'PTR 拦截', type: 'ptr', file: 'local-ptr.txt', url: '', filter: '', enabled: true },
 	{ id: 'hosts.txt', name: 'Hosts 映射', type: 'hosts', file: 'hosts.txt', url: '', filter: '', enabled: true },
 	{ id: 'blocklist.txt', name: '屏蔽名单', type: 'domain', file: 'blocklist.txt', url: '', filter: '', enabled: true },
