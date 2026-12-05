@@ -533,7 +533,16 @@ function ruleManagerPanel(initialData) {
 				ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: %s').format(e.message)), 5000, 'error');
 			});
 	};
-	ruleMgrRefresh = refreshAfterSave; // 暴露给 handleSave: 保存后直接拉最新数据重建表格
+	// 保存/保存并应用后的表格刷新: 必须先用刚乐观同步的 lastRuleRes 立即重绘,
+	// 再拉权威数据校正。只做异步拉取(旧实现)会导致: 提交后页面停留在上一次的
+	// 旧 DOM(完整旧列表), 要等 callRuleList 经 rpcd 单线程排队(刚处理完 N 个
+	// callRuleSave + commit + apply, 约1秒)返回才重绘 → 表现为"先刷出原来已
+	// 存在的规则, 约1秒后才跳到含新增规则的页面"。乐观重绘让新增规则立刻可见,
+	// 权威拉取随后补齐规则数/mtime, 两者数据一致, 不会有旧→新的大跳变。
+	ruleMgrRefresh = () => {
+		if (lastRuleRes) renderRules(lastRuleRes);
+		return refreshAfterSave();
+	};
 	// 整表按钮锁定: 后台更新期间禁用并蒙灰所有行的「更新/编辑/删除(撤销)」按钮,
 	// 防止更新进行中再改动规则造成状态混乱; 更新结束(含失败)后解锁,
 	// 随后 refresh() 重建表格时按各行的暂存状态重新决定按钮可用性
