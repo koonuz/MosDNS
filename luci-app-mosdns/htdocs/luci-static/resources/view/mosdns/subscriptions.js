@@ -70,6 +70,11 @@ let editFocusId = null;
 let ruleMgrRefresh = null;
 // 新增规则保存后的自动下载钩子: 由表格面板注入, 复用更新流程的日志轮询与完成刷新
 let ruleMgrAutoUpdate = null;
+// 新增规则保存后待自动下载的 id: 由 ruleFlushPending 记录, 待 handleSaveApply 整条链
+// (UCI 保存 + apply + refreshAfterSave 重建表格)全部结束后再触发。否则轮询握住的 logPre
+// 会被随后的 renderRules(wrap.innerHTML='') 销毁, 且多个 UCI/RPC 争抢单线程 rpcd 会
+// 让日志轮询连续超时提前放弃 —— 表现为日志停在"下载 xxx..."、规则数/时间不刷新。
+let pendingAutoDownloadIds = null;
 // 暂存项数量, 用于表格顶部「有 N 项未保存的更改」提示
 function rulePendingCount() {
 	return Object.keys(rulePending).length;
@@ -162,25 +167,12 @@ function ruleFlushPending() {
 			ui.addTimeLimitedNotification(null, E('p', _('更改保存失败: %s').format(errs.join('; '))), 5000, 'error');
 		else if (ok) {
 			ui.addTimeLimitedNotification(null, E('p', _('已保存 %d 项更改').format(ok)), 5000, 'info');
-			// 首次新增的订阅规则: 保存落盘后一次性批量下载(后端支持逗号分隔多 id, 避免锁冲突)
-			// 复用更新流程: 显示日志并轮询到结束, 结束后刷新表格以显示规则数/最后更新时间
-			if (newIds.length) {
-				const rid = newIds.join(',');
-				if (ruleMgrAutoUpdate) {
-					ruleMgrAutoUpdate(rid);
-				} else {
-					// 面板尚未就绪时的兜底(正常不会发生)
-					L.resolveDefault(callRuleUpdate(rid), {}).then(res => {
-						if (!res || res.error || res.success === false)
-							ui.addTimeLimitedNotification(
-								null,
-								E('p', _('新增规则自动下载失败: %s').format((res && res.error) || _('未知错误'))),
-								5000,
-								'error'
-							);
-					});
-				}
-			}
+			// 首次新增的订阅规则: 只记录 id, 不在这里立即下载。
+			// 必须等 handleSaveApply 整条链结束(UCI 保存 -> apply -> refreshAfterSave 重建
+			// 表格)后再触发自动下载, 否则: (1) 此时启动的日志轮询握住旧 logPre, 马上被
+			// renderRules 的 wrap.innerHTML='' 销毁, 后续日志写到游离节点上看不见;
+			// (2) 保存阶段的多个 UCI/RPC 与下载争抢单线程 rpcd, 轮询会连续超时提前放弃。
+			if (newIds.length) pendingAutoDownloadIds = newIds.slice();
 		}
 	});
 }
@@ -522,7 +514,10 @@ function ruleManagerPanel(initialData) {
 					updating = false;
 					setRowButtonsLocked(false);
 					resetConfirm(); // 清掉可能残留的「确认」态, 避免重建表格时错误恢复
-					refresh();
+					// 更新完成后必须直接拉一次最新 rule_list(带重试), 不能用"缓存优先"的
+					// refresh(): 后者先拿下载前的 lastRuleRes 重绘, 300ms 后那次异步拉取
+					// 一旦超时被吞成空数据就回退旧缓存, 规则数/最后更新时间会停在旧值。
+					refreshAfterSave();
 				});
 				if (!logPre) {
 					const timer = window.setInterval(() => {
@@ -826,7 +821,16 @@ return view.extend({
 		});
 	},
 	handleSaveApply(ev, mode) {
-		return ruleFlushPending().then(() => this.super('handleSaveApply', [ev, mode]));
+		return ruleFlushPending()
+			.then(() => this.super('handleSaveApply', [ev, mode]))
+			.then(() => {
+				// 保存/应用/表格重建全部结束后再启动新增规则自动下载:
+				// 此时 logPre 节点稳定, rpcd 也不再被保存阶段的 UCI 读写占用,
+				// 日志轮询能一路跑到 RULES_UPDATE_DONE 并刷新出规则数/更新时间。
+				const ids = pendingAutoDownloadIds;
+				pendingAutoDownloadIds = null;
+				if (ids && ids.length && ruleMgrAutoUpdate) ruleMgrAutoUpdate(ids.join(','));
+			});
 	},
 	// 渲染阶段: 构建 Map, 用 DummyValue 挂载规则表格(不参与 UCI 读写)
 	// data 为 load() 预取的规则数据, 传给 ruleManagerPanel 做首屏同步渲染
