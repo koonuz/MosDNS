@@ -37,6 +37,12 @@ const callRuleLog = rpc.declare({ object: 'luci.mosdns', method: 'rule_update_lo
 // 更新日志快照: refresh() 会整表重建(含 <pre id=mosdns_rule_log>), 若不保存文本,
 // 更新完成那次 refresh 会把刚拿到的最终日志一起冲掉, 用户只看到中间两行。
 let ruleLogText = '';
+// 更新完成后自动收起日志: 保留数秒让用户读到最终结果, 随后清空快照并隐藏日志区,
+// 页面回到干净状态, 不必手动刷新。ruleLogGen 为日志代次, 每次新更新 +1,
+// 旧定时器发现代次已变就放弃收起, 避免把新一轮正在跑的日志误关掉。
+let ruleLogHideTimer = null;
+let ruleLogGen = 0;
+const RULE_LOG_HIDE_DELAY = 6000;
 
 // 规则类型代码 -> 中文显示名(domain/ip/ptr/hosts)
 function ruleTypeName(t) {
@@ -500,7 +506,19 @@ function ruleManagerPanel(initialData) {
 	const startUpdate = (id, btn) => {
 		if (updating) return;
 		updating = true;
+		// 新一轮更新: 递增代次作废上一次的收起定时器, 并清掉可能残留的旧定时器
+		ruleLogGen++;
+		if (ruleLogHideTimer) {
+			window.clearTimeout(ruleLogHideTimer);
+			ruleLogHideTimer = null;
+		}
 		ruleLogText = ''; // 后端每次更新都会清空日志文件, 旧快照不再有效
+		// 立刻藏起上一轮的旧日志, 避免新更新未产出日志前残留旧内容
+		const oldLogPre = wrap.querySelector('#mosdns_rule_log');
+		if (oldLogPre) {
+			oldLogPre.style.display = 'none';
+			oldLogPre.textContent = '';
+		}
 		if (btn) btn.disabled = true;
 		setRowButtonsLocked(true);
 		L.resolveDefault(callRuleUpdate(id), {})
@@ -523,6 +541,7 @@ function ruleManagerPanel(initialData) {
 					logPre.style.display = 'block';
 					logPre.textContent = '';
 				}
+				const gen = ruleLogGen; // 记录本轮代次, 收起时校验防误关新一轮
 				ruleMgrPollLog(logPre || E('pre'), () => {
 					updating = false;
 					setRowButtonsLocked(false);
@@ -531,6 +550,19 @@ function ruleManagerPanel(initialData) {
 					// refresh(): 后者先拿下载前的 lastRuleRes 重绘, 300ms 后那次异步拉取
 					// 一旦超时被吞成空数据就回退旧缓存, 规则数/最后更新时间会停在旧值。
 					refreshAfterSave();
+					// 更新结束: 日志保留数秒供查看, 之后自动清空快照并隐藏日志区。
+					// 用代次校验: 若期间又发起新一轮更新, 本定时器不再动手, 交给新一轮。
+					if (ruleLogHideTimer) window.clearTimeout(ruleLogHideTimer);
+					ruleLogHideTimer = window.setTimeout(() => {
+						if (gen !== ruleLogGen) return;
+						ruleLogText = '';
+						const lp = wrap.querySelector('#mosdns_rule_log');
+						if (lp) {
+							lp.style.display = 'none';
+							lp.textContent = '';
+						}
+						ruleLogHideTimer = null;
+					}, RULE_LOG_HIDE_DELAY);
 				});
 				if (!logPre) {
 					const timer = window.setInterval(() => {
