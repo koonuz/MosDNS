@@ -726,7 +726,7 @@ function spawn_rule_update(targets, restart_after) {
 		script += `    echo "  [失败] ${r.name}: 下载内容为空, 保留原文件" >> ${RULE_LOG}\n`;
 		script += `  fi\n`;
 		script += `else\n`;
-		script += `  echo "  [失败] ${r.name}: 所有下载通道均不可用" >> ${RULE_LOG}\n`;
+		script += `  echo "  [失败] ${r.name}: 下载失败, 保留原文件" >> ${RULE_LOG}\n`;
 		script += `fi\n`;
 		script += `rm -f ${tmp1} ${tmp2}\n`;
 	}
@@ -740,7 +740,12 @@ function spawn_rule_update(targets, restart_after) {
 		script += '  echo "=== 自动更新: 本次无成功更新, 跳过重启 ===" >> ' + RULE_LOG + '\n';
 		script += 'fi\n';
 	} else {
-		script += `echo "=== 全部任务结束, 请重启 mosdns 生效 ===" >> ${RULE_LOG}\n`;
+		// 全部失败时原规则文件未改动, 无需重启 mosdns; 只有成功更新才提示重启
+		script += 'if [ "$OK" -gt 0 ]; then\n';
+		script += `  echo "=== 全部任务结束, 成功 $OK 条; 请重启 mosdns 加载新规则 ===" >> ${RULE_LOG}\n`;
+		script += 'else\n';
+		script += `  echo "=== 全部任务结束, 本次无规则更新成功, 无需重启 mosdns ===" >> ${RULE_LOG}\n`;
+		script += 'fi\n';
 	}
 	script += 'rm -f ' + RULE_LOCK + '\n';
 	script += 'echo RULES_UPDATE_DONE >> ' + RULE_LOG + '\n';
