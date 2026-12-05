@@ -88,6 +88,12 @@ let pendingAutoDownloadIds = null;
 // 旧的 in-flight RPC 返回时若代次已变就丢弃其结果。
 // 必须在模块级: ruleFlushPending(闭包外)与面板内的 refresh/refreshAfterSave 都要访问。
 let ruleFetchGen = 0;
+// 上一次 rule_list RPC 的结果快照(后端权威状态, 不含 rulePending 暂存叠加):
+// renderRules 用它 + rulePending 实时合并重绘, 消除等 RPC 往返的空窗。
+// 必须在模块级: ruleFlushPending(闭包外)提交成功后要乐观同步它。否则删除
+// 提交后紧接着的 refresh() 会用旧快照重绘, 闪出"刚删掉的规则还在"。
+// 只缓存带 rules 字段的有效响应, RPC 失败时保留旧快照继续展示。
+let lastRuleRes = null;
 // 暂存项数量, 用于表格顶部「有 N 项未保存的更改」提示
 function rulePendingCount() {
 	return Object.keys(rulePending).length;
@@ -176,6 +182,23 @@ function ruleFlushPending() {
 			const p = rulePending[ids[i]];
 			if (p && p.isNew) newIds.push(p.rule.id);
 			if (r.renamed) renames.push(r.renamed);
+			// 乐观同步后端快照 lastRuleRes: 提交成功后立即把本次变更反映进去。
+			// 否则 refreshAfterSave 的权威拉取一旦因 rpcd 忙失败/延迟, 缓存仍是
+			// 提交前的旧状态, 下一次 refresh() 的 renderRules(lastRuleRes) 就会
+			// 闪出"刚删掉的规则还在"(如先删A再删B, 保存B后先闪出两条都在)。
+			// 这里只同步后端真实状态(del 移除 / save 覆盖, 保留 count/mtime),
+			// 暂存叠加仍由 renderRules 依据 rulePending 实时计算。
+			if (lastRuleRes && lastRuleRes.rules && p) {
+				if (p.op === 'del') {
+					lastRuleRes.rules = lastRuleRes.rules.filter(x => x.id !== ids[i]);
+				} else if (p.op === 'save') {
+					const idx = lastRuleRes.rules.findIndex(x => x.id === p.rule.id);
+					const old = idx >= 0 ? lastRuleRes.rules[idx] : {};
+					const snap = Object.assign({}, old, p.rule);
+					if (idx >= 0) lastRuleRes.rules[idx] = snap;
+					else lastRuleRes.rules.push(snap);
+				}
+			}
 			ok++;
 			delete rulePending[ids[i]];
 		});
@@ -409,12 +432,9 @@ function ruleManagerPanel(initialData) {
 		}
 		confirmId = null;
 	};
-	// 上一次 rule_list RPC 的结果缓存: 点删除/撤销时先用它同步重绘表格,
-	// 暂存状态(rulePending)在渲染时实时合并, 因此缓存旧不影响标记正确性;
-	// 随后再异步拉取最新数据校正, 消除等 RPC 往返的 1-2s 空窗。
-	// 只缓存有效响应(带 rules 字段), RPC 失败时保留旧缓存继续展示。
-	let lastRuleRes = null;
-	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)
+	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)。
+	// lastRuleRes 在模块级维护: renderRules 每次成功拿到数据都会刷新它,
+	// ruleFlushPending 提交成功后也会乐观同步它, 保证缓存重绘永远基于最新状态。
 	const renderRules = res => {
 		// 注意: 整表重建不复位「更新」确认态——确认态在 buildUI 里按 confirmId
 		// 重新挂到新 DOM 上(见行构建处的"确认态跨重建恢复"), 否则删除触发的
