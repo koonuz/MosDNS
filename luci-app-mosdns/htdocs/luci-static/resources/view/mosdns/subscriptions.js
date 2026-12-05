@@ -34,57 +34,15 @@ const callRuleUpdate = rpc.declare({
 });
 // 轮询后台更新日志(返回 log 文本与 running 标志)
 const callRuleLog = rpc.declare({ object: 'luci.mosdns', method: 'rule_update_log', expect: { '': {} } });
-// 更新日志改为浮层显示。注意: 不能用 ui.showModal(LuCI 单例 #modal_overlay)——
-// 新增规则走「保存并应用」时 ui.changes.apply() 也会用这个单例弹提示, 且无 UCI
-// changes 时会在约 apply_display 秒后 setTimeout(displayStatus(false)) 执行
-// ui.hideModal(), 把我们的日志弹窗一起关掉 → 日志显示一半突然消失。
-// 故自建独立浮层挂到 body(z-index 9999 > modal 的 900), 与表格重建、ui.hideModal
-// 都无关: renderRules 的 wrap.innerHTML='' 不会销毁它, apply 的收尾定时器也碰不到。
-// 轮询写同一个 <pre> 直到结束, 最终日志保留供用户查看, 点「关闭」才收起。
-function ruleShowLogModal(title) {
-	const old = document.getElementById('mosdns_rule_log_overlay');
-	if (old) old.remove();
-	const logPre = E('pre', {
-		style:
-			'background:#1e1e28;color:#ccc;padding:12px;border-radius:6px;font-size:12px;' +
-			'min-width:min(560px,80vw);max-width:80vw;max-height:60vh;overflow:auto;margin:0;white-space:pre-wrap;line-height:1.6'
-	}, _('正在启动后台更新...'));
-	const close = () => {
-		const ov = document.getElementById('mosdns_rule_log_overlay');
-		if (ov) ov.remove();
-	};
-	const dlg = E('div', { style: 'max-width:90vw' }, [
-		E('h4', { style: 'margin:0 0 12px' }, title),
-		logPre,
-		E('div', { class: 'right', style: 'margin-top:14px' }, [
-			E('button', { class: 'btn cbi-button-positive important', click: close }, _('关闭'))
-		])
-	]);
-	const overlay = E('div', {
-		id: 'mosdns_rule_log_overlay',
-		style: 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px'
-	}, [dlg]);
-	document.body.appendChild(overlay);
-	return logPre;
-}
-// 通用二次确认弹窗: 标题 + 正文 + 取消/确认, 确认回调在关闭弹窗后执行。
-function ruleConfirmModal(title, message, onConfirm) {
-	const body = E('div', { style: 'min-width:340px' }, [
-		E('p', { style: 'line-height:1.6;margin:0' }, message),
-		E('div', { class: 'right', style: 'margin-top:16px' }, [
-			E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
-			' ',
-			E('button', {
-				class: 'btn cbi-button-positive important',
-				click: () => {
-					ui.hideModal();
-					onConfirm();
-				}
-			}, _('确认'))
-		])
-	]);
-	ui.showModal(title, body);
-}
+// 更新日志快照: refresh() 会整表重建(含 <pre id=mosdns_rule_log>), 若不保存文本,
+// 更新完成那次 refresh 会把刚拿到的最终日志一起冲掉, 用户只看到中间两行。
+let ruleLogText = '';
+// 更新完成后自动收起日志: 保留数秒让用户读到最终结果, 随后清空快照并隐藏日志区,
+// 页面回到干净状态, 不必手动刷新。ruleLogGen 为日志代次, 每次新更新 +1,
+// 旧定时器发现代次已变就放弃收起, 避免把新一轮正在跑的日志误关掉。
+let ruleLogHideTimer = null;
+let ruleLogGen = 0;
+const RULE_LOG_HIDE_DELAY = 6000;
 
 // 规则类型代码 -> 中文显示名(domain/ip/ptr/hosts)
 function ruleTypeName(t) {
@@ -302,8 +260,17 @@ function ruleMgrPollLog(logPre, doneCb, misses) {
 			return;
 		}
 		if (res.log != null) {
-			logPre.textContent = res.log || _('(暂无输出)');
-			logPre.scrollTop = logPre.scrollHeight;
+			ruleLogText = res.log || '';
+			// 关键: 表格在轮询期间可能被 refreshAfterSave 重建(wrap.innerHTML=''),
+			// 第一次拿到的 logPre 会变成游离节点, 继续写它页面就停在半途 → "日志显示一半"。
+			// 每轮都重新查询当前 DOM 里的日志节点; 配合 buildUI 用 ruleLogText 快照填充
+			// 新建的 <pre>, 重建瞬间新节点即带已累积的全部日志, 之后继续滚动追加。
+			const curPre = document.querySelector('#mosdns_rule_log') || logPre;
+			if (curPre) {
+				curPre.style.display = 'block';
+				curPre.textContent = ruleLogText || _('(暂无输出)');
+				curPre.scrollTop = curPre.scrollHeight;
+			}
 		}
 		if (!res.running) {
 			doneCb(res);
@@ -456,10 +423,43 @@ function ruleManagerPanel(initialData) {
 	// 否则 LuCI 会先渲染 Map 标题, 再把本容器作为 option 异步挂载, 造成「先标题、后表格」的分段观感。
 	const wrap = E('div', { id: 'mosdns_rule_mgr' });
 	let updating = false;
+	// 「更新」两段式确认: 第一次点击变红底「确认」, 再点才真正更新; 5 秒不点自动还原
+	let confirmId = null;
+	let confirmBtn = null; // 处于确认态的按钮 DOM, 还原时需要把它的文案/颜色恢复
+	let confirmEdit = null; // 确认态期间同步禁用/蒙灰的同行「编辑」「删除」按钮
+	let confirmDel = null;
+	let confirmTimer = null;
+	const resetConfirm = () => {
+		if (confirmTimer) {
+			window.clearTimeout(confirmTimer);
+			confirmTimer = null;
+		}
+		if (confirmBtn) {
+			confirmBtn.textContent = _('更新');
+			confirmBtn.style.background = '#28a745';
+			confirmBtn.style.borderColor = '#28a745';
+			confirmBtn = null;
+		}
+		// 还原确认态期间被禁用蒙灰的编辑/删除按钮
+		if (confirmEdit) {
+			confirmEdit.disabled = false;
+			confirmEdit.style.opacity = '';
+			confirmEdit = null;
+		}
+		if (confirmDel) {
+			confirmDel.disabled = false;
+			confirmDel.style.opacity = '';
+			confirmDel = null;
+		}
+		confirmId = null;
+	};
 	// 用给定的数据同步渲染表格(首屏用 load() 预取的数据, 后续用异步拉取的数据)。
 	// lastRuleRes 在模块级维护: renderRules 每次成功拿到数据都会刷新它,
 	// ruleFlushPending 提交成功后也会乐观同步它, 保证缓存重绘永远基于最新状态。
 	const renderRules = res => {
+		// 注意: 整表重建不复位「更新」确认态——确认态在 buildUI 里按 confirmId
+		// 重新挂到新 DOM 上(见行构建处的"确认态跨重建恢复"), 否则删除触发的
+		// 延迟渲染会把用户刚点的红「确认」抹掉, 防误触形同虚设。
 		// 后端超时/无响应时 resolveDefault 会给 {}, 绝不能拿空数据清空表格:
 		// 有缓存就用缓存重绘顶上, 否则提示错误并保留现状
 		if (!res || !res.rules) {
@@ -578,9 +578,22 @@ function ruleManagerPanel(initialData) {
 			b.style.opacity = lock ? 0.45 : '';
 		});
 	};
-	const startUpdate = (id, btn, logTitle) => {
+	const startUpdate = (id, btn) => {
 		if (updating) return;
 		updating = true;
+		// 新一轮更新: 递增代次作废上一次的收起定时器, 并清掉可能残留的旧定时器
+		ruleLogGen++;
+		if (ruleLogHideTimer) {
+			window.clearTimeout(ruleLogHideTimer);
+			ruleLogHideTimer = null;
+		}
+		ruleLogText = ''; // 后端每次更新都会清空日志文件, 旧快照不再有效
+		// 立刻藏起上一轮的旧日志, 避免新更新未产出日志前残留旧内容
+		const oldLogPre = wrap.querySelector('#mosdns_rule_log');
+		if (oldLogPre) {
+			oldLogPre.style.display = 'none';
+			oldLogPre.textContent = '';
+		}
 		if (btn) btn.disabled = true;
 		setRowButtonsLocked(true);
 		L.resolveDefault(callRuleUpdate(id), {})
@@ -592,17 +605,51 @@ function ruleManagerPanel(initialData) {
 					ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('更新请求失败')), 5000, 'error');
 					return;
 				}
-				// 打开日志弹窗: 节点挂在 body 下的 modal, 不受表格重建影响,
-				// 轮询写同一个 <pre> 直到结束, 最终日志保留在弹窗供用户查看。
-				const logPre = ruleShowLogModal(logTitle || _('规则更新日志'));
-				ruleMgrPollLog(logPre, () => {
+				ui.addTimeLimitedNotification(
+					null,
+					E('p', _('已开始后台更新 %d 条规则...').format(res.count || 0)),
+					5000,
+					'info'
+				);
+				// 动态查询当前日志节点: 表格可能正在被 refreshAfterSave 重建,
+				// 缓存的旧节点是游离的, 写到它页面上什么都看不到。
+				const logPre = document.querySelector('#mosdns_rule_log');
+				if (logPre) {
+					logPre.style.display = 'block';
+					logPre.textContent = '';
+				}
+				const gen = ruleLogGen; // 记录本轮代次, 收起时校验防误关新一轮
+				ruleMgrPollLog(logPre || E('pre'), () => {
 					updating = false;
 					setRowButtonsLocked(false);
-					// 更新完成后直接拉一次最新 rule_list(带重试)刷新规则数/更新时间,
-					// 不能用"缓存优先"的 refresh()(可能回退旧缓存停在旧值)。
+					resetConfirm(); // 清掉可能残留的「确认」态, 避免重建表格时错误恢复
+					// 更新完成后必须直接拉一次最新 rule_list(带重试), 不能用"缓存优先"的
+					// refresh(): 后者先拿下载前的 lastRuleRes 重绘, 300ms 后那次异步拉取
+					// 一旦超时被吞成空数据就回退旧缓存, 规则数/最后更新时间会停在旧值。
 					refreshAfterSave();
-					// 日志弹窗保持打开: 用户可从弹窗读到完整最终结果, 点「关闭」收起。
+					// 更新结束: 日志保留数秒供查看, 之后自动清空快照并隐藏日志区。
+					// 用代次校验: 若期间又发起新一轮更新, 本定时器不再动手, 交给新一轮。
+					if (ruleLogHideTimer) window.clearTimeout(ruleLogHideTimer);
+					ruleLogHideTimer = window.setTimeout(() => {
+						if (gen !== ruleLogGen) return;
+						ruleLogText = '';
+						const lp = wrap.querySelector('#mosdns_rule_log');
+						if (lp) {
+							lp.style.display = 'none';
+							lp.textContent = '';
+						}
+						ruleLogHideTimer = null;
+					}, RULE_LOG_HIDE_DELAY);
 				});
+				if (!logPre) {
+					const timer = window.setInterval(() => {
+						const lp = wrap.querySelector('#mosdns_rule_log');
+						if (lp) {
+							lp.style.display = 'block';
+							clearInterval(timer);
+						}
+					}, 300);
+				}
 			})
 			.catch(e => {
 				updating = false;
@@ -611,8 +658,8 @@ function ruleManagerPanel(initialData) {
 				ui.addTimeLimitedNotification(null, E('p', _('更新失败: %s').format(e.message)), 5000, 'error');
 			});
 	};
-	// 供新增规则保存后调用: 复用 startUpdate 的日志弹窗 + 轮询 + 结束刷新, btn 为空(没有触发按钮)
-	ruleMgrAutoUpdate = rid => startUpdate(rid, null, _('新增规则下载日志'));
+	// 供新增规则保存后调用: 复用 startUpdate 的日志轮询 + 结束刷新, btn 为空(没有触发按钮)
+	ruleMgrAutoUpdate = rid => startUpdate(rid, null);
 	const buildUI = (rules, mosdnsStart) => {
 		const box = E('div', {});
 		// bootstrap 主题的 padding 只作用于 .td/.th class (LuCI 用 div 模拟表格),
@@ -641,11 +688,23 @@ function ruleManagerPanel(initialData) {
 						// 先弹窗二次确认再执行, 避免误点触发全量下载;
 						// 按钮引用要在弹窗回调外捕获, 弹窗里 ev.target 是确认按钮
 						const btn = ev.target;
-						ruleConfirmModal(
-							_('更新 MosDNS 全部订阅规则'),
-							_('点击确认将会立即进行全部订阅规则文件的覆盖更新。更新期间，所有规则的操作都将被锁定。'),
-							() => startUpdate('all', btn, _('更新全部规则日志'))
-						);
+						const body = E('div', { style: 'min-width:340px' }, [
+							E('p', { style: 'line-height:1.5;margin:0' },
+								_('点击确认将会立即进行全部订阅规则文件的覆盖更新。更新期间，所有规则的操作都将被锁定。')
+							),
+							E('div', { class: 'right', style: 'margin-top:16px' }, [
+								E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
+								' ',
+								E('button', {
+									class: 'btn cbi-button-positive important',
+									click: () => {
+										ui.hideModal();
+										startUpdate('all', btn);
+									}
+								}, _('确认'))
+							])
+						]);
+						ui.showModal(_('更新 MosDNS 全部订阅规则'), body);
 					}
 				},
 				_('更新全部规则')
@@ -752,12 +811,26 @@ function ruleManagerPanel(initialData) {
 					style: 'margin-right:4px;background:#28a745;border-color:#28a745;color:#fff',
 					click: () => {
 						if (updating) return;
-						// 弹窗二次确认, 防误触; 确认后打开日志弹窗显示执行过程与结果
-						ruleConfirmModal(
-							_('更新规则'),
-							_('确认立即更新规则「%s」? 这将会重新下载并覆盖该规则文件。').format(r.file),
-							() => startUpdate(r.id, updBtn, _('规则更新日志 - %s').format(r.file))
-						);
+						if (confirmId !== r.id) {
+							// 第一次点击: 仅进入确认态(红底「确认」), 防误触; 5 秒后自动还原。
+							// 确认态期间同行的编辑/删除按钮禁用并蒙灰, 与待删除行的呈现一致
+							resetConfirm();
+							confirmId = r.id;
+							confirmBtn = updBtn;
+							confirmEdit = editBtn;
+							confirmDel = delBtn;
+							updBtn.textContent = _('确认');
+							updBtn.style.background = '#dc3545';
+							updBtn.style.borderColor = '#dc3545';
+							editBtn.disabled = true;
+							delBtn.disabled = true;
+							editBtn.style.opacity = 0.45;
+							delBtn.style.opacity = 0.45;
+							confirmTimer = window.setTimeout(resetConfirm, 5000);
+							return;
+						}
+						resetConfirm();
+						startUpdate(r.id, updBtn);
 					}
 				},
 				_('更新')
@@ -803,6 +876,24 @@ function ruleManagerPanel(initialData) {
 				pend ? _('撤销') : _('删除')
 			);
 			delBtn.disabled = otherLocked;
+			// 确认态跨重建恢复: 表格重绘(删除/撤销触发的缓存渲染、延迟 RPC 渲染)
+			// 会销毁处于确认态的按钮 DOM。若不重新挂载, 残留的 confirmId 会让
+			// 同一行的新按钮被状态机当作"第二次点击", 单击即触发真实更新;
+			// 若粗暴 resetConfirm, 又会把用户刚点的红「确认」抹掉(定时器被清,
+			// 防误触失效)。这里按 confirmId 把新按钮重新置为红「确认」,
+			// 恢复同行编辑/删除的禁用蒙灰, 5 秒定时器保持原有节奏不变。
+			if (confirmId === r.id && confirmBtn) {
+				confirmBtn = updBtn;
+				updBtn.textContent = _('确认');
+				updBtn.style.background = '#dc3545';
+				updBtn.style.borderColor = '#dc3545';
+				confirmEdit = editBtn;
+				editBtn.disabled = true;
+				editBtn.style.opacity = 0.45;
+				confirmDel = delBtn;
+				delBtn.disabled = true;
+				delBtn.style.opacity = 0.45;
+			}
 			// 统一渲染三个按钮; 聚焦行的更新按钮只是 visibility:hidden 占位, 位置不移动
 			tr.appendChild(E('td', {}, [updBtn, editBtn, delBtn]));
 			tbody.appendChild(tr);
@@ -816,6 +907,18 @@ function ruleManagerPanel(initialData) {
 				id: 'mosdns_rule_pending_hint',
 				style: 'display:block;margin-top:8px;font-size:12px;font-weight:bold'
 			}, '')
+		);
+		box.appendChild(
+			E(
+				'pre',
+				{
+					id: 'mosdns_rule_log',
+					style:
+						(ruleLogText ? 'display:block;' : 'display:none;') +
+						'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;font-size:12px;max-height:220px;overflow:auto;margin-top:10px;white-space:pre-wrap'
+				},
+				ruleLogText || _('更新日志')
+			)
 		);
 		return box;
 	};
