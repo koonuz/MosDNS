@@ -1098,6 +1098,14 @@ const methods = {
 					update_time: ut,
 					last_update: lu
 				};
+				// 新增规则(id 在后端尚不存在): 若规则目录下已存在同名物理文件, 拒绝创建,
+				// 避免覆盖其它规则或用户手动维护的文件。编辑已有规则不受此限:
+				// 不改名的文件本就是自己的, 改名时的目标冲突会在下面单独拦截。
+				if (!old && valid_file_name(entry.file || '')) {
+					let full = RULE_DIR + '/' + entry.file;
+					if (stat(full) != null)
+						return { error: '已存在相同命名的规则文件: ' + entry.file };
+				}
 				// 编辑已有规则时 id 不变、只有 file 变化 = 重命名: 把物理规则文件一起改名。
 				// 否则前端显示新文件名、后端文件却还是旧名, 旧文件还会成为无人引用的孤儿。
 				// 与删除规则一致, 不改 config_custom.yaml 里的引用行(由用户自行调整配置)。
