@@ -706,6 +706,9 @@ function spawn_rule_update(targets, restart_after) {
 		let dst = RULE_DIR + '/' + r.file;
 
 		script += `echo "下载 ${r.name}..." >> ${RULE_LOG}\n`;
+		// .bak 是事务性临时备份: 更新已有文件时先备份, 覆盖成功即删除, 覆盖失败回滚后也删除;
+		// 首次下载(目标文件不存在)不产生 .bak。开头先清残留, 保证任意分支结束都不留 .bak。
+		script += `rm -f ${dst}.bak\n`;
 		script += `if dl ${tmp1} "${r.url}"; then\n`;
 		script += `  if [ -s ${tmp1} ]; then\n`;
 
@@ -715,11 +718,21 @@ function spawn_rule_update(targets, restart_after) {
 			script += `    cp ${tmp1} ${tmp2}\n`;
 
 		script += `    if [ -s ${tmp2} ]; then\n`;
-		script += `      cp ${dst} ${dst}.bak 2>/dev/null\n`;
-		script += `      mv ${tmp2} ${dst}\n`;
-		script += `      chmod 644 ${dst}\n`;
-		script += `      echo "  [完成] ${r.name}: $(wc -l < ${dst}) 条规则" >> ${RULE_LOG}\n`;
-		script += '      OK=$((OK+1))\n';
+		script += `      BAK=0\n`;
+		script += `      if [ -f ${dst} ]; then\n`;
+		script += `        cp ${dst} ${dst}.bak && BAK=1\n`;
+		script += `      fi\n`;
+		script += `      if mv ${tmp2} ${dst}; then\n`;
+		script += `        chmod 644 ${dst}\n`;
+		script += `        rm -f ${dst}.bak\n`;
+		script += `        echo "  [完成] ${r.name}: $(wc -l < ${dst}) 条规则" >> ${RULE_LOG}\n`;
+		script += '        OK=$((OK+1))\n';
+		script += `      else\n`;
+		script += `        [ "$BAK" = 1 ] && mv ${dst}.bak ${dst}\n`;
+		script += `        rm -f ${dst}.bak\n`;
+		script += `        echo "  [失败] ${r.name}: 写入失败, 已回滚保留原文件" >> ${RULE_LOG}\n`;
+		script += '        FAIL=$((FAIL+1))\n';
+		script += `      fi\n`;
 		script += `    else\n`;
 		script += `      echo "  [失败] ${r.name}: 规则内容为空, 保留原文件" >> ${RULE_LOG}\n`;
 		script += '      FAIL=$((FAIL+1))\n';
@@ -1129,8 +1142,9 @@ const methods = {
 						let mv = exec_sys("mv '" + oldFull + "' '" + newFull + "'");
 						if (mv.code != 0)
 							return { error: '重命名规则文件失败: ' + (mv.stdout || '') };
-						// 历史 .bak 一并迁移(存在且目标没有时才动), 避免留下孤儿备份
-						exec_sys("[ -e '" + oldFull + ".bak' ] && [ ! -e '" + newFull + ".bak' ] && mv '" + oldFull + ".bak' '" + newFull + ".bak' 2>/dev/null || true");
+						// .bak 已改为事务性临时备份(下载结束即清理), 不再迁移历史 .bak;
+						// 若因旧版本残留仍存在, 改名时直接删掉, 避免产生孤儿备份文件。
+						exec_sys("rm -f '" + oldFull + ".bak' '" + newFull + ".bak' 2>/dev/null || true");
 						renamed = { from: old.file, to: entry.file };
 					}
 				}
