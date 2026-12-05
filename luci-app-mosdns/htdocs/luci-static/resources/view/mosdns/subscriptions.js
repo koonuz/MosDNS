@@ -74,6 +74,14 @@ let editFocusId = null;
 // 规则表格刷新钩子: LuCI 基类 handleSave 只写 UCI、不重渲染 DOM,
 // 清除编辑聚焦态后必须主动重建表格, 否则蒙层/隐藏按钮会残留在旧 DOM 上。
 let ruleMgrRefresh = null;
+// 「提交完成即重绘」钩子: ruleFlushPending 把暂存写盘并乐观同步 lastRuleRes 后
+// 立刻调用, 只做同步重绘(当前 lastRuleRes + rulePending), 不发任何 RPC。
+// 必须独立于 ruleMgrRefresh —— 后者挂在基类 handleSave 的 .then() 里, 要等
+// map.save() 走完 UCI/RPC(单线程 rpcd 下刚处理完 N 个 callRuleSave+commit, 约 1 秒)
+// 才重绘, 这段空窗页面停留在上一次的旧 DOM, 表现为"保存并应用后先闪旧列表、
+// 约 1 秒后才跳到新列表"。此前多次修复都在改快照同步/代次校验, 没触及这个延迟点。
+// 由面板注入; 首屏渲染前 lastRuleRes 可能为 null, 此时跳过(权威拉取随后会渲染)。
+let ruleMgrRenderNow = null;
 // 新增规则保存后的自动下载钩子: 由表格面板注入, 复用更新流程的日志轮询与完成刷新
 let ruleMgrAutoUpdate = null;
 // 新增规则保存后待自动下载的 id: 由 ruleFlushPending 记录, 待 handleSaveApply 整条链
@@ -204,6 +212,11 @@ function ruleFlushPending() {
 		});
 		ruleUpdatePendingHint();
 		editFocusId = null; // 提交完成(成功项已落盘), 退出编辑聚焦态
+		// 关键: 提交落盘 + lastRuleRes 乐观同步已完成, 立刻同步重绘一次表格。
+		// 不能等 handleSave 里 map.save() 走完才重绘(ruleMgrRefresh old 路径),
+		// 否则这段空窗页面停留在旧 DOM → "先闪旧列表, 约 1 秒后才跳新列表"。
+		// 此时 rulePending 成功项已删、失败项仍是暂存态, renderRules 会正确合并。
+		if (ruleMgrRenderNow) ruleMgrRenderNow();
 		if (errs.length)
 			ui.addTimeLimitedNotification(null, E('p', _('更改保存失败: %s').format(errs.join('; '))), 5000, 'error');
 		else if (ok) {
@@ -542,6 +555,11 @@ function ruleManagerPanel(initialData) {
 	ruleMgrRefresh = () => {
 		if (lastRuleRes) renderRules(lastRuleRes);
 		return refreshAfterSave();
+	};
+	// 提交落盘后立即同步重绘(不发 RPC、不等 map.save), 供 ruleFlushPending 调用,
+	// 消除"保存并应用后先闪旧列表约 1 秒"的空窗。
+	ruleMgrRenderNow = () => {
+		if (lastRuleRes) renderRules(lastRuleRes);
 	};
 	// 整表按钮锁定: 后台更新期间禁用并蒙灰所有行的「更新/编辑/删除(撤销)」按钮,
 	// 防止更新进行中再改动规则造成状态混乱; 更新结束(含失败)后解锁,
