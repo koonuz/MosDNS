@@ -637,6 +637,13 @@ function ruleManagerPanel(initialData) {
 }
 
 return view.extend({
+	// 关键: LuCI 的 view 基类自带 handleSave/handleSaveApply/handleReset 默认实现,
+	// 框架(luci.js)只要检测到 view 上有这几个方法就会在页面底部渲染
+	// 「保存并应用/保存/重置」按钮条。本页所有操作已改为弹窗确认后即时调 RPC,
+	// 不需要这条按钮栏, 故显式置 null 覆盖继承来的默认方法, 让框架不渲染它。
+	handleSave: null,
+	handleSaveApply: null,
+	handleReset: null,
 	// 加载阶段预取规则数据: LuCI 会等 load() 完成后才渲染, 页面打开即显示完整表格。
 	load() {
 		return L.resolveDefault(callRuleList(), {});
