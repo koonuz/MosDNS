@@ -142,7 +142,7 @@ function ruleFlushPending() {
 		return req
 			.then(res => {
 				if (res && res.error) throw new Error(res.error);
-				return id;
+				return { id: id, renamed: res && res.renamed };
 			})
 			.catch(e => e);
 	});
@@ -150,6 +150,7 @@ function ruleFlushPending() {
 		let ok = 0;
 		const errs = [];
 		const newIds = [];
+		const renames = [];
 		results.forEach((r, i) => {
 			if (r instanceof Error) {
 				errs.push(r.message);
@@ -158,6 +159,7 @@ function ruleFlushPending() {
 			// 记录本次新增且保存成功的规则 id, 提交后自动下载其订阅文件
 			const p = rulePending[ids[i]];
 			if (p && p.isNew) newIds.push(p.rule.id);
+			if (r.renamed) renames.push(r.renamed);
 			ok++;
 			delete rulePending[ids[i]];
 		});
@@ -167,6 +169,17 @@ function ruleFlushPending() {
 			ui.addTimeLimitedNotification(null, E('p', _('更改保存失败: %s').format(errs.join('; '))), 5000, 'error');
 		else if (ok) {
 			ui.addTimeLimitedNotification(null, E('p', _('已保存 %d 项更改').format(ok)), 5000, 'info');
+			// 文件名已重命名: 物理文件已改名, 但 config_custom.yaml 里的路径引用是手写的,
+			// 需要提示用户同步修改, 否则 mosdns 重启后加载不到新文件。
+			if (renames.length) {
+				const detail = renames.map(x => x.from + ' → ' + x.to).join('; ');
+				ui.addTimeLimitedNotification(
+					null,
+					E('p', _('规则文件已重命名: %s; 请同步修改 /etc/mosdns/config_custom.yaml 中的引用并重启 mosdns 生效').format(detail)),
+					8000,
+					'info'
+				);
+			}
 			// 首次新增的订阅规则: 只记录 id, 不在这里立即下载。
 			// 必须等 handleSaveApply 整条链结束(UCI 保存 -> apply -> refreshAfterSave 重建
 			// 表格)后再触发自动下载, 否则: (1) 此时启动的日志轮询握住旧 logPre, 马上被

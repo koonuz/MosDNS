@@ -1098,6 +1098,26 @@ const methods = {
 					update_time: ut,
 					last_update: lu
 				};
+				// 编辑已有规则时 id 不变、只有 file 变化 = 重命名: 把物理规则文件一起改名。
+				// 否则前端显示新文件名、后端文件却还是旧名, 旧文件还会成为无人引用的孤儿。
+				// 与删除规则一致, 不改 config_custom.yaml 里的引用行(由用户自行调整配置)。
+				let renamed = null;
+				if (old && valid_file_name(old.file || '') && old.file != entry.file) {
+					let oldFull = RULE_DIR + '/' + old.file;
+					let newFull = RULE_DIR + '/' + entry.file;
+					let st = stat(oldFull);
+					if (st != null && st.type == 'file') {
+						// 目标已存在时不覆盖, 避免误删另一条规则的文件
+						if (stat(newFull) != null)
+							return { error: '目标文件已存在, 无法重命名: ' + entry.file };
+						let mv = exec_sys("mv '" + oldFull + "' '" + newFull + "'");
+						if (mv.code != 0)
+							return { error: '重命名规则文件失败: ' + (mv.stdout || '') };
+						// 历史 .bak 一并迁移(存在且目标没有时才动), 避免留下孤儿备份
+						exec_sys("[ -e '" + oldFull + ".bak' ] && [ ! -e '" + newFull + ".bak' ] && mv '" + oldFull + ".bak' '" + newFull + ".bak' 2>/dev/null || true");
+						renamed = { from: old.file, to: entry.file };
+					}
+				}
 				let found = false;
 				for (let i = 0; i < length(rules); i++) {
 					if (rules[i].id == entry.id) {
@@ -1106,17 +1126,17 @@ const methods = {
 						break;
 					}
 				}
-				if (!found)
-					push(rules, entry);
-				save_rules(rules);
-				return { success: true };
-			} catch (e) {
-				return { error: sprintf('%s', e) };
-			}
+			if (!found)
+				push(rules, entry);
+			save_rules(rules);
+			return { success: true, renamed: renamed };
+		} catch (e) {
+			return { error: sprintf('%s', e) };
 		}
-	},
+	}
+},
 
-	rule_delete: {
+rule_delete: {
 		args: { id: '' },
 		call: function(request) {
 			try {
