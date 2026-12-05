@@ -697,6 +697,7 @@ function spawn_rule_update(targets, restart_after) {
 	script += '}\n';
 	script += 'echo "=== 规则更新开始 $(date +%Y-%m-%d\\ %H:%M:%S) ===" > ' + RULE_LOG + '\n';
 	script += 'OK=0\n';
+	script += 'FAIL=0\n';
 
 	for (let i = 0; i < length(targets); i++) {
 		let r = targets[i];
@@ -721,12 +722,15 @@ function spawn_rule_update(targets, restart_after) {
 		script += '      OK=$((OK+1))\n';
 		script += `    else\n`;
 		script += `      echo "  [失败] ${r.name}: 规则内容为空, 保留原文件" >> ${RULE_LOG}\n`;
+		script += '      FAIL=$((FAIL+1))\n';
 		script += `    fi\n`;
 		script += `  else\n`;
 		script += `    echo "  [失败] ${r.name}: 下载内容为空, 保留原文件" >> ${RULE_LOG}\n`;
+		script += '    FAIL=$((FAIL+1))\n';
 		script += `  fi\n`;
 		script += `else\n`;
 		script += `  echo "  [失败] ${r.name}: 下载失败, 保留原文件" >> ${RULE_LOG}\n`;
+		script += '  FAIL=$((FAIL+1))\n';
 		script += `fi\n`;
 		script += `rm -f ${tmp1} ${tmp2}\n`;
 	}
@@ -742,9 +746,13 @@ function spawn_rule_update(targets, restart_after) {
 	} else {
 		// 全部失败时原规则文件未改动, 无需重启 mosdns; 只有成功更新才提示重启
 		script += 'if [ "$OK" -gt 0 ]; then\n';
-		script += `  echo "=== 全部任务结束, 成功 $OK 条; 请重启 mosdns 加载新规则 ===" >> ${RULE_LOG}\n`;
+		script += '  if [ "$FAIL" -gt 0 ]; then\n';
+		script += `    echo "=== 全部任务结束, 成功 $OK 条, 失败 $FAIL 条; 请重启 mosdns 加载新规则 ===" >> ${RULE_LOG}\n`;
+		script += '  else\n';
+		script += `    echo "=== 全部任务结束, 成功 $OK 条; 请重启 mosdns 加载新规则 ===" >> ${RULE_LOG}\n`;
+		script += '  fi\n';
 		script += 'else\n';
-		script += `  echo "=== 全部任务结束, 本次无规则更新成功, 无需重启 mosdns ===" >> ${RULE_LOG}\n`;
+		script += `  echo "=== 规则更新失败, 请检查 URL 链接连通性 ===" >> ${RULE_LOG}\n`;
 		script += 'fi\n';
 	}
 	script += 'rm -f ' + RULE_LOCK + '\n';
