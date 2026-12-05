@@ -68,6 +68,8 @@ let editFocusId = null;
 // 规则表格刷新钩子: LuCI 基类 handleSave 只写 UCI、不重渲染 DOM,
 // 清除编辑聚焦态后必须主动重建表格, 否则蒙层/隐藏按钮会残留在旧 DOM 上。
 let ruleMgrRefresh = null;
+// 新增规则保存后的自动下载钩子: 由表格面板注入, 复用更新流程的日志轮询与完成刷新
+let ruleMgrAutoUpdate = null;
 // 暂存项数量, 用于表格顶部「有 N 项未保存的更改」提示
 function rulePendingCount() {
 	return Object.keys(rulePending).length;
@@ -161,24 +163,23 @@ function ruleFlushPending() {
 		else if (ok) {
 			ui.addTimeLimitedNotification(null, E('p', _('已保存 %d 项更改').format(ok)), 5000, 'info');
 			// 首次新增的订阅规则: 保存落盘后一次性批量下载(后端支持逗号分隔多 id, 避免锁冲突)
+			// 复用更新流程: 显示日志并轮询到结束, 结束后刷新表格以显示规则数/最后更新时间
 			if (newIds.length) {
 				const rid = newIds.join(',');
-				L.resolveDefault(callRuleUpdate(rid), {}).then(res => {
-					if (!res || res.error || res.success === false)
-						ui.addTimeLimitedNotification(
-							null,
-							E('p', _('新增规则自动下载失败: %s').format((res && res.error) || _('未知错误'))),
-							5000,
-							'error'
-						);
-					else
-						ui.addTimeLimitedNotification(
-							null,
-							E('p', _('已开始下载 %d 条新增订阅规则').format(res.count || newIds.length)),
-							5000,
-							'info'
-						);
-				});
+				if (ruleMgrAutoUpdate) {
+					ruleMgrAutoUpdate(rid);
+				} else {
+					// 面板尚未就绪时的兜底(正常不会发生)
+					L.resolveDefault(callRuleUpdate(rid), {}).then(res => {
+						if (!res || res.error || res.success === false)
+							ui.addTimeLimitedNotification(
+								null,
+								E('p', _('新增规则自动下载失败: %s').format((res && res.error) || _('未知错误'))),
+								5000,
+								'error'
+							);
+					});
+				}
 			}
 		}
 	});
@@ -540,6 +541,8 @@ function ruleManagerPanel(initialData) {
 				ui.addTimeLimitedNotification(null, E('p', _('更新失败: %s').format(e.message)), 5000, 'error');
 			});
 	};
+	// 供新增规则保存后调用: 复用 startUpdate 的日志轮询 + 结束刷新, btn 为空(没有触发按钮)
+	ruleMgrAutoUpdate = rid => startUpdate(rid, null);
 	const buildUI = (rules, mosdnsStart) => {
 		const box = E('div', {});
 		// bootstrap 主题的 padding 只作用于 .td/.th class (LuCI 用 div 模拟表格),
