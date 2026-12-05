@@ -81,6 +81,13 @@ let ruleMgrAutoUpdate = null;
 // 会被随后的 renderRules(wrap.innerHTML='') 销毁, 且多个 UCI/RPC 争抢单线程 rpcd 会
 // 让日志轮询连续超时提前放弃 —— 表现为日志停在"下载 xxx..."、规则数/时间不刷新。
 let pendingAutoDownloadIds = null;
+// rule_list 拉取代次: 页面上有多条并行的 callRuleList(refresh 的 300ms 尾随、
+// 保存后的 refreshAfterSave、新增自动下载完成回调), rpcd 单线程下返回顺序不定。
+// 若删除前发出的旧拉取晚到, 会用"两条都在"的旧快照覆盖 lastRuleRes 和页面,
+// 表现为保存删除后先闪旧状态再闪新状态。故每次保存/权威拉取递增代次,
+// 旧的 in-flight RPC 返回时若代次已变就丢弃其结果。
+// 必须在模块级: ruleFlushPending(闭包外)与面板内的 refresh/refreshAfterSave 都要访问。
+let ruleFetchGen = 0;
 // 暂存项数量, 用于表格顶部「有 N 项未保存的更改」提示
 function rulePendingCount() {
 	return Object.keys(rulePending).length;
@@ -129,6 +136,9 @@ function ruleUpdatePendingHint() {
 function ruleFlushPending() {
 	const ids = Object.keys(rulePending);
 	if (ids.length === 0) return Promise.resolve();
+	// 即将改写后端规则: 递增代次作废此前所有在途的 rule_list 拉取,
+	// 防止删除前发出的旧快照晚到、把页面回退成"都还在"的旧状态。
+	ruleFetchGen++;
 	const jobs = ids.map(id => {
 		const p = rulePending[id];
 		const req =
@@ -453,11 +463,17 @@ function ruleManagerPanel(initialData) {
 	const refresh = () => {
 		if (lastRuleRes) renderRules(lastRuleRes);
 		if (refreshTimer) window.clearTimeout(refreshTimer);
+		const gen = ruleFetchGen; // 记录本次拉取代次, 返回时校验
 		refreshTimer = window.setTimeout(() => {
 			refreshTimer = null;
-			L.resolveDefault(callRuleList(), {})
-				.then(renderRules)
+			L.resolveDefault(callRuleList(), null)
+				.then(res => {
+					// 期间若有保存/更新的新拉取发起, 本次结果已过期, 丢弃以免页面回退旧状态
+					if (gen !== ruleFetchGen) return;
+					renderRules(res);
+				})
 				.catch(e => {
+					if (gen !== ruleFetchGen) return;
 					// 失败不清空表格, 保留上次有效渲染
 					ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: %s').format(e.message)), 5000, 'error');
 				});
@@ -473,8 +489,12 @@ function ruleManagerPanel(initialData) {
 			window.clearTimeout(refreshTimer);
 			refreshTimer = null;
 		}
+		// 保存后的拉取是权威结果: 递增代次作废此前所有在途拉取(含刚被清掉的 refresh 尾随),
+		// 并记录本次代次; 若期间又被更新的拉取取代, 本结果过期则丢弃。
+		const gen = ++ruleFetchGen;
 		return L.resolveDefault(callRuleList(), null)
 			.then(res => {
+				if (gen !== ruleFetchGen) return; // 已被更新的拉取取代, 丢弃
 				if (res && res.rules) {
 					renderRules(res);
 					return;
