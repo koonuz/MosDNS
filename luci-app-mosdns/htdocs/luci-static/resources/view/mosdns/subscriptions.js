@@ -34,24 +34,37 @@ const callRuleUpdate = rpc.declare({
 });
 // 轮询后台更新日志(返回 log 文本与 running 标志)
 const callRuleLog = rpc.declare({ object: 'luci.mosdns', method: 'rule_update_log', expect: { '': {} } });
-// 更新日志改为弹窗显示: ui.showModal 把内容挂到 document.body 下的独立 modal,
-// 与规则表格容器互不影响 —— renderRules 的 wrap.innerHTML='' 不会销毁弹窗里的
-// <pre>, 轮询可安心写同一个节点直到结束。故不再需要日志快照/代次/自动隐藏那套机制。
-// 打开日志弹窗, 返回供轮询写入的 <pre> 节点。日志会实时刷新, 结束后保留在弹窗里
-// 供用户查看最终结果, 由用户点「关闭」按钮收起; 期间表格在后台静默刷新。
+// 更新日志改为浮层显示。注意: 不能用 ui.showModal(LuCI 单例 #modal_overlay)——
+// 新增规则走「保存并应用」时 ui.changes.apply() 也会用这个单例弹提示, 且无 UCI
+// changes 时会在约 apply_display 秒后 setTimeout(displayStatus(false)) 执行
+// ui.hideModal(), 把我们的日志弹窗一起关掉 → 日志显示一半突然消失。
+// 故自建独立浮层挂到 body(z-index 9999 > modal 的 900), 与表格重建、ui.hideModal
+// 都无关: renderRules 的 wrap.innerHTML='' 不会销毁它, apply 的收尾定时器也碰不到。
+// 轮询写同一个 <pre> 直到结束, 最终日志保留供用户查看, 点「关闭」才收起。
 function ruleShowLogModal(title) {
+	const old = document.getElementById('mosdns_rule_log_overlay');
+	if (old) old.remove();
 	const logPre = E('pre', {
 		style:
 			'background:#1e1e28;color:#ccc;padding:12px;border-radius:6px;font-size:12px;' +
 			'min-width:min(560px,80vw);max-width:80vw;max-height:60vh;overflow:auto;margin:0;white-space:pre-wrap;line-height:1.6'
 	}, _('正在启动后台更新...'));
-	const body = E('div', {}, [
+	const close = () => {
+		const ov = document.getElementById('mosdns_rule_log_overlay');
+		if (ov) ov.remove();
+	};
+	const dlg = E('div', { style: 'max-width:90vw' }, [
+		E('h4', { style: 'margin:0 0 12px' }, title),
 		logPre,
 		E('div', { class: 'right', style: 'margin-top:14px' }, [
-			E('button', { class: 'btn cbi-button-positive important', click: () => ui.hideModal() }, _('关闭'))
+			E('button', { class: 'btn cbi-button-positive important', click: close }, _('关闭'))
 		])
 	]);
-	ui.showModal(title, body);
+	const overlay = E('div', {
+		id: 'mosdns_rule_log_overlay',
+		style: 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px'
+	}, [dlg]);
+	document.body.appendChild(overlay);
 	return logPre;
 }
 // 通用二次确认弹窗: 标题 + 正文 + 取消/确认, 确认回调在关闭弹窗后执行。
