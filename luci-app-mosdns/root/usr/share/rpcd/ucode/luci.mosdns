@@ -1098,12 +1098,20 @@ const methods = {
 					update_time: ut,
 					last_update: lu
 				};
-				// 新增规则(id 在后端尚不存在): 若规则目录下已存在同名物理文件, 拒绝创建,
-				// 避免覆盖其它规则或用户手动维护的文件。编辑已有规则不受此限:
-				// 不改名的文件本就是自己的, 改名时的目标冲突会在下面单独拦截。
-				if (!old && valid_file_name(entry.file || '')) {
+				// 文件名冲突检查: 文件名已被"另一条规则"(id 不同但 file 相同)占用时一律拒绝。
+				// 不能只用 !old 判断新增——前端新增规则时用文件名作 id, 与已有规则同名时
+				// 传上来的 id 正好命中已有规则, old != null 会被误判成编辑而覆盖掉原规则。
+				for (let i = 0; i < length(rules); i++) {
+					if (rules[i].id != rid && rules[i].file == entry.file)
+						return { error: '已存在相同命名的规则文件: ' + entry.file };
+				}
+				// 物理文件已存在但 UCI 里没有对应规则记录(如 autolearn_*.txt 或用户手动
+				// 维护的文件)时同样拒绝覆盖。编辑且不改名时该文件本就是自己的, 放行;
+				// 改名时的目标文件冲突由上面的规则检查 + 下面的重命名分支共同拦截。
+				if (valid_file_name(entry.file || '')) {
+					let ownFile = old && old.file == entry.file;
 					let full = RULE_DIR + '/' + entry.file;
-					if (stat(full) != null)
+					if (!ownFile && stat(full) != null)
 						return { error: '已存在相同命名的规则文件: ' + entry.file };
 				}
 				// 编辑已有规则时 id 不变、只有 file 变化 = 重命名: 把物理规则文件一起改名。

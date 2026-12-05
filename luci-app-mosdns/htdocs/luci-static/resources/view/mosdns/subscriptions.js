@@ -248,8 +248,10 @@ function ruleMgrEditModal(rule, onSaved) {
 			ui.addTimeLimitedNotification(null, E('p', _('更新时间格式应为 HH:MM, 多个时刻用英文逗号分隔')), 5000, 'error');
 			return;
 		}
+		// 新增规则必须用唯一 id, 不能拿文件名当 id: 否则填入已有规则的同名文件时,
+		// 后端按 id 匹配会命中旧规则、误判为"编辑"而覆盖掉它。编辑时保留原 id 不变。
 		const newRule = {
-			id: rule ? rule.id : f,
+			id: rule ? rule.id : ('rule_' + Date.now() + '_' + Math.floor(Math.random() * 100000)),
 			file: f,
 			name: f,
 			type: typeSel.value,
