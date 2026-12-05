@@ -452,7 +452,36 @@ function ruleManagerPanel(initialData) {
 		}, 300);
 		return Promise.resolve();
 	};
-	ruleMgrRefresh = refresh; // 暴露给 handleSave: 点「保存」后强制重建表格
+	// 保存/保存并应用后的强制刷新: 不能复用上面那个"先缓存重绘"的 refresh,
+	// 否则刚提交的更改会被旧缓存盖住, 只有手动刷新页面才看得到。
+	// 这里直接拉一次最新 rule_list; rpcd 正忙时最多再试 2 次。
+	const refreshAfterSave = attempt => {
+		const n = attempt || 0;
+		if (refreshTimer) {
+			window.clearTimeout(refreshTimer);
+			refreshTimer = null;
+		}
+		return L.resolveDefault(callRuleList(), null)
+			.then(res => {
+				if (res && res.rules) {
+					renderRules(res);
+					return;
+				}
+				if (n < 2) {
+					window.setTimeout(() => refreshAfterSave(n + 1), 600);
+					return;
+				}
+				ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: 后端无响应')), 5000, 'error');
+			})
+			.catch(e => {
+				if (n < 2) {
+					window.setTimeout(() => refreshAfterSave(n + 1), 600);
+					return;
+				}
+				ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: %s').format(e.message)), 5000, 'error');
+			});
+	};
+	ruleMgrRefresh = refreshAfterSave; // 暴露给 handleSave: 保存后直接拉最新数据重建表格
 	// 整表按钮锁定: 后台更新期间禁用并蒙灰所有行的「更新/编辑/删除(撤销)」按钮,
 	// 防止更新进行中再改动规则造成状态混乱; 更新结束(含失败)后解锁,
 	// 随后 refresh() 重建表格时按各行的暂存状态重新决定按钮可用性
@@ -787,9 +816,11 @@ return view.extend({
 	},
 	handleSave(ev) {
 		editFocusId = null;
-		const p = this.super('handleSave', [ev]);
-		if (ruleMgrRefresh) ruleMgrRefresh();
-		return p;
+		// 等 UCI 保存完成后再拉最新规则列表; 旧实现边保存边用缓存重绘,
+		// 保存并应用后表格仍显示旧值, 要手动刷新页面才更新。
+		return this.super('handleSave', [ev]).then(() => {
+			if (ruleMgrRefresh) return ruleMgrRefresh();
+		});
 	},
 	handleSaveApply(ev, mode) {
 		return ruleFlushPending().then(() => this.super('handleSaveApply', [ev, mode]));
