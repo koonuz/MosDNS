@@ -66,14 +66,15 @@ function ruleCountFmt(c, exists) {
 
 // ---------------- 通用确认弹窗 ----------------
 // 二次确认用瞬时 modal(点确认即关), 不与长驻日志浮层共用节点。
-function ruleConfirmModal(title, msg, onConfirm) {
+function ruleConfirmModal(title, msg, onConfirm, danger) {
 	const body = E('div', { style: 'min-width:340px' }, [
 		E('p', { style: 'line-height:1.6;margin:0' }, msg),
 		E('div', { class: 'right', style: 'margin-top:16px' }, [
 			E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
 			' ',
 			E('button', {
-				class: 'btn cbi-button-positive important',
+				// 删除等危险操作用红底白字(negative), 其余确认保持绿色(positive)
+				class: 'btn important ' + (danger ? 'cbi-button-negative' : 'cbi-button-positive'),
 				click: () => {
 					ui.hideModal();
 					onConfirm();
@@ -618,7 +619,8 @@ function ruleManagerPanel(initialData) {
 										delBtn.disabled = false;
 										ui.addTimeLimitedNotification(null, E('p', _('删除失败: %s').format(e.message)), 5000, 'error');
 									});
-							}
+							},
+							true // 删除是危险操作, 确认按钮用红底白字
 						);
 					}
 				},
