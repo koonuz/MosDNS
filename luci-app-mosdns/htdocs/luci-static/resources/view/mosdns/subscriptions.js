@@ -599,7 +599,15 @@ function ruleManagerPanel(initialData) {
 					style: 'margin-right:4px',
 					click: () => {
 						if (updating) return;
-						ruleMgrEditModal(r, () => refreshAfterSave());
+						ruleMgrEditModal(r, (newRule, isNew) => {
+							const p = refreshAfterSave();
+							// 编辑时订阅源(URL)发生变化: 保存后自动下载新内容覆盖, 与新增一致。
+							// 文件名是否变化不影响判断——即使同时改名, 新 URL 的内容也要下载到新文件。
+							// 等权威刷新落地再启动下载, 避免 rpcd 单线程下保存与下载争抢;
+							// 新 URL 为空(改为手动维护)则不触发下载。
+							if (!isNew && newRule.url && newRule.url !== r.url)
+								Promise.resolve(p).then(() => startUpdate(newRule.id, null));
+						});
 					}
 				},
 				_('编辑')
