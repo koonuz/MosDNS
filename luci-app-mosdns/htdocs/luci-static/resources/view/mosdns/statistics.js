@@ -1175,6 +1175,10 @@ return view.extend({
 		const resetPageBtn = E('button', {
 			class: 'cbi-button cbi-button-apply',
 			click: () => {
+				searchInput.value = '';
+				searchVal = '';
+				filterSelect.value = 'all';
+				filterVal = 'all';
 				pageIdx = 0;
 				updateLiveStatusBadge();
 				refreshLogs();
