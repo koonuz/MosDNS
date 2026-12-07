@@ -9,5 +9,18 @@ uci -q batch <<-EOF >/dev/null
 EOF
 }
 
+# 订阅规则定时自动更新: 由 cron 每分钟巡检, 到期规则由 luci.mosdns 的 rule_auto_update
+# 检查并下载。先删掉任何已有的 autoupdate 行(兼容早期手工加过的 */15 或其它频率),
+# 再写入标准行, 保证安装/升级都幂等、不产生重复条目。
+AUTOUPD=/usr/bin/mosdns-rule-autoupdate
+CRON_FILE=/etc/crontabs/root
+if [ -f "$AUTOUPD" ] && [ -d /etc/crontabs ]; then
+	chmod +x "$AUTOUPD"
+	sed -i '/mosdns-rule-autoupdate/d' "$CRON_FILE" 2>/dev/null
+	echo "* * * * * $AUTOUPD" >> "$CRON_FILE"
+	crontab "$CRON_FILE" 2>/dev/null
+	/etc/init.d/cron restart >/dev/null 2>&1
+fi
+
 rm -rf /tmp/luci-*
 exit 0

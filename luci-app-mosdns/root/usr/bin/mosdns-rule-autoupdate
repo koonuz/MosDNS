@@ -1,0 +1,6 @@
+#!/bin/sh
+# 由 cron 定时调用: 让 luci.mosdns 检查并按各自设定的「更新时间」更新到期规则。
+# 具体到期判断(当天该时刻是否已过、且该时刻之后尚未更新过)在后端 rule_auto_update
+# 中完成; 未到期或当天已更新时本调用是空操作, 故每分钟巡检无副作用、也不会重复下载。
+ubus call luci.mosdns rule_auto_update >/dev/null 2>&1
+exit 0

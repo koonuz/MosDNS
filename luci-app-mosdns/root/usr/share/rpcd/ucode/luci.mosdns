@@ -1256,7 +1256,7 @@ rule_delete: {
 					if (!r.enabled || !r.url || r.url == '')
 						continue;
 				// 定时模式: update_time 为每天的 HH:MM(可多个, 英文逗号分隔), 默认 04:30。
-				// cron 每 15 分钟巡检一次, 触发条件 = 今天的该时刻已过 且 该时刻之后尚未更新过
+				// cron 每分钟巡检一次, 触发条件 = 今天的该时刻已过 且 该时刻之后尚未更新过
 				// (同一时刻当天只触发一次; 手动更新会刷新 last_update, 当天不再重复触发)
 				let tstr = (r.update_time == null || r.update_time == '') ? '04:30' : r.update_time;
 				let times = split(tstr, ',');
