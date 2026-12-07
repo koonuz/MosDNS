@@ -508,22 +508,33 @@ function ruleManagerPanel(initialData) {
 			cb.checked = !!r.enabled;
 			cb.disabled = !r.url;
 			cb.addEventListener('change', () => {
-				// 自动更新勾选: 即时保存(切除暂存机制), 失败则回滚勾选状态
-				const saved = Object.assign({}, r, { enabled: cb.checked });
+				// 自动更新勾选: 即时保存, 失败才回滚。
+				// 关键: 成功后绝不触发 refreshAfterSave(整表 innerHTML='')。浏览器已把
+				// cb.checked 乐观更新到目标状态, 且 enabled 不影响其它任何列(规则状态列
+				// 只看 mtime/mosdnsStart), 无需重建表格来"反映"它。若每次勾选都整表重建,
+				// 连续勾选多行时先落盘那次拉到的 rule_list 快照还没包含后勾的行, 重建会把
+				// 后勾的框显示回旧状态, 造成显示延时/不同步。
+				const target = cb.checked;
+				const saved = Object.assign({}, r, { enabled: target });
 				cb.disabled = true;
 				L.resolveDefault(callRuleSave(saved), {})
 					.then(res => {
 						cb.disabled = !r.url;
 						if (!res || res.error || res.success === false) {
-							cb.checked = !cb.checked;
+							cb.checked = !target;
 							ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('保存失败')), 5000, 'error');
 							return;
 						}
-						refreshAfterSave();
+						// 仅同步内存快照里该规则的 enabled, 避免后续兜底重绘(lastRuleRes)
+						// 把刚勾选的状态显示回旧值; DOM 保持不动, 不打断连续勾选。
+						if (lastRuleRes && lastRuleRes.rules) {
+							const hit = lastRuleRes.rules.find(x => x.id === r.id);
+							if (hit) hit.enabled = target;
+						}
 					})
 					.catch(e => {
 						cb.disabled = !r.url;
-						cb.checked = !cb.checked;
+						cb.checked = !target;
 						ui.addTimeLimitedNotification(null, E('p', _('保存失败: %s').format(e.message)), 5000, 'error');
 					});
 			});
