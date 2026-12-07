@@ -573,7 +573,7 @@ function ruleManagerPanel(initialData) {
 						if (updating) return;
 						ruleConfirmModal(
 							_('更新订阅规则'),
-							_('点击确认将立即下载更新规则「%s」, 覆盖当前规则文件。更新期间所有规则操作将被锁定。').format(r.file),
+							_('点击确认将立即更新该订阅规则「%s」, 更新成功则自动覆盖当前规则文件，更新失败则保持当前订阅规则文件不变。更新期间所有规则操作将被锁定。').format(r.file),
 							() => startUpdate(r.id, updBtn)
 						);
 					}
