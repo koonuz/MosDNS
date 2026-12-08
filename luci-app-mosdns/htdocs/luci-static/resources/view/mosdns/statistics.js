@@ -87,12 +87,14 @@ let isUserPaused = false;       // 预留开关：标记用户是否手动暂停
 
 let nodeStats;                  // 总览卡片容器
 let nodeCache;                  // 缓存统计表格容器
+let nodeUpstream;               // 上游统计表格容器
 let nodeTop;                    // 排行榜容器
 let nodeLogs;                   // 日志表格容器
 let autoStatusBadge;            // 页内「Live / Paused」状态徽章容器
 let statsElements = null;       // 总览卡片 DOM 引用集合，避免每次轮询重建
 let currentBadgeState = null;   // 徽章当前状态字符串，避免无变化时重复渲染
 let lastCacheJson = '';         // 上次缓存统计数据的 JSON，用于跳过无变化重绘
+let lastUpstreamJson = '';      // 上次上游统计数据的 JSON，用于跳过无变化重绘
 let lastTopJson = '';           // 上次排行榜数据的 JSON，用于跳过无变化重绘
 let lastLogsJson = '';          // 上次日志数据的 JSON，用于跳过无变化重绘
 let clientLeases = {};          // IP → 主机名映射
@@ -716,8 +718,8 @@ const renderCacheStats = cacheStats => {
 			E('td', {}, total.toLocaleString()),
 			E('td', {}, normalHits.toLocaleString()),
 			E('td', {}, expired.toLocaleString()),
-			E('td', {}, E('span', { class: 'mosdns-badge badge-teal' }, formatRate(normalHits, total))),
-			E('td', {}, E('span', { class: 'mosdns-badge badge-neutral' }, formatRate(expired, total))),
+			E('td', {}, E('span', { class: 'mosdns-badge badge-teal', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(normalHits, total))),
+			E('td', {}, E('span', { class: 'mosdns-badge badge-neutral', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(expired, total))),
 			E('td', {}, entries.toLocaleString()),
 			E('td', {}, E('button', {
 				class: 'cbi-button cbi-button-apply mosdns-cache-flush',
@@ -775,6 +777,67 @@ const updateCacheStats = cacheStats => {
 		return;
 	lastCacheJson = json;
 	dom.content(nodeCache, renderCacheStats(cacheStats));
+};
+
+/* ===== 上游 DNS 统计 ===== */
+
+// 上游统计：混合口径。Requests / Accepted / Accept Rate 来自查询日志（最近滚动窗口，三者同源）；
+// Avg Response / Errors / Error Rate 来自 /metrics 累计计数器（按 tag 聚合，进程启动以来）。
+// concurrent>1 的组每次查询会并发请求组内全部上游，请求数按组采纳总数推断。
+const renderUpstreamStats = upstreamStats => {
+	const panel = E('div', { class: 'mosdns-rank-panel mosdns-cache-panel' },
+		E('h4', { class: 'mosdns-cache-title' }, _('Upstream Statistics')));
+
+	if (!Array.isArray(upstreamStats) || upstreamStats.length === 0) {
+		panel.appendChild(E('div', {
+			style: 'padding: 1.25rem; text-align: center; opacity: 0.5; font-size: 0.85rem;'
+		}, _('No upstream statistics available')));
+		return panel;
+	}
+
+	const formatRate = v => (Number(v) || 0).toFixed(2) + '%';
+	const formatMs = v => (v > 0) ? Number(v).toFixed(2) : '-';
+
+	const header = E('tr', {}, [
+		E('th', { style: 'text-align: left;' }, _('Name')),
+		E('th', { style: 'text-align: left;' }, _('Upstream')),
+		E('th', {}, _('Type')),
+		E('th', {}, _('Avg Response (ms)')),
+		E('th', {}, _('Requests')),
+		E('th', {}, _('Accepted')),
+		E('th', {}, _('Accept Rate')),
+		E('th', {}, _('Errors')),
+		E('th', {}, _('Error Rate'))
+	]);
+
+	const rows = upstreamStats.map(u => {
+		return E('tr', {}, [
+			E('td', { style: 'text-align: left;' }, u.upstream_tag || '-'),
+			E('td', { style: 'text-align: left;' }, E('span', { class: 'mosdns-badge badge-primary' }, u.addr || '-')),
+			E('td', {}, E('span', { class: 'mosdns-badge badge-neutral' }, u.protocol || '-')),
+			E('td', {}, formatMs(u.avg_ms)),
+			E('td', {}, (Number(u.requests) || 0).toLocaleString()),
+			E('td', {}, (Number(u.accepted) || 0).toLocaleString()),
+			E('td', {}, E('span', { class: 'mosdns-badge badge-teal', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(u.accept_rate))),
+			E('td', {}, (Number(u.errors) || 0).toLocaleString()),
+			E('td', {}, E('span', { class: 'mosdns-badge badge-danger', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(u.error_rate)))
+		]);
+	});
+
+	panel.appendChild(E('div', { class: 'mosdns-cache-scroll' },
+		E('table', { class: 'mosdns-cache-table' }, [
+			E('thead', {}, header),
+			E('tbody', {}, rows)
+		])
+	));
+	return panel;
+};
+const updateUpstreamStats = upstreamStats => {
+	const json = JSON.stringify(upstreamStats || []);
+	if (json === lastUpstreamJson)
+		return;
+	lastUpstreamJson = json;
+	dom.content(nodeUpstream, renderUpstreamStats(upstreamStats));
 };
 
 /* ===== 排行榜 ===== */
@@ -1247,6 +1310,7 @@ const pollScheduler = async () => {
 
 		updateOverviewStats(results[0], results[2]);
 		updateCacheStats(results[0]?.cache_stats || []);
+		updateUpstreamStats(results[0]?.upstream_stats || []);
 		updateTopRankings(results[1]);
 
 		if (shouldRefreshLogs && results[3]) {
@@ -1295,6 +1359,7 @@ return view.extend({
 		statsElements = null;
 		currentBadgeState = null;
 		lastCacheJson = '';
+		lastUpstreamJson = '';
 		lastTopJson = '';
 		lastLogsJson = '';
 		clientLeases = {};
@@ -1308,12 +1373,14 @@ return view.extend({
 
 		nodeStats = E('div', { id: 'overview-stats' });
 		nodeCache = E('div', { id: 'cache-stats' });
+		nodeUpstream = E('div', { id: 'upstream-stats' });
 		nodeTop = E('div', { id: 'top-rankings' });
 		nodeLogs = E('div', { id: 'logs-table' });
 		autoStatusBadge = E('div', { style: 'display: inline-block;' });
 
 		updateOverviewStats(data[0], data[3]);
 		updateCacheStats(data[0]?.cache_stats || []);
+		updateUpstreamStats(data[0]?.upstream_stats || []);
 		updateTopRankings(data[1]);
 		lastLogsJson = JSON.stringify(data[2] || {});
 		dom.content(nodeLogs, renderLogsTable(data[2]));
@@ -1408,6 +1475,7 @@ return view.extend({
 			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('Statistics'))),
 			nodeStats,
 			nodeCache,
+			nodeUpstream,
 			nodeTop,
 			E('div', { class: 'cbi-section' }, [
 				E('h3', {}, _('Real-time Query Logs')),

@@ -815,6 +815,279 @@ function parse_cache_metric_line(line, metric_name) {
 	return { tag: tag, value: int(m[1]) };
 }
 
+// 解析 config_custom.yaml 中所有 type: forward 插件组。
+// 返回 [{ tag, concurrent, upstreams: [{ name, addr }, ...] }, ...]。
+// 用缩进层级区分插件级 "- tag:"（plugins 列表，缩进较浅）与 upstream 级
+// "- tag:"（upstreams 列表，缩进较深）：两者键名都叫 tag，旧实现把上游 tag
+// 误判为「新插件开始」并提前截断 forward 组，导致 upstream_stats 返回空数组。
+function get_forward_groups() {
+	let content = read_mosdns_config();
+	if (!content)
+		return [];
+
+	let lines = split(content, /\n/);
+	let groups = [];
+	let cur = null;          // 当前插件
+	let in_upstreams = false;
+	let cur_up = null;       // 当前 upstream 条目
+
+	let flush_up = function() {
+		if (cur == null || cur_up == null) {
+			cur_up = null;
+			return;
+		}
+		if (cur_up.addr != null && cur_up.addr != '')
+			push(cur.upstreams, cur_up);
+		cur_up = null;
+	};
+
+	for (let i = 0; i < length(lines); i++) {
+		let line = lines[i];
+		if (match(line, /^\s*#/) || match(line, /^\s*$/))
+			continue;
+
+		// "- tag: xxx"：缩进 >= 6 视为 upstream 列表项，否则视为插件列表项。
+		let m = match(line, /^(\s*)-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
+		if (m) {
+			if (length(m[1]) >= 6) {
+				if (in_upstreams && cur != null) {
+					flush_up();
+					cur_up = { name: m[2], addr: null };
+				}
+				continue;
+			}
+			flush_up();
+			if (cur != null && cur.type == 'forward')
+				push(groups, cur);
+			cur = { tag: m[2], type: '', concurrent: 0, upstreams: [] };
+			in_upstreams = false;
+			continue;
+		}
+
+		if (cur == null)
+			continue;
+
+		m = match(line, /^\s*type:\s*([A-Za-z0-9_-]+)/);
+		if (m) {
+			cur.type = m[1];
+			continue;
+		}
+
+		m = match(line, /^\s*concurrent:\s*([0-9]+)/);
+		if (m) {
+			cur.concurrent = int(m[1]);
+			continue;
+		}
+
+		if (match(line, /^\s*upstreams:\s*$/)) {
+			in_upstreams = true;
+			continue;
+		}
+
+		if (in_upstreams) {
+			// 不带 tag 的旧写法："- addr: xxx"。
+			m = match(line, /^(\s*)-\s*addr:\s*["']?([^"'\r\n]+)["']?/);
+			if (m && length(m[1]) >= 6) {
+				flush_up();
+				cur_up = { name: '', addr: m[2] };
+				continue;
+			}
+			// 带 tag 的写法："addr: xxx" 跟在 "- tag: xxx" 之后。
+			// 锚定行首，避免误抓 dial_addr / bootstrap 等字段。
+			m = match(line, /^\s+addr:\s*["']?([^"'\r\n]+)["']?/);
+			if (m) {
+				if (cur_up == null)
+					cur_up = { name: '', addr: null };
+				cur_up.addr = m[1];
+				continue;
+			}
+			// 缩进回退到 upstreams 段之外，结束该段。
+			if (match(line, /^\s{0,6}[A-Za-z0-9_-]+:/)) {
+				flush_up();
+				in_upstreams = false;
+			}
+		}
+	}
+
+	flush_up();
+	if (cur != null && cur.type == 'forward')
+		push(groups, cur);
+	return groups;
+}
+
+// 根据 MosDNS 上游地址前缀判定协议类型。
+// 无 scheme 的纯 IP / IP:port 按 MosDNS 默认行为归为 UDP。
+function detect_upstream_protocol(addr) {
+	let a = addr ? sprintf('%s', addr) : '';
+	if (match(a, /^https:/))
+		return 'DoH';
+	if (match(a, /^h3:/))
+		return 'DoH (HTTP/3)';
+	if (match(a, /^tls:/))
+		return 'DoT';
+	if (match(a, /^quic:/) || match(a, /^doq:/))
+		return 'DoQ';
+	if (match(a, /^tcp:/))
+		return 'TCP';
+	if (match(a, /^udp:/))
+		return 'UDP';
+	return 'UDP';
+}
+
+// 解析单行 forward Prometheus 指标，返回 { group, upstream, value }。
+// 形如：mosdns_forward_query_total{tag="forward_local",upstream="Aliyun"} 606
+// 借鉴 MosDNS-T 的 bucket 思路：以 tag + upstream 组合键聚合累计计数器。
+function parse_forward_metric_line(line, metric_name) {
+	let prefix = metric_name + '{';
+	if (index(line, prefix) !== 0)
+		return null;
+	let tm = match(line, /tag="([^"]+)"/);
+	let um = match(line, /upstream="([^"]+)"/);
+	let vm = match(line, / ([0-9]+(\.[0-9]+)?)$/);
+	if (!tm || !um || !vm)
+		return null;
+	return { group: tm[1], upstream: um[1], value: int(vm[1]) };
+}
+
+// 从 /metrics 按 tag + upstream 聚合每个上游的累计指标。
+// 返回 { "组名|上游tag": { group, upstream, query_total, err_total, latency_sum, latency_count } }。
+// forward 插件只为配置了 tag 的上游注册指标；无 tag 时不产生 bucket。
+function get_forward_metrics() {
+	let buckets = {};
+	try {
+		let api = parse_mosdns_api();
+		if (!api.port)
+			return buckets;
+		let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
+		if (res.code !== 0 || !res.stdout || index(res.stdout, 'mosdns_forward_query_total') < 0)
+			return buckets;
+
+		let ensure = function(group, upstream) {
+			let key = group + '|' + upstream;
+			if (buckets[key] == null)
+				buckets[key] = {
+					group: group,
+					upstream: upstream,
+					query_total: 0,
+					err_total: 0,
+					latency_sum: 0,
+					latency_count: 0
+				};
+			return buckets[key];
+		};
+
+		let names = [
+			'mosdns_forward_query_total',
+			'mosdns_forward_err_total',
+			'mosdns_forward_response_latency_millisecond_sum',
+			'mosdns_forward_response_latency_millisecond_count'
+		];
+		let fields = ['query_total', 'err_total', 'latency_sum', 'latency_count'];
+
+		let lines = split(res.stdout, /\n/);
+		for (let i = 0; i < length(lines); i++) {
+			let line = lines[i];
+			for (let n = 0; n < length(names); n++) {
+				let parsed = parse_forward_metric_line(line, names[n]);
+				if (parsed) {
+					let bucket = ensure(parsed.group, parsed.upstream);
+					bucket[fields[n]] = parsed.value;
+				}
+			}
+		}
+		return buckets;
+	} catch (e) {
+		return buckets;
+	}
+}
+
+// 上游 DNS 统计：混合口径。
+//   Requests / Accepted / Accept Rate → stats_collector 查询日志（最近滚动窗口，三者同源）；
+//   Avg Response / Errors / Error Rate → /metrics 累计计数器（按 tag 聚合，进程启动以来）。
+// 采纳率的分子分母必须同源，因此 Requests 不能改用 /metrics 的累计 query_total。
+function get_upstream_stats() {
+	try {
+		let api = parse_mosdns_api();
+		if (!api.port)
+			return [];
+
+		let groups = get_forward_groups();
+		if (length(groups) == 0)
+			return [];
+
+		// 1) 日志窗口：按物理地址聚合采纳数（最终胜出的上游）。
+		let res = exec_sys(`wget -q -O - -T 5 "http://127.0.0.1:${api.port}/plugins/stats_collector/api/v1/logs?limit=2000"`);
+		let accepted = {};
+		if (res.code === 0 && res.stdout) {
+			let log_data = parse_json_safe(res.stdout);
+			if (log_data && log_data.items) {
+				let items = log_data.items;
+				for (let i = 0; i < length(items); i++) {
+					let item = items[i];
+					let up = item?.upstream || '';
+					if (up == '' || up == 'cache')
+						continue;
+					if (accepted[up] == null)
+						accepted[up] = { count: 0 };
+					accepted[up].count++;
+				}
+			}
+		}
+
+		// 2) /metrics 累计 bucket：键为「插件组 tag|上游 tag」。
+		let metrics = get_forward_metrics();
+
+		let result = [];
+		for (let g = 0; g < length(groups); g++) {
+			let grp = groups[g];
+			if (length(grp.upstreams) == 0)
+				continue;
+
+			// 并发组每次查询发给组内全部上游，请求数按组采纳总数推断。
+			let group_accepted = 0;
+			for (let j = 0; j < length(grp.upstreams); j++) {
+				let addr = grp.upstreams[j].addr;
+				if (accepted[addr] != null)
+					group_accepted += accepted[addr].count;
+			}
+
+			for (let j = 0; j < length(grp.upstreams); j++) {
+				let up = grp.upstreams[j];
+				let addr = up.addr;
+				let acc = accepted[addr] != null ? accepted[addr].count : 0;
+				let requests = (grp.concurrent > 1 && group_accepted > 0) ? group_accepted : acc;
+				let accept_rate = requests > 0 ? (acc * 100.0 / requests) : 0;
+
+				// 用配置里的 组名 + 上游 tag 取 /metrics；旧配置无上游 tag 时回退按物理地址匹配。
+				let mb = metrics[grp.tag + '|' + up.name];
+				if (mb == null && up.name == '')
+					mb = metrics[grp.tag + '|' + addr];
+
+				let avg_ms = (mb != null && mb.latency_count > 0) ? (mb.latency_sum * 1.0 / mb.latency_count) : 0;
+				let errors = mb != null ? mb.err_total : 0;
+				let error_rate = (mb != null && mb.query_total > 0) ? (mb.err_total * 100.0 / mb.query_total) : 0;
+
+				push(result, {
+					group: grp.tag,
+					upstream_tag: up.name,
+					concurrent: grp.concurrent,
+					addr: addr,
+					protocol: detect_upstream_protocol(addr),
+					requests: requests,
+					accepted: acc,
+					accept_rate: accept_rate,
+					avg_ms: avg_ms,
+					errors: errors,
+					error_rate: error_rate
+				});
+			}
+		}
+		return result;
+	} catch (e) {
+		return [];
+	}
+}
+
 // 从 MosDNS 内置 /metrics 读取每个 cache 插件的累计指标。
 // hit_total 包含 lazy_hit_total，因此前端会把两者拆成「普通命中」和「过期命中」。
 function get_cache_stats() {
@@ -977,10 +1250,12 @@ function config_uses_rule_file(file) {
 const methods = {
 	get_stats: {
 		call: function() {
-			let stats = call_mosdns_api('/api/v1/stats', 'GET');
-			if (type(stats) == 'object' && !stats.error)
-				stats.cache_stats = get_cache_stats();
-			return stats;
+		let stats = call_mosdns_api('/api/v1/stats', 'GET');
+		if (type(stats) == 'object' && !stats.error) {
+			stats.cache_stats = get_cache_stats();
+			stats.upstream_stats = get_upstream_stats();
+		}
+		return stats;
 		}
 	},
 
