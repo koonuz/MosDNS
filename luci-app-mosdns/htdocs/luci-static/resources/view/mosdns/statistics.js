@@ -3,12 +3,13 @@
  *
  * 页面功能：
  *   1. 总览卡片：DNS 查询总量 / 拦截数 / 缓存数 / 平均延迟，各带迷你趋势图（sparkline）
- *   2. 排行榜：热门查询域名、热门拦截域名、热门客户端
- *   3. 实时查询日志：搜索、过滤（all/blocked/cached）、分页、点击查看详情
- *   4. 从日志详情弹窗直接把域名加入白名单或黑名单
+ *   2. 缓存统计：按 cache 插件 tag 展示请求数、普通/过期命中、命中率与缓存条目数
+ *   3. 排行榜：热门查询域名、热门拦截域名、热门客户端
+ *   4. 实时查询日志：搜索、过滤（all/blocked/cached）、分页、点击查看详情
+ *   5. 从日志详情弹窗直接把域名加入白名单或黑名单
  *
  * 数据来源：luci.mosdns RPC（get_stats / get_history / get_top / get_logs /
- *          get_leases / clear_query_logs）
+ *          get_leases / clear_query_logs）；缓存统计由 get_stats 附带返回
  * 刷新机制：poll.add(pollScheduler) 定时轮询；仅当处于第 1 页、无搜索词且
  *          未暂停时才自动刷新日志，避免干扰用户正在浏览的分页/搜索结果。
  */
@@ -67,6 +68,14 @@ const callGetLeases = rpc.declare({
 	expect: { '': {} }
 });
 
+// 刷新缓存：传入 tag 只刷新指定缓存，不传则刷新全部缓存
+const callFlushCache = rpc.declare({
+	object: 'luci.mosdns',
+	method: 'flush_cache',
+	params: ['tag'],
+	expect: { '': {} }
+});
+
 /* ===== 模块级状态：搜索/过滤/分页条件，以及 DOM 节点和缓存 ===== */
 let filterVal = 'all';
 let searchVal = '';
@@ -77,11 +86,13 @@ const BLOCKLIST_FILE = '/etc/mosdns/rule/blocklist.txt';
 let isUserPaused = false;       // 预留开关：标记用户是否手动暂停了自动刷新
 
 let nodeStats;                  // 总览卡片容器
+let nodeCache;                  // 缓存统计表格容器
 let nodeTop;                    // 排行榜容器
 let nodeLogs;                   // 日志表格容器
 let autoStatusBadge;            // 页内「Live / Paused」状态徽章容器
 let statsElements = null;       // 总览卡片 DOM 引用集合，避免每次轮询重建
 let currentBadgeState = null;   // 徽章当前状态字符串，避免无变化时重复渲染
+let lastCacheJson = '';         // 上次缓存统计数据的 JSON，用于跳过无变化重绘
 let lastTopJson = '';           // 上次排行榜数据的 JSON，用于跳过无变化重绘
 let lastLogsJson = '';          // 上次日志数据的 JSON，用于跳过无变化重绘
 let clientLeases = {};          // IP → 主机名映射
@@ -139,6 +150,19 @@ const injectStyles = () => {
 		'.mosdns-rank-panel h4 { margin: 0 0 0.85rem 0; font-size: 0.95rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }',
 		'.mosdns-rank-item { position: relative; overflow: hidden; border-radius: 6px; padding: 0.35rem 0.65rem; display: flex; justify-content: space-between; align-items: center; background: rgba(125,125,125,0.03); border: 1px solid rgba(125,125,125,0.08); margin-bottom: 0.35rem; }',
 		'.mosdns-rank-bar { position: absolute; left: 0; top: 0; bottom: 0; opacity: 0.15; pointer-events: none; transition: width .3s ease; }',
+		'.mosdns-cache-panel { margin-bottom: 1.25rem; }',
+		'.mosdns-cache-title { margin: 0 0 0.75rem 0; font-size: 0.95rem; font-weight: 600; }',
+		'.mosdns-cache-scroll { overflow-x: auto; }',
+		'.mosdns-cache-table { width: 100%; border-collapse: collapse; }',
+		'.mosdns-cache-table th, .mosdns-cache-table td { padding: 0.55rem 0.65rem; border-bottom: 1px solid rgba(125,125,125,0.12); text-align: center; white-space: nowrap; font-family: inherit; }',
+		'.mosdns-cache-table th { font-size: 0.78rem; opacity: 0.7; font-weight: 600; }',
+		'.mosdns-cache-table td { font-size: 0.85rem; font-weight: 600; }',
+		'.mosdns-cache-table .cache-total-row { background: rgba(59,130,246,0.06); font-weight: 600; }',
+		'.mosdns-cache-table tbody tr:last-child td { border-bottom: none; }',
+		'.mosdns-cache-flush { font-size: 0.78rem; padding: 0.2em 0.7em; line-height: 1.4; background: #059669 !important; color: #fff !important; border: 1px solid #059669 !important; }',
+		'.mosdns-cache-flush:hover { background: #047857 !important; color: #fff !important; border-color: #047857 !important; }',
+		'.mosdns-confirm-flush { background: #059669 !important; color: #fff !important; border: 1px solid #059669 !important; }',
+		'.mosdns-confirm-flush:hover { background: #047857 !important; color: #fff !important; border-color: #047857 !important; }',
 		'.mosdns-badge { display: inline-block; padding: 0.15em 0.55em; font-size: 0.75rem; font-weight: 600; border-radius: 4px; line-height: 1.25; text-align: center; white-space: nowrap; box-sizing: border-box; }',
 		'.mosdns-status-badge { min-width: 68px; }',
 		'.badge-danger { background: rgba(239, 68, 68, 0.12); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.25); }',
@@ -206,6 +230,7 @@ const injectStyles = () => {
 		'	.mosdns-log-row:hover { background: rgba(255,255,255,0.04); }',
 		'	.mosdns-log-row:active { background: rgba(255,255,255,0.08) !important; }',
 		'	.mosdns-log-row { border-bottom-color: rgba(255,255,255,0.08) !important; }',
+		'	.mosdns-cache-table th, .mosdns-cache-table td { border-bottom-color: rgba(255,255,255,0.08); }',
 		'	.badge-danger { background: rgba(239, 68, 68, 0.2); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }',
 		'	.badge-teal { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }',
 		'	.badge-primary { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border-color: rgba(59, 130, 246, 0.35); }',
@@ -214,6 +239,8 @@ const injectStyles = () => {
 		'	.btn-allow:hover { background: #059669 !important; color: #fff !important; }',
 		'	.btn-block { background: rgba(239, 68, 68, 0.2) !important; color: #f87171 !important; border-color: rgba(239, 68, 68, 0.35) !important; }',
 		'	.btn-block:hover { background: #dc2626 !important; color: #fff !important; }',
+		'	.mosdns-cache-flush, .mosdns-confirm-flush { background: #059669 !important; color: #fff !important; border-color: #059669 !important; }',
+		'	.mosdns-cache-flush:hover, .mosdns-confirm-flush:hover { background: #047857 !important; color: #fff !important; border-color: #047857 !important; }',
 		'	.dns-latency-fastest { color: #34d399; }',
 		'	.dns-latency-normal { color: #60a5fa; }',
 		'	.dns-latency-timeout { color: #f87171; }',
@@ -607,6 +634,147 @@ const updateOverviewStats = (stats, historyData) => {
 	statsElements.sparklineCached.update(cachedItems, baseMax);
 
 	statsElements.metricLatency.textContent = avg_ms + ' ms';
+};
+
+/* ===== 缓存统计 ===== */
+
+// 缓存命中与过期命中分开统计：MosDNS 的 hit_total 包含 lazy_hit_total，
+// 因此普通命中数需要用 hit_total - lazy_hit_total；两个命中率都以 cache query_total 为分母。
+const renderCacheStats = cacheStats => {
+	const panel = E('div', { class: 'mosdns-rank-panel mosdns-cache-panel' },
+		E('h4', { class: 'mosdns-cache-title' }, _('Cache Statistics')));
+
+	if (!Array.isArray(cacheStats) || cacheStats.length === 0) {
+		panel.appendChild(E('div', {
+			style: 'padding: 1.25rem; text-align: center; opacity: 0.5; font-size: 0.85rem;'
+		}, _('No cache statistics available')));
+		return panel;
+	}
+
+	const formatRate = (part, total) => total > 0 ? ((part / total) * 100).toFixed(2) + '%' : '0.00%';
+
+	const notifyCacheResult = (message, type) => {
+		ui.addTimeLimitedNotification(null, E('p', message), 5000, type || 'info');
+	};
+
+	const flushCache = (btn, tag, label) => {
+		if (!btn || btn.disabled)
+			return;
+		btn.disabled = true;
+		return L.resolveDefault(callFlushCache(tag || ''), {})
+			.then(res => {
+				if (btn) btn.disabled = false;
+				if (!res || res.success === false) {
+					notifyCacheResult(_('刷新缓存失败: %s').format((res && res.error) || _('未知错误')), 'error');
+					return;
+				}
+				notifyCacheResult(_('缓存已刷新: %s').format(label));
+				lastCacheJson = '';
+				pollScheduler();
+			})
+			.catch(e => {
+				if (btn) btn.disabled = false;
+				notifyCacheResult(_('刷新缓存失败: %s').format(e.message), 'error');
+			});
+	};
+
+	const confirmFlushCache = (btn, tag, label) => {
+		const message = tag
+			? _('确认刷新缓存「%s」？该缓存的条目会被清空，累计统计不会重置。').format(label)
+			: _('确认刷新全部缓存？所有缓存的条目会被清空，累计统计不会重置。');
+		ui.showModal(_('刷新缓存'), [
+			E('p', {}, message),
+			E('div', { class: 'right', style: 'margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;' }, [
+				E('button', {
+					class: 'btn cbi-button cbi-button-neutral',
+					click: ui.hideModal
+				}, _('取消')),
+				E('button', {
+					class: 'btn cbi-button cbi-button-apply mosdns-confirm-flush',
+					click: () => {
+						ui.hideModal();
+						flushCache(btn, tag, label);
+					}
+				}, _('确认'))
+			])
+		]);
+	};
+
+	const createRow = (cache, isTotal) => {
+		const total = Math.max(0, Number(cache.query_total) || 0);
+		const hitTotal = Math.max(0, Number(cache.hit_total) || 0);
+		const expired = Math.min(hitTotal, Math.max(0, Number(cache.lazy_hit_total) || 0));
+		const normalHits = hitTotal - expired;
+		const entries = Math.max(0, Number(cache.cache_size) || 0);
+		const nameClass = isTotal ? 'mosdns-badge badge-teal' : 'mosdns-badge badge-primary';
+
+		const flushLabel = _('刷新缓存');
+		const flushTag = isTotal ? null : (cache.tag || '');
+
+		return E('tr', isTotal ? { class: 'cache-total-row' } : {}, [
+			E('td', {}, E('span', { class: nameClass }, cache.tag || '-')),
+			E('td', {}, total.toLocaleString()),
+			E('td', {}, normalHits.toLocaleString()),
+			E('td', {}, expired.toLocaleString()),
+			E('td', {}, E('span', { class: 'mosdns-badge badge-teal' }, formatRate(normalHits, total))),
+			E('td', {}, E('span', { class: 'mosdns-badge badge-neutral' }, formatRate(expired, total))),
+			E('td', {}, entries.toLocaleString()),
+			E('td', {}, E('button', {
+				class: 'cbi-button cbi-button-apply mosdns-cache-flush',
+				click: ev => confirmFlushCache(ev && ev.currentTarget, flushTag, cache.tag || flushLabel)
+			}, flushLabel))
+		]);
+	};
+
+	const header = E('tr', {}, [
+		E('th', {}, _('Cache Name')),
+		E('th', {}, _('Total Requests')),
+		E('th', {}, _('Cache Hits')),
+		E('th', {}, _('Expired Hits')),
+		E('th', {}, _('Cache Hit Rate')),
+		E('th', {}, _('Expired Hit Rate')),
+		E('th', {}, _('Cache Entries')),
+		E('th', {}, _('Operation'))
+	]);
+
+	const allCaches = {
+		tag: _('All Caches'),
+		query_total: 0,
+		hit_total: 0,
+		lazy_hit_total: 0,
+		cache_size: 0
+	};
+	cacheStats.forEach(cache => {
+		allCaches.query_total += Math.max(0, Number(cache.query_total) || 0);
+		allCaches.hit_total += Math.max(0, Number(cache.hit_total) || 0);
+		allCaches.lazy_hit_total += Math.min(
+			Math.max(0, Number(cache.hit_total) || 0),
+			Math.max(0, Number(cache.lazy_hit_total) || 0)
+		);
+		allCaches.cache_size += Math.max(0, Number(cache.cache_size) || 0);
+	});
+
+	const rows = [createRow(allCaches, true)].concat(
+		cacheStats.map(cache => createRow(cache, false))
+	);
+
+	panel.appendChild(E('div', { class: 'mosdns-cache-scroll' },
+		E('table', { class: 'mosdns-cache-table' }, [
+			E('thead', {}, header),
+			E('tbody', {}, rows)
+		])
+	));
+
+	return panel;
+};
+
+// 数据无变化时不重建表格，避免轮询期间影响用户滚动/选择。
+const updateCacheStats = cacheStats => {
+	const json = JSON.stringify(cacheStats || []);
+	if (json === lastCacheJson)
+		return;
+	lastCacheJson = json;
+	dom.content(nodeCache, renderCacheStats(cacheStats));
 };
 
 /* ===== 排行榜 ===== */
@@ -1078,6 +1246,7 @@ const pollScheduler = async () => {
 		const results = await Promise.all(promises);
 
 		updateOverviewStats(results[0], results[2]);
+		updateCacheStats(results[0]?.cache_stats || []);
 		updateTopRankings(results[1]);
 
 		if (shouldRefreshLogs && results[3]) {
@@ -1125,6 +1294,7 @@ return view.extend({
 
 		statsElements = null;
 		currentBadgeState = null;
+		lastCacheJson = '';
 		lastTopJson = '';
 		lastLogsJson = '';
 		clientLeases = {};
@@ -1137,11 +1307,13 @@ return view.extend({
 		}
 
 		nodeStats = E('div', { id: 'overview-stats' });
+		nodeCache = E('div', { id: 'cache-stats' });
 		nodeTop = E('div', { id: 'top-rankings' });
 		nodeLogs = E('div', { id: 'logs-table' });
 		autoStatusBadge = E('div', { style: 'display: inline-block;' });
 
 		updateOverviewStats(data[0], data[3]);
+		updateCacheStats(data[0]?.cache_stats || []);
 		updateTopRankings(data[1]);
 		lastLogsJson = JSON.stringify(data[2] || {});
 		dom.content(nodeLogs, renderLogsTable(data[2]));
@@ -1235,6 +1407,7 @@ return view.extend({
 		return E('div', { class: 'cbi-map' }, [
 			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('Statistics'))),
 			nodeStats,
+			nodeCache,
 			nodeTop,
 			E('div', { class: 'cbi-section' }, [
 				E('h3', {}, _('Real-time Query Logs')),

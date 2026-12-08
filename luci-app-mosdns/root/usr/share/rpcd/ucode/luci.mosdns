@@ -794,6 +794,80 @@ function call_mosdns_api(endpoint, method) {
 	}
 }
 
+// 解析单行 cache Prometheus 指标，返回 { tag, value }；非目标指标返回 null。
+// 指标形如：mosdns_cache_query_total{tag="cache_cn"} 882
+function parse_cache_metric_line(line, metric_name) {
+	let prefix = metric_name + '{tag="';
+	if (index(line, prefix) !== 0)
+		return null;
+
+	let rest = substr(line, length(prefix));
+	let q = index(rest, '"}');
+	if (q < 0)
+		return null;
+
+	let tag = substr(rest, 0, q);
+	let value_text = replace(substr(rest, q + 2), /^\s+/, '');
+	let m = match(value_text, /^([0-9]+(\.[0-9]+)?)$/);
+	if (!m || !m[1] || tag == '')
+		return null;
+
+	return { tag: tag, value: int(m[1]) };
+}
+
+// 从 MosDNS 内置 /metrics 读取每个 cache 插件的累计指标。
+// hit_total 包含 lazy_hit_total，因此前端会把两者拆成「普通命中」和「过期命中」。
+function get_cache_stats() {
+	try {
+		let api = parse_mosdns_api();
+		if (!api.port)
+			return [];
+
+		let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
+		if (res.code !== 0 || !res.stdout || index(res.stdout, 'mosdns_cache_query_total') < 0)
+			return [];
+
+		let lines = split(res.stdout, /\n/);
+		let caches = {};
+		let tags = [];
+		let ensure_cache = function(tag) {
+			if (caches[tag] == null) {
+				caches[tag] = {
+					tag: tag,
+					query_total: 0,
+					hit_total: 0,
+					lazy_hit_total: 0,
+					cache_size: 0
+				};
+				push(tags, tag);
+			}
+			return caches[tag];
+		};
+
+		for (let i = 0; i < length(lines); i++) {
+			let line = lines[i];
+			let parsed = parse_cache_metric_line(line, 'mosdns_cache_query_total');
+			if (parsed) ensure_cache(parsed.tag).query_total = parsed.value;
+
+			parsed = parse_cache_metric_line(line, 'mosdns_cache_hit_total');
+			if (parsed) ensure_cache(parsed.tag).hit_total = parsed.value;
+
+			parsed = parse_cache_metric_line(line, 'mosdns_cache_lazy_hit_total');
+			if (parsed) ensure_cache(parsed.tag).lazy_hit_total = parsed.value;
+
+			parsed = parse_cache_metric_line(line, 'mosdns_cache_size_current');
+			if (parsed) ensure_cache(parsed.tag).cache_size = parsed.value;
+		}
+
+		let result = [];
+		for (let i = 0; i < length(tags); i++)
+			push(result, caches[tags[i]]);
+		return result;
+	} catch (e) {
+		return [];
+	}
+}
+
 function get_client_leases() {
 	let leases = {};
 
@@ -903,7 +977,10 @@ function config_uses_rule_file(file) {
 const methods = {
 	get_stats: {
 		call: function() {
-			return call_mosdns_api('/api/v1/stats', 'GET');
+			let stats = call_mosdns_api('/api/v1/stats', 'GET');
+			if (type(stats) == 'object' && !stats.error)
+				stats.cache_stats = get_cache_stats();
+			return stats;
 		}
 	},
 
@@ -951,7 +1028,8 @@ const methods = {
 	},
 
 	flush_cache: {
-		call: function() {
+		args: { tag: '' },
+		call: function(request) {
 			try {
 				let api = parse_mosdns_api();
 				if (!api.port)
@@ -961,6 +1039,21 @@ const methods = {
 				let tags = get_cache_plugin_tags();
 				if (length(tags) == 0)
 					return { success: false, error: sprintf('No cache plugin found in %s.', MOSDNS_CONFIG_FILE) };
+
+				// 可选 tag：统计页按行刷新指定缓存；不传则保持原有「刷新全部」行为。
+				let only_tag = request?.args?.tag || '';
+				if (only_tag != '') {
+					let found = false;
+					for (let i = 0; i < length(tags); i++) {
+						if (tags[i] == only_tag) {
+							found = true;
+							break;
+						}
+					}
+					if (!found)
+						return { success: false, error: sprintf('Cache plugin "%s" not found in %s.', only_tag, MOSDNS_CONFIG_FILE) };
+					tags = [ only_tag ];
+				}
 
 				let results = [];
 				let all_ok = true;
