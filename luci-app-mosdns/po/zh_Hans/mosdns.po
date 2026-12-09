@@ -1014,11 +1014,11 @@ msgid "Accept Rate"
 msgstr "采纳率"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
-msgid "Errors"
+msgid "Upstream Errors"
 msgstr "出错数"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
-msgid "Error Rate"
+msgid "Upstream Error Rate"
 msgstr "出错率"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js

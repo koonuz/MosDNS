@@ -807,8 +807,8 @@ const renderUpstreamStats = upstreamStats => {
 		E('th', {}, _('Requests')),
 		E('th', {}, _('Accepted')),
 		E('th', {}, _('Accept Rate')),
-		E('th', {}, _('Errors')),
-		E('th', {}, _('Error Rate'))
+		E('th', {}, _('Upstream Errors')),
+		E('th', {}, _('Upstream Error Rate'))
 	]);
 
 	const rows = upstreamStats.map(u => {

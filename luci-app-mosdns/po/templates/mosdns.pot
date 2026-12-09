@@ -992,11 +992,11 @@ msgid "Accept Rate"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
-msgid "Errors"
+msgid "Upstream Errors"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
-msgid "Error Rate"
+msgid "Upstream Error Rate"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
