@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WorkBuddy <workbuddy@local>
+Date: Wed, 9 Dec 2026 00:00:00 +0800
+Subject: [PATCH] custom: persist query_set hits on graceful shutdown
+
+Match hits are counted in memory only and never set needsRewrite, so a
+normal SIGTERM stop would flush with nothing to write and lose the
+counters. Set needsRewrite in Close() before signalling the flush loop
+so the final flush performs a full rewrite and stores the hit snapshot.
+The save endpoint is intentionally left unchanged.
+---
+diff --git a/plugin/data_provider/query_set/query_set.go b/plugin/data_provider/query_set/query_set.go
+index 95f487e..3882382 100644
+--- a/plugin/data_provider/query_set/query_set.go
++++ b/plugin/data_provider/query_set/query_set.go
+@@ -370,6 +370,10 @@ func (s *QuerySet) Exec(_ context.Context, qCtx *query_context.Context) error {
+ // Close stops the flush loop after writing the pending domains.
+ func (s *QuerySet) Close() error {
+ 	s.closeOnce.Do(func() {
++		// Match hits are kept in memory only and never set needsRewrite.
++		// Force one final full rewrite here so the hit counters are
++		// persisted as a snapshot on a graceful shutdown (SIGTERM).
++		s.markRewrite()
+ 		close(s.closeNotify)
+ 		<-s.flushDone
+ 		releaseFile(s.file)
+-- 
+2.50.4
