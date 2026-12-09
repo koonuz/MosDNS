@@ -31,6 +31,17 @@ return view.extend({
 		s.anonymous = true;
 		s.sortable = true;
 
+		// 把 v2 学习文件里的 unix 秒转成可读日期（浏览器本地时区）。
+		var formatLearnDate = function (ts) {
+			var n = Number(ts);
+			if (!n || !isFinite(n)) return '-';
+			var d = new Date(n * 1000);
+			if (isNaN(d.getTime())) return '-';
+			var pad = function (x) { return x < 10 ? '0' + x : '' + x; };
+			return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+				' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+		};
+
 		// 文件读写失败时统一在这里提示，避免每个回调重复写代码。
 		var handleSaveError = function (e) {
 			ui.addNotification(null, E('p', _('Unable to save contents: %s').format(e.message)));
@@ -88,13 +99,15 @@ return view.extend({
 				// 中文 msgid 无翻译时回退显示自身, 中英文界面都能正常显示。
 				title: _('自动学习【直连解析】'),
 				file: '/etc/mosdns/rule/autolearn_direct.txt',
-				desc: red(_('由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里。可在此查看或清空学习结果；手动修改的内容可能被核心覆盖。'))
+				learnDates: true,
+				desc: red(_('由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'))
 			},
 			{
 				name: 'autolearnremote',
 				title: _('自动学习【远端解析】'),
 				file: '/etc/mosdns/rule/autolearn_remote.txt',
-				desc: red(_('由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里。可在此查看或清空学习结果；手动修改的内容可能被核心覆盖。'))
+				learnDates: true,
+				desc: red(_('由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'))
 			},
 			{
 				name: 'ddnslist',
@@ -124,15 +137,36 @@ return view.extend({
 			o.rows = 25;
 
 			// 读取：文件不存在或不可读时显示空内容，不让整页报错。
+			// 自动学习 tab 把 v2 的 domain|first|last 转成可读日期，且只读。
 			o.cfgvalue = function () {
-				return fs.trimmed(rule.file).catch(function () {
+				return fs.trimmed(rule.file).then(function (content) {
+					if (!rule.learnDates || !content)
+						return content;
+					return content.split('\n').map(function (line) {
+						var t = line.trim();
+						if (!t || t.charAt(0) === '#')
+							return line;
+						var parts = t.split('|');
+						if (parts.length !== 3)
+							return line;
+						return parts[0] + '  [' + _('First') + ' ' + formatLearnDate(parts[1]) +
+							' / ' + _('Last') + ' ' + formatLearnDate(parts[2]) + ']';
+					}).join('\n');
+				}).catch(function () {
 					return '';
 				});
 			};
 
+			// 自动学习 tab 只读：避免把格式化后的日期文本写回破坏 v2 格式。
+			if (rule.learnDates)
+				o.readonly = true;
+
 			// 保存：内容没变化就不写盘；有内容则统一转成 Unix 换行并以单个换行结尾；
 			// 清空文本框时写入空文件，而不是留下空白行。
 			o.write = function (section_id, formvalue) {
+				// 自动学习 tab 只读，永不写回，避免格式化文本破坏 v2 记录。
+				if (rule.learnDates)
+					return;
 				return this.cfgvalue(section_id).then(function (value) {
 					if (value === formvalue)
 						return;
