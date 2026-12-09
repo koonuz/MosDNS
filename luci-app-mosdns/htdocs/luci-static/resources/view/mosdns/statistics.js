@@ -785,8 +785,12 @@ const updateCacheStats = cacheStats => {
 // Avg Response / Errors / Error Rate 来自 /metrics 累计计数器（按 tag 聚合，进程启动以来）。
 // concurrent>1 的组每次查询会并发请求组内全部上游，请求数按组采纳总数推断。
 const renderUpstreamStats = upstreamStats => {
+	const upstreamCount = Array.isArray(upstreamStats) ? upstreamStats.length : 0;
 	const panel = E('div', { class: 'mosdns-rank-panel mosdns-cache-panel' },
-		E('h4', { class: 'mosdns-cache-title' }, _('Upstream Statistics')));
+		E('h4', { class: 'mosdns-cache-title' }, [
+			_('Upstream Statistics'),
+			E('span', { class: 'mosdns-badge badge-teal' }, upstreamCount)
+		]));
 
 	if (!Array.isArray(upstreamStats) || upstreamStats.length === 0) {
 		panel.appendChild(E('div', {
