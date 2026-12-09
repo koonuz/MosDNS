@@ -1,16 +1,18 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WorkBuddy <workbuddy@local>
 Date: Wed, 9 Dec 2026 00:00:00 +0800
-Subject: [PATCH] custom: add TTL expiry to query_set learned domains
+Subject: [PATCH] custom: add hits and TTL expiry to query_set learned domains
 
-Store first/last unix timestamps per learned domain (v2 file format,
-backward compatible with plain-domain files). A learned conclusion
-expires ttl seconds after its last Exec confirmation; Match hits never
-extend it (no self renewal). Expired entries are dropped lazily and
-swept before a full rewrite. ttl=0 keeps the old never-expire behaviour.
+Store first/last unix timestamps plus a match hit counter per learned
+domain (v2 file format "domain|first|last|hits", backward compatible
+with three-field v2 and plain-domain files). A learned conclusion
+expires ttl seconds after its last Exec confirmation; Match hits only
+count towards hits, they never refresh last and never write to disk.
+Expired entries are dropped lazily and swept before a full rewrite.
+ttl=0 keeps the old never-expire behaviour.
 ---
 diff --git a/plugin/data_provider/query_set/query_set.go b/plugin/data_provider/query_set/query_set.go
-index 6eb8630..f3cf7a3 100644
+index 6eb8630..8691ffb 100644
 --- a/plugin/data_provider/query_set/query_set.go
 +++ b/plugin/data_provider/query_set/query_set.go
 @@ -10,8 +10,11 @@ import (
@@ -34,8 +36,8 @@ index 6eb8630..f3cf7a3 100644
 -	// domain_set file, and is not meant to be edited.
 -	fileHeader = "# mosdns query_set, generated file, do not edit"
 +	// fileHeader is the current (v2) file format header. Each data line
-+	// is "domain|first|last" with unix-second timestamps, so a learned
-+	// conclusion can expire by TTL.
++	// is "domain|first|last|hits": unix-second timestamps for TTL expiry
++	// and a match counter. Older v2 lines with three fields are accepted.
 +	fileHeader = "# mosdns query_set v2, generated file, do not edit"
 +	// legacyFileHeader is the old header (plain domains, one per line).
 +	// load() still accepts it and upgrades the file on the next write.
@@ -59,17 +61,20 @@ index 6eb8630..f3cf7a3 100644
  }
  
  func Init(bp *coremain.BP, args any) (any, error) {
-@@ -84,14 +99,33 @@ func (k domainKey) Sum() uint64 {
+@@ -84,14 +99,36 @@ func (k domainKey) Sum() uint64 {
  	return maphash.String(domainKeySeed, string(k))
  }
  
 -// domainSet is the set of the recorded domains. It only grows.
-+// domainEntry holds the timestamps of one learned domain. first is the
++// domainEntry holds the metadata of one learned domain. first is the
 +// first time it was learned, last is the last time it was confirmed by
-+// Exec. TTL is counted from last, never from a Match hit.
++// Exec. TTL is counted from last, never from a Match hit. hits counts
++// successful Match calls; it is in-memory only until some other change
++// triggers a flush, and it never refreshes last.
 +type domainEntry struct {
 +	first uint32
 +	last  uint32
++	hits  uint32
 +}
 +
 +// isExpired reports whether e has outlived ttl. ttl <= 0 means forever.
@@ -78,8 +83,8 @@ index 6eb8630..f3cf7a3 100644
 +}
 +
 +// domainSet is the set of recorded domains. Matching never touches the
-+// file. n is atomic because the lazy expiry in Match runs without the
-+// QuerySet mutex.
++// file, it only bumps an in-memory hit counter. n is atomic because the
++// lazy expiry in Match runs without the QuerySet mutex.
  type domainSet struct {
 -	m *concurrent_map.Map[domainKey, struct{}]
 -	n int
@@ -97,21 +102,21 @@ index 6eb8630..f3cf7a3 100644
  }
  
  func (s *domainSet) has(d string) bool {
-@@ -99,26 +133,53 @@ func (s *domainSet) has(d string) bool {
+@@ -99,26 +136,72 @@ func (s *domainSet) has(d string) bool {
  	return ok
  }
  
 -// add reports whether d was absent, and has been added by this call.
 -func (s *domainSet) add(d string) bool {
 +// add inserts d only when absent, and reports whether it was added.
-+func (s *domainSet) add(d string, first, last uint32) bool {
++func (s *domainSet) add(d string, first, last, hits uint32) bool {
  	added := false
 -	s.m.TestAndSet(domainKey(d), func(_ struct{}, ok bool) (struct{}, bool, bool) {
 +	s.m.TestAndSet(domainKey(d), func(_ domainEntry, ok bool) (domainEntry, bool, bool) {
  		added = !ok
 -		return struct{}{}, added, false
 +		if added {
-+			return domainEntry{first: first, last: last}, true, false
++			return domainEntry{first: first, last: last, hits: hits}, true, false
 +		}
 +		return domainEntry{}, false, false
  	})
@@ -131,6 +136,25 @@ index 6eb8630..f3cf7a3 100644
 +		e.last = last
 +		return e, true, false
 +	})
++}
++
++// hit counts one successful Match. It only touches hits: it does not
++// refresh last, change the set size, or mark the file dirty, so a busy
++// domain can not keep itself alive and hits never cause a disk write.
++// It reports whether the entry still exists.
++func (s *domainSet) hit(d string) bool {
++	hit := false
++	s.m.TestAndSet(domainKey(d), func(e domainEntry, ok bool) (domainEntry, bool, bool) {
++		hit = ok
++		if !ok {
++			return e, false, false
++		}
++		if e.hits < ^uint32(0) { // saturate, never wrap back to zero
++			e.hits++
++		}
++		return e, true, false
++	})
++	return hit
 +}
 +
 +// del removes d and reports whether it existed.
@@ -160,7 +184,7 @@ index 6eb8630..f3cf7a3 100644
  		return v, false, false, nil
  	})
  }
-@@ -129,25 +190,28 @@ var (
+@@ -129,25 +212,30 @@ var (
  	_ sequence.Executable                 = (*QuerySet)(nil)
  )
  
@@ -170,14 +194,16 @@ index 6eb8630..f3cf7a3 100644
 -// are recorded on their own.
 +// QuerySet is a domain set that grows by itself. Executing it confirms
 +// (learns) the domain of the current query; matching it tells whether a
-+// domain has been learned and is still within its TTL. Only the domain
-+// itself matches, its sub domains are recorded on their own.
++// domain has been learned and is still within its TTL and counts the hit.
++// Only the domain itself matches, its sub domains are recorded on their
++// own.
  //
  // The set in memory is the only source of truth. The file is a private
  // mirror of it, read once at startup, and rebuilt from memory if it is
 -// removed or its size changes at runtime.
 +// removed or its size changes at runtime. New domains are appended; a
-+// confirmation refresh or an expiry triggers a full atomic rewrite.
++// confirmation refresh or an expiry triggers a full atomic rewrite. A
++// hit counter change alone never writes to the file.
  type QuerySet struct {
  	file       string
  	maxEntries int
@@ -197,7 +223,7 @@ index 6eb8630..f3cf7a3 100644
  
  	full        bool
  	closeOnce   sync.Once
-@@ -178,6 +242,10 @@ func NewQuerySet(logger *zap.Logger, args *Args) (*QuerySet, error) {
+@@ -178,6 +266,10 @@ func NewQuerySet(logger *zap.Logger, args *Args) (*QuerySet, error) {
  		return nil, fmt.Errorf("max_entries must be between 1 and %d, got %d", hardMaxEntries, maxEntries)
  	}
  
@@ -208,7 +234,7 @@ index 6eb8630..f3cf7a3 100644
  	fileReg.Lock()
  	if _, dup := fileReg.m[file]; dup {
  		fileReg.Unlock()
-@@ -196,6 +264,7 @@ func NewQuerySet(logger *zap.Logger, args *Args) (*QuerySet, error) {
+@@ -196,6 +288,7 @@ func NewQuerySet(logger *zap.Logger, args *Args) (*QuerySet, error) {
  	s := &QuerySet{
  		file:        file,
  		maxEntries:  maxEntries,
@@ -216,18 +242,19 @@ index 6eb8630..f3cf7a3 100644
  		logger:      logger,
  		set:         newDomainSet(),
  		closeNotify: make(chan struct{}),
-@@ -220,13 +289,36 @@ func (s *QuerySet) GetDomainMatcher() domain.Matcher[struct{}] {
+@@ -220,13 +313,37 @@ func (s *QuerySet) GetDomainMatcher() domain.Matcher[struct{}] {
  	return s
  }
  
-+// Match uses a learned conclusion. A hit never refreshes last, so using
-+// a domain can not keep it alive (no self renewal). An expired entry is
++// Match uses a learned conclusion. A hit only counts towards hits: it
++// never refreshes last, so using a domain can not keep it alive (no self
++// renewal), and it never marks the file dirty. An expired entry is
 +// dropped lazily here and marked for a full rewrite.
  func (s *QuerySet) Match(d string) (struct{}, bool) {
 -	return struct{}{}, s.set.has(domain.NormalizeDomain(d))
 +	d = domain.NormalizeDomain(d)
 +	if s.ttl <= 0 {
-+		return struct{}{}, s.set.has(d)
++		return struct{}{}, s.set.hit(d)
 +	}
 +	e, ok := s.set.get(d)
 +	if !ok {
@@ -239,16 +266,16 @@ index 6eb8630..f3cf7a3 100644
 +		}
 +		return struct{}{}, false
 +	}
-+	return struct{}{}, true
-+}
-+
++	return struct{}{}, s.set.hit(d)
+ }
+ 
+-// Exec records the domain of the current query.
 +func (s *QuerySet) markRewrite() {
 +	s.mu.Lock()
 +	s.needsRewrite = true
 +	s.mu.Unlock()
- }
- 
--// Exec records the domain of the current query.
++}
++
 +// Exec confirms (learns) the domain of the current query.
  func (s *QuerySet) Exec(_ context.Context, qCtx *query_context.Context) error {
 -	s.add(qCtx.QQuestion().Name)
@@ -256,7 +283,7 @@ index 6eb8630..f3cf7a3 100644
  	return nil
  }
  
-@@ -240,40 +332,96 @@ func (s *QuerySet) Close() error {
+@@ -240,40 +357,97 @@ func (s *QuerySet) Close() error {
  	return nil
  }
  
@@ -310,8 +337,8 @@ index 6eb8630..f3cf7a3 100644
  	}
  
 -	s.pending = append(s.pending, d...)
-+	s.set.add(d, now, now)
-+	s.pending = append(s.pending, formatLine(d, now, now)...)
++	s.set.add(d, now, now, 0)
++	s.pending = append(s.pending, formatLine(d, now, now, 0)...)
  	s.pending = append(s.pending, '\n')
 -	pendingSize := len(s.pending)
 +	if len(s.pending) >= flushThreshold {
@@ -331,7 +358,8 @@ index 6eb8630..f3cf7a3 100644
 +}
 +
 +// makeRoomLocked drops expired entries first, then evicts the 1/16
-+// entries with the oldest last confirmation. s.mu must be held.
++// entries with the oldest last confirmation. hits is not used for
++// eviction. s.mu must be held.
 +func (s *QuerySet) makeRoomLocked(now uint32) {
 +	if s.ttl > 0 {
 +		var expired []string
@@ -342,11 +370,11 @@ index 6eb8630..f3cf7a3 100644
 +		})
 +		for _, d := range expired {
 +			s.set.del(d)
-+		}
+ 		}
 +		if len(expired) > 0 {
 +			s.needsRewrite = true
- 		}
- 	}
++		}
++	}
 +	if s.set.len() < s.maxEntries {
 +		return
 +	}
@@ -357,7 +385,7 @@ index 6eb8630..f3cf7a3 100644
 +	type kv struct {
 +		last uint32
 +		d    string
-+	}
+ 	}
 +	all := make([]kv, 0, s.set.len())
 +	s.set.rangeDo(func(d string, e domainEntry) {
 +		all = append(all, kv{last: e.last, d: d})
@@ -370,7 +398,7 @@ index 6eb8630..f3cf7a3 100644
  }
  
  func (s *QuerySet) warnFull() {
-@@ -281,9 +429,10 @@ func (s *QuerySet) warnFull() {
+@@ -281,9 +455,10 @@ func (s *QuerySet) warnFull() {
  		s.full = true
  		s.logger.Warn(
  			"max_entries reached, the recorded domains still match but nothing new is recorded, "+
@@ -382,7 +410,7 @@ index 6eb8630..f3cf7a3 100644
  		)
  	}
  }
-@@ -306,7 +455,8 @@ func (s *QuerySet) flushLoop() {
+@@ -306,7 +481,8 @@ func (s *QuerySet) flushLoop() {
  }
  
  // flush appends the pending domains to the file. If the file is missing
@@ -392,7 +420,7 @@ index 6eb8630..f3cf7a3 100644
  func (s *QuerySet) flush() {
  	fi, err := os.Stat(s.file)
  	switch {
-@@ -314,8 +464,6 @@ func (s *QuerySet) flush() {
+@@ -314,8 +490,6 @@ func (s *QuerySet) flush() {
  		s.logger.Warn("failed to stat file", zap.String("file", s.file), zap.Error(err))
  		return
  	case err != nil || fi.Size() != s.fileSize:
@@ -401,7 +429,7 @@ index 6eb8630..f3cf7a3 100644
  		if err := s.write(); err != nil {
  			s.logger.Error("failed to rebuild file", zap.String("file", s.file), zap.Error(err))
  		}
-@@ -323,9 +471,20 @@ func (s *QuerySet) flush() {
+@@ -323,9 +497,20 @@ func (s *QuerySet) flush() {
  	}
  
  	s.mu.Lock()
@@ -422,7 +450,7 @@ index 6eb8630..f3cf7a3 100644
  	if len(buf) == 0 {
  		return
  	}
-@@ -356,14 +515,29 @@ func (s *QuerySet) appendFile(b []byte) error {
+@@ -356,14 +541,29 @@ func (s *QuerySet) appendFile(b []byte) error {
  	return nil
  }
  
@@ -454,14 +482,14 @@ index 6eb8630..f3cf7a3 100644
  
  	tmp := s.file + ".tmp"
  	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fileMode)
-@@ -375,10 +549,11 @@ func (s *QuerySet) write() error {
+@@ -375,10 +575,11 @@ func (s *QuerySet) write() error {
  	w := bufio.NewWriterSize(f, flushThreshold)
  	w.WriteString(fileHeader)
  	w.WriteByte('\n')
 -	s.set.rangeDo(func(d string) {
 -		w.WriteString(d)
 +	s.set.rangeDo(func(d string, e domainEntry) {
-+		line := formatLine(d, e.first, e.last)
++		line := formatLine(d, e.first, e.last, e.hits)
 +		w.WriteString(line)
  		w.WriteByte('\n')
 -		n += len(d) + 1
@@ -469,20 +497,21 @@ index 6eb8630..f3cf7a3 100644
  	})
  	err = w.Flush()
  	if err == nil {
-@@ -399,8 +574,10 @@ func (s *QuerySet) write() error {
+@@ -399,8 +600,11 @@ func (s *QuerySet) write() error {
  }
  
  // load creates the file if it is missing, and fills the set from it.
 -// A non-empty file must have the private header. Broken domain lines in
 -// an owned file are skipped, then the file is rebuilt from valid entries.
-+// Both the v2 "domain|first|last" format and the legacy plain-domain
-+// format are accepted. Legacy lines are treated as just learned so an
-+// upgrade does not expire everything at once. Expired v2 lines are
-+// skipped, and an owned file is rebuilt if anything looked unclean.
++// Both the v2 "domain|first|last|hits" format (three-field v2 lines are
++// accepted too, hits default to zero) and the legacy plain-domain format
++// are accepted. Legacy lines are treated as just learned so an upgrade
++// does not expire everything at once. Expired v2 lines are skipped, and
++// an owned file is rebuilt if anything looked unclean.
  func (s *QuerySet) load() error {
  	f, err := os.OpenFile(s.file, os.O_RDONLY|os.O_CREATE, fileMode)
  	if err != nil {
-@@ -414,6 +591,7 @@ func (s *QuerySet) load() error {
+@@ -414,6 +618,7 @@ func (s *QuerySet) load() error {
  
  	clean := fi.Size() > 0
  	skipped := 0
@@ -490,7 +519,7 @@ index 6eb8630..f3cf7a3 100644
  	scanner := bufio.NewScanner(f)
  	if clean {
  		if !scanner.Scan() {
-@@ -424,16 +602,23 @@ func (s *QuerySet) load() error {
+@@ -424,16 +629,23 @@ func (s *QuerySet) load() error {
  			}
  			return fmt.Errorf("missing %s file header in %s", PluginType, s.file)
  		}
@@ -516,16 +545,16 @@ index 6eb8630..f3cf7a3 100644
  	}
  	for scanner.Scan() {
  		line := strings.TrimSpace(scanner.Text())
-@@ -445,13 +630,38 @@ func (s *QuerySet) load() error {
+@@ -445,13 +657,43 @@ func (s *QuerySet) load() error {
  			clean = false
  			break
  		}
 -		d, ok := normalizeDomain(line)
-+		first, last := now, now
++		first, last, hits := now, now, uint32(0)
 +		d := line
 +		if strings.Contains(line, "|") {
 +			parts := strings.Split(line, "|")
-+			if len(parts) != 3 {
++			if len(parts) != 3 && len(parts) != 4 {
 +				skipped++
 +				clean = false
 +				continue
@@ -533,14 +562,19 @@ index 6eb8630..f3cf7a3 100644
 +			d = parts[0]
 +			u1, e1 := strconv.ParseUint(parts[1], 10, 32)
 +			u2, e2 := strconv.ParseUint(parts[2], 10, 32)
-+			if e1 != nil || e2 != nil {
++			var u3 uint64
++			var e3 error
++			if len(parts) == 4 {
++				u3, e3 = strconv.ParseUint(parts[3], 10, 32)
++			}
++			if e1 != nil || e2 != nil || e3 != nil {
 +				skipped++
 +				clean = false
 +				continue
 +			}
-+			first, last = uint32(u1), uint32(u2)
++			first, last, hits = uint32(u1), uint32(u2), uint32(u3)
 +		}
-+		if isExpired(domainEntry{first: first, last: last}, now, s.ttl) {
++		if isExpired(domainEntry{first: first, last: last, hits: hits}, now, s.ttl) {
 +			// Do not resurrect an expired conclusion.
 +			clean = false
 +			continue
@@ -552,19 +586,20 @@ index 6eb8630..f3cf7a3 100644
  		}
 -		if !s.set.add(d) || d != line {
 -			clean = false // a duplicate, or a line that was not normalized
-+		if !s.set.add(nd, first, last) || nd != d {
++		if !s.set.add(nd, first, last, hits) || nd != d {
 +			// A duplicate, or a line that was not normalized.
 +			clean = false
  		}
  	}
  	err = scanner.Err()
-@@ -477,6 +687,15 @@ func (s *QuerySet) load() error {
+@@ -477,6 +719,16 @@ func (s *QuerySet) load() error {
  	return nil
  }
  
-+// formatLine renders one v2 data line: domain|first|last.
-+func formatLine(d string, first, last uint32) string {
-+	return d + "|" + strconv.FormatUint(uint64(first), 10) + "|" + strconv.FormatUint(uint64(last), 10)
++// formatLine renders one v2 data line: domain|first|last|hits.
++func formatLine(d string, first, last, hits uint32) string {
++	return d + "|" + strconv.FormatUint(uint64(first), 10) + "|" +
++		strconv.FormatUint(uint64(last), 10) + "|" + strconv.FormatUint(uint64(hits), 10)
 +}
 +
 +func nowSecs() uint32 {

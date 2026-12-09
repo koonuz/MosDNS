@@ -100,14 +100,14 @@ return view.extend({
 				title: _('自动学习【直连解析】'),
 				file: '/etc/mosdns/rule/autolearn_direct.txt',
 				learnDates: true,
-				desc: red(_('由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'))
+				desc: red(_('由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'))
 			},
 			{
 				name: 'autolearnremote',
 				title: _('自动学习【远端解析】'),
 				file: '/etc/mosdns/rule/autolearn_remote.txt',
 				learnDates: true,
-				desc: red(_('由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'))
+				desc: red(_('由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'))
 			},
 			{
 				name: 'ddnslist',
@@ -137,7 +137,8 @@ return view.extend({
 			o.rows = 25;
 
 			// 读取：文件不存在或不可读时显示空内容，不让整页报错。
-			// 自动学习 tab 把 v2 的 domain|first|last 转成可读日期，且只读。
+			// 自动学习 tab 把 v2 的 domain|first|last|hits 转成可读日期，且只读。
+			// 三段旧格式（尚无 hits）也继续兼容。
 			o.cfgvalue = function () {
 				return fs.trimmed(rule.file).then(function (content) {
 					if (!rule.learnDates || !content)
@@ -147,10 +148,13 @@ return view.extend({
 						if (!t || t.charAt(0) === '#')
 							return line;
 						var parts = t.split('|');
-						if (parts.length !== 3)
+						if (parts.length !== 3 && parts.length !== 4)
 							return line;
-						return parts[0] + '  [' + _('First') + ' ' + formatLearnDate(parts[1]) +
-							' / ' + _('Last') + ' ' + formatLearnDate(parts[2]) + ']';
+						var text = parts[0] + '  [' + _('First') + ' ' + formatLearnDate(parts[1]) +
+							' / ' + _('Last') + ' ' + formatLearnDate(parts[2]);
+						if (parts.length === 4)
+							text += ' / ' + _('Hits') + ' ' + parts[3];
+						return text + ']';
 					}).join('\n');
 				}).catch(function () {
 					return '';
