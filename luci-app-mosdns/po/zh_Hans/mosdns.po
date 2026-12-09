@@ -940,3 +940,107 @@ msgstr "将校验当前内核, 通过后备份到 /tmp/mosdns_core_backup, 覆�
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:477
 msgid "校验失败则不会覆盖已有备份。"
 msgstr "校验失败则不会覆盖已有备份。"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Cache Statistics"
+msgstr "缓存统计"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Cache Name"
+msgstr "缓存名称"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Total Requests"
+msgstr "总请求数"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Cache Hits"
+msgstr "缓存命中"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Expired Hits"
+msgstr "过期命中"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Cache Hit Rate"
+msgstr "缓存命中率"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Expired Hit Rate"
+msgstr "过期命中率"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Cache Entries"
+msgstr "缓存条目数"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Operation"
+msgstr "操作"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "All Caches"
+msgstr "所有缓存"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "No cache statistics available"
+msgstr "暂无缓存统计数据"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Upstream Statistics"
+msgstr "上游统计"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Name"
+msgstr "名称"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Type"
+msgstr "类型"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Avg Response (ms)"
+msgstr "平均响应 (ms)"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Requests"
+msgstr "请求数"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Accepted"
+msgstr "采纳数"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Accept Rate"
+msgstr "采纳率"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Errors"
+msgstr "错误数"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Error Rate"
+msgstr "错误率"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "No upstream statistics available"
+msgstr "暂无上游统计数据"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "Are you sure you want to clear all real-time query logs and top rankings?"
+msgstr "确定要清空所有实时查询日志和排行榜吗？"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "MosDNS API is unreachable. Please ensure MosDNS is running and stats_api plugin is enabled."
+msgstr "无法访问 MosDNS API。请确保 MosDNS 正在运行且已启用 stats_api 插件。"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "确认刷新全部缓存？所有缓存的条目会被清空，累计统计不会重置。"
+msgstr "确认刷新全部缓存？所有缓存的条目会被清空，累计统计不会重置。"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "确认刷新缓存「%s」？该缓存的条目会被清空，累计统计不会重置。"
+msgstr "确认刷新缓存「%s」？该缓存的条目会被清空，累计统计不会重置。"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
+msgid "缓存已刷新: %s"
+msgstr "缓存已刷新: %s"
