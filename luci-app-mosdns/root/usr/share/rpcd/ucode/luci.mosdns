@@ -950,7 +950,7 @@ function parse_forward_metric_line(line, metric_name) {
 }
 
 // 从 /metrics 按 tag + upstream 聚合每个上游的累计指标。
-// 返回 { "组名|上游tag": { group, upstream, query_total, err_total, latency_sum, latency_count } }。
+// 返回 { "组名|上游tag": { group, upstream, query_total, winner_total, err_total, latency_sum, latency_count } }。
 // forward 插件只为配置了 tag 的上游注册指标；无 tag 时不产生 bucket。
 function get_forward_metrics() {
 	let buckets = {};
@@ -969,6 +969,7 @@ function get_forward_metrics() {
 					group: group,
 					upstream: upstream,
 					query_total: 0,
+					winner_total: 0,
 					err_total: 0,
 					latency_sum: 0,
 					latency_count: 0
@@ -978,11 +979,12 @@ function get_forward_metrics() {
 
 		let names = [
 			'mosdns_forward_query_total',
+			'mosdns_forward_winner_total',
 			'mosdns_forward_err_total',
 			'mosdns_forward_response_latency_millisecond_sum',
 			'mosdns_forward_response_latency_millisecond_count'
 		];
-		let fields = ['query_total', 'err_total', 'latency_sum', 'latency_count'];
+		let fields = ['query_total', 'winner_total', 'err_total', 'latency_sum', 'latency_count'];
 
 		let lines = split(res.stdout, /\n/);
 		for (let i = 0; i < length(lines); i++) {
@@ -1001,10 +1003,11 @@ function get_forward_metrics() {
 	}
 }
 
-// 上游 DNS 统计：混合口径。
-//   Requests / Accepted / Accept Rate → stats_collector 查询日志（最近滚动窗口，三者同源）；
-//   Avg Response / Errors / Error Rate → /metrics 累计计数器（按 tag 聚合，进程启动以来）。
-// 采纳率的分子分母必须同源，因此 Requests 不能改用 /metrics 的累计 query_total。
+// 上游 DNS 统计：全部取自 /metrics 累计计数器（按 tag 聚合，进程启动以来）。
+//   Requests = mosdns_forward_query_total（每次真实调用上游）
+//   Accepted = mosdns_forward_winner_total（最终采纳该上游响应，需 601 内核补丁）
+//   Accept Rate = Accepted / Requests（分子分母同源）
+// 旧内核无 winner_total 指标时 accepted / accept_rate 回退为 0。
 function get_upstream_stats() {
 	try {
 		let api = parse_mosdns_api();
@@ -1015,26 +1018,7 @@ function get_upstream_stats() {
 		if (length(groups) == 0)
 			return [];
 
-		// 1) 日志窗口：按物理地址聚合采纳数（最终胜出的上游）。
-		let res = exec_sys(`wget -q -O - -T 5 "http://127.0.0.1:${api.port}/plugins/stats_collector/api/v1/logs?limit=2000"`);
-		let accepted = {};
-		if (res.code === 0 && res.stdout) {
-			let log_data = parse_json_safe(res.stdout);
-			if (log_data && log_data.items) {
-				let items = log_data.items;
-				for (let i = 0; i < length(items); i++) {
-					let item = items[i];
-					let up = item?.upstream || '';
-					if (up == '' || up == 'cache')
-						continue;
-					if (accepted[up] == null)
-						accepted[up] = { count: 0 };
-					accepted[up].count++;
-				}
-			}
-		}
-
-		// 2) /metrics 累计 bucket：键为「插件组 tag|上游 tag」。
+		// /metrics 累计 bucket：键为「插件组 tag|上游 tag」。
 		let metrics = get_forward_metrics();
 
 		let result = [];
@@ -1043,25 +1027,18 @@ function get_upstream_stats() {
 			if (length(grp.upstreams) == 0)
 				continue;
 
-			// 并发组每次查询发给组内全部上游，请求数按组采纳总数推断。
-			let group_accepted = 0;
-			for (let j = 0; j < length(grp.upstreams); j++) {
-				let addr = grp.upstreams[j].addr;
-				if (accepted[addr] != null)
-					group_accepted += accepted[addr].count;
-			}
-
 			for (let j = 0; j < length(grp.upstreams); j++) {
 				let up = grp.upstreams[j];
 				let addr = up.addr;
-				let acc = accepted[addr] != null ? accepted[addr].count : 0;
-				let requests = (grp.concurrent > 1 && group_accepted > 0) ? group_accepted : acc;
-				let accept_rate = requests > 0 ? (acc * 100.0 / requests) : 0;
 
 				// 用配置里的 组名 + 上游 tag 取 /metrics；旧配置无上游 tag 时回退按物理地址匹配。
 				let mb = metrics[grp.tag + '|' + up.name];
 				if (mb == null && up.name == '')
 					mb = metrics[grp.tag + '|' + addr];
+
+				let requests = mb != null ? mb.query_total : 0;
+				let acc = mb != null ? mb.winner_total : 0;
+				let accept_rate = requests > 0 ? (acc * 100.0 / requests) : 0;
 
 				let avg_ms = (mb != null && mb.latency_count > 0) ? (mb.latency_sum * 1.0 / mb.latency_count) : 0;
 				let errors = mb != null ? mb.err_total : 0;
