@@ -1,0 +1,421 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WorkBuddy <workbuddy@local>
+Date: Wed, 9 Dec 2026 00:00:00 +0800
+Subject: [PATCH] custom: add HTTP API to query_set plugin
+
+Mount a chi router at /plugins/<tag>/ with flush/save/remove/show/status
+endpoints. All writes are serialized into the flush loop through a
+reply channel, so the loop is the only writer of the file: no map swap,
+no lock-free write from the API, and remove always rewrites the file so
+a deleted domain cannot come back after restart. show is read-only,
+sorts by hits by default and computes the remaining TTL on the fly;
+status exposes atomic expiry/eviction counters.
+---
+diff --git a/plugin/data_provider/query_set/query_set.go b/plugin/data_provider/query_set/query_set.go
+index 8691ffb..95f487e 100644
+--- a/plugin/data_provider/query_set/query_set.go
++++ b/plugin/data_provider/query_set/query_set.go
+@@ -5,9 +5,11 @@ package query_set
+ import (
+ 	"bufio"
+ 	"context"
++	"encoding/json"
+ 	"errors"
+ 	"fmt"
+ 	"hash/maphash"
++	"net/http"
+ 	"os"
+ 	"path/filepath"
+ 	"sort"
+@@ -23,6 +25,7 @@ import (
+ 	"github.com/IrineSistiana/mosdns/v5/pkg/query_context"
+ 	"github.com/IrineSistiana/mosdns/v5/plugin/data_provider"
+ 	"github.com/IrineSistiana/mosdns/v5/plugin/executable/sequence"
++	"github.com/go-chi/chi/v5"
+ 	"go.uber.org/zap"
+ )
+ 
+@@ -79,7 +82,12 @@ type Args struct {
+ }
+ 
+ func Init(bp *coremain.BP, args any) (any, error) {
+-	return NewQuerySet(bp.L(), args.(*Args))
++	s, err := NewQuerySet(bp.L(), args.(*Args))
++	if err != nil {
++		return nil, err
++	}
++	bp.RegAPI(s.Router())
++	return s, nil
+ }
+ 
+ // fileReg keeps the files that are in use, so that a typo in the config
+@@ -242,6 +250,16 @@ type QuerySet struct {
+ 	closeNotify chan struct{}
+ 	flushSignal chan struct{}
+ 	flushDone   chan struct{}
++
++	// writeReq serializes API write requests into the flush loop, so the
++	// flush loop is the only writer of the file. Each caller sends a
++	// buffered reply channel and waits for the result.
++	writeReq chan chan error
++
++	// Counters for status. Every lazy expiry, sweep expiry and eviction
++	// adds to exactly one of them.
++	expiredTotal atomic.Uint64
++	evictedTotal atomic.Uint64
+ }
+ 
+ // NewQuerySet creates the file if it does not exist, loads the domains
+@@ -294,6 +312,7 @@ func NewQuerySet(logger *zap.Logger, args *Args) (*QuerySet, error) {
+ 		closeNotify: make(chan struct{}),
+ 		flushSignal: make(chan struct{}, 1),
+ 		flushDone:   make(chan struct{}),
++		writeReq:    make(chan chan error),
+ 	}
+ 	if err := s.load(); err != nil {
+ 		releaseFile(file)
+@@ -328,6 +347,7 @@ func (s *QuerySet) Match(d string) (struct{}, bool) {
+ 	}
+ 	if isExpired(e, nowSecs(), s.ttl) {
+ 		if s.set.del(d) {
++			s.expiredTotal.Add(1)
+ 			s.markRewrite()
+ 		}
+ 		return struct{}{}, false
+@@ -422,7 +442,9 @@ func (s *QuerySet) makeRoomLocked(now uint32) {
+ 			}
+ 		})
+ 		for _, d := range expired {
+-			s.set.del(d)
++			if s.set.del(d) {
++				s.expiredTotal.Add(1)
++			}
+ 		}
+ 		if len(expired) > 0 {
+ 			s.needsRewrite = true
+@@ -445,7 +467,9 @@ func (s *QuerySet) makeRoomLocked(now uint32) {
+ 	})
+ 	sort.Slice(all, func(i, j int) bool { return all[i].last < all[j].last })
+ 	for i := 0; i < drop && i < len(all); i++ {
+-		s.set.del(all[i].d)
++		if s.set.del(all[i].d) {
++			s.evictedTotal.Add(1)
++		}
+ 	}
+ 	s.needsRewrite = true
+ }
+@@ -470,30 +494,49 @@ func (s *QuerySet) flushLoop() {
+ 	for {
+ 		select {
+ 		case <-ticker.C:
+-			s.flush()
++			_ = s.flush()
+ 		case <-s.flushSignal:
+-			s.flush()
++			_ = s.flush()
++		case reply := <-s.writeReq:
++			// The flush loop is the only writer of the file. API
++			// requests modify memory first, then queue here so the
++			// append and the rewrite can never interleave.
++			reply <- s.flush()
+ 		case <-s.closeNotify:
+-			s.flush()
++			_ = s.flush()
+ 			return
+ 		}
+ 	}
+ }
+ 
++// requestFlush queues a write to the flush loop and waits for the
++// result. It never writes the file from the caller's goroutine.
++func (s *QuerySet) requestFlush() error {
++	reply := make(chan error, 1)
++	select {
++	case s.writeReq <- reply:
++	case <-s.closeNotify:
++		return errors.New("query_set is closing")
++	}
++	return <-reply
++}
++
+ // flush appends the pending domains to the file. If the file is missing
+ // or its size changed, it is rebuilt from the set in memory. If a last
+ // timestamp was refreshed or entries expired, a full rewrite is done.
+-func (s *QuerySet) flush() {
++// It returns the write error so an API caller can report it.
++func (s *QuerySet) flush() error {
+ 	fi, err := os.Stat(s.file)
+ 	switch {
+ 	case err != nil && !os.IsNotExist(err):
+ 		s.logger.Warn("failed to stat file", zap.String("file", s.file), zap.Error(err))
+-		return
++		return err
+ 	case err != nil || fi.Size() != s.fileSize:
+ 		if err := s.write(); err != nil {
+ 			s.logger.Error("failed to rebuild file", zap.String("file", s.file), zap.Error(err))
++			return err
+ 		}
+-		return
++		return nil
+ 	}
+ 
+ 	s.mu.Lock()
+@@ -508,11 +551,12 @@ func (s *QuerySet) flush() {
+ 		// entries, so the append buffer can be dropped here.
+ 		if err := s.write(); err != nil {
+ 			s.logger.Error("failed to rewrite file", zap.String("file", s.file), zap.Error(err))
++			return err
+ 		}
+-		return
++		return nil
+ 	}
+ 	if len(buf) == 0 {
+-		return
++		return nil
+ 	}
+ 
+ 	if err := s.appendFile(buf); err != nil {
+@@ -521,7 +565,9 @@ func (s *QuerySet) flush() {
+ 		s.mu.Lock()
+ 		s.pending = append(buf, s.pending...)
+ 		s.mu.Unlock()
++		return err
+ 	}
++	return nil
+ }
+ 
+ // appendFile appends complete lines with one write.
+@@ -561,7 +607,9 @@ func (s *QuerySet) write() error {
+ 			}
+ 		})
+ 		for _, d := range expired {
+-			s.set.del(d)
++			if s.set.del(d) {
++				s.expiredTotal.Add(1)
++			}
+ 		}
+ 	}
+ 
+@@ -756,3 +804,220 @@ func normalizeDomain(fqdn string) (string, bool) {
+ 	}
+ 	return s, true
+ }
++
++// Router returns the API router of this instance. bp.RegAPI mounts it at
++// /plugins/<tag>/, so the endpoints are /plugins/<tag>/{flush,save,remove,show,status}.
++func (s *QuerySet) Router() *chi.Mux {
++	r := chi.NewRouter()
++	r.Post("/flush", s.handleFlush)
++	r.Post("/save", s.handleSave)
++	r.Post("/remove", s.handleRemove)
++	r.Get("/show", s.handleShow)
++	r.Get("/status", s.handleStatus)
++	return r
++}
++
++func compareInt64(a, b int64) int {
++	switch {
++	case a < b:
++		return -1
++	case a > b:
++		return 1
++	default:
++		return 0
++	}
++}
++
++func compareUint32(a, b uint32) int {
++	switch {
++	case a < b:
++		return -1
++	case a > b:
++		return 1
++	default:
++		return 0
++	}
++}
++
++func apiOK(w http.ResponseWriter, v map[string]any) {
++	v["ok"] = true
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(v)
++}
++
++func apiError(w http.ResponseWriter, code int, msg string) {
++	w.Header().Set("Content-Type", "application/json")
++	w.WriteHeader(code)
++	_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": msg})
++}
++
++// handleFlush clears the whole set in memory and rewrites an empty file.
++// The map pointer is kept: Match reads it without the QuerySet mutex.
++func (s *QuerySet) handleFlush(w http.ResponseWriter, req *http.Request) {
++	s.mu.Lock()
++	var domains []string
++	s.set.rangeDo(func(d string, _ domainEntry) {
++		domains = append(domains, d)
++	})
++	removed := 0
++	for _, d := range domains {
++		if s.set.del(d) {
++			removed++
++		}
++	}
++	s.needsRewrite = true
++	s.pending = nil
++	s.mu.Unlock()
++
++	if err := s.requestFlush(); err != nil {
++		apiError(w, http.StatusServiceUnavailable, err.Error())
++		return
++	}
++	apiOK(w, map[string]any{"removed": removed})
++}
++
++// handleSave flushes any pending changes without touching the set.
++func (s *QuerySet) handleSave(w http.ResponseWriter, req *http.Request) {
++	if err := s.requestFlush(); err != nil {
++		apiError(w, http.StatusServiceUnavailable, err.Error())
++		return
++	}
++	apiOK(w, map[string]any{})
++}
++
++// handleRemove drops one domain and rewrites the file immediately. A
++// memory-only delete would be loaded back from the file on restart.
++func (s *QuerySet) handleRemove(w http.ResponseWriter, req *http.Request) {
++	d, ok := normalizeDomain(req.URL.Query().Get("domain"))
++	if !ok {
++		apiError(w, http.StatusBadRequest, "invalid or missing domain")
++		return
++	}
++	s.mu.Lock()
++	deleted := s.set.del(d)
++	if deleted {
++		s.needsRewrite = true
++	}
++	s.mu.Unlock()
++
++	if deleted {
++		if err := s.requestFlush(); err != nil {
++			apiError(w, http.StatusServiceUnavailable, err.Error())
++			return
++		}
++	}
++	apiOK(w, map[string]any{"removed": deleted})
++}
++
++type apiEntry struct {
++	Domain       string `json:"domain"`
++	First        int64  `json:"first"`
++	Last         int64  `json:"last"`
++	Hits         uint32 `json:"hits"`
++	ExpiresAt    int64  `json:"expires_at"`
++	RemainingTTL int64  `json:"remaining_ttl"`
++}
++
++// handleShow lists live entries. It is read-only: expired entries are
++// filtered out but never deleted here, so a read can not trigger a write.
++// remaining_ttl is computed from last and ttl, not stored.
++func (s *QuerySet) handleShow(w http.ResponseWriter, req *http.Request) {
++	q := req.URL.Query()
++	limit, offset := 50, 0
++	if v, err := strconv.Atoi(q.Get("limit")); err == nil && v > 0 {
++		limit = v
++	}
++	if limit > 500 {
++		limit = 500
++	}
++	if v, err := strconv.Atoi(q.Get("offset")); err == nil && v >= 0 {
++		offset = v
++	}
++	sortBy := q.Get("sort")
++	switch sortBy {
++	case "hits", "last", "first", "domain":
++	default:
++		sortBy = "hits"
++	}
++	asc := q.Get("order") == "asc"
++
++	now := nowSecs()
++	entries := make([]apiEntry, 0)
++	s.set.rangeDo(func(d string, e domainEntry) {
++		if isExpired(e, now, s.ttl) {
++			return
++		}
++		item := apiEntry{
++			Domain: d,
++			First:  int64(e.first),
++			Last:   int64(e.last),
++			Hits:   e.hits,
++		}
++		if s.ttl > 0 {
++			item.ExpiresAt = int64(e.last) + int64(s.ttl)
++			item.RemainingTTL = item.ExpiresAt - int64(now)
++		} else {
++			item.ExpiresAt, item.RemainingTTL = -1, -1
++		}
++		entries = append(entries, item)
++	})
++	sort.Slice(entries, func(i, j int) bool {
++		cmp := 0
++		switch sortBy {
++		case "last":
++			cmp = compareInt64(entries[i].Last, entries[j].Last)
++		case "first":
++			cmp = compareInt64(entries[i].First, entries[j].First)
++		case "domain":
++			cmp = strings.Compare(entries[i].Domain, entries[j].Domain)
++		default:
++			cmp = compareUint32(entries[i].Hits, entries[j].Hits)
++			if cmp == 0 {
++				cmp = compareInt64(entries[i].Last, entries[j].Last)
++			}
++		}
++		if asc {
++			return cmp < 0
++		}
++		return cmp > 0
++	})
++
++	total := len(entries)
++	page := []apiEntry{}
++	if offset < total {
++		end := offset + limit
++		if end > total {
++			end = total
++		}
++		page = entries[offset:end]
++	}
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(map[string]any{
++		"total":   total,
++		"entries": page,
++	})
++}
++
++// handleStatus reports the set size, config and current write state.
++// All counters are atomic or read under s.mu, so it never blocks Match.
++func (s *QuerySet) handleStatus(w http.ResponseWriter, req *http.Request) {
++	s.mu.Lock()
++	pending := len(s.pending)
++	needsRewrite := s.needsRewrite
++	full := s.full
++	fileSize := s.fileSize
++	s.mu.Unlock()
++
++	apiOK(w, map[string]any{
++		"file":          s.file,
++		"ttl":           s.ttl,
++		"max_entries":   s.maxEntries,
++		"entries":       s.set.len(),
++		"pending_bytes": pending,
++		"needs_rewrite": needsRewrite,
++		"full":          full,
++		"file_size":     fileSize,
++		"expired_total": s.expiredTotal.Load(),
++		"evicted_total": s.evictedTotal.Load(),
++	})
++}
+-- 
+2.50.4
