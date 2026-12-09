@@ -85,6 +85,10 @@ const WHITELIST_FILE = '/etc/mosdns/rule/whitelist.txt';
 const BLOCKLIST_FILE = '/etc/mosdns/rule/blocklist.txt';
 let isUserPaused = false;       // 预留开关：标记用户是否手动暂停了自动刷新
 
+// 日志请求序号：定时轮询与筛选/搜索/翻页会并发拉取日志，慢请求晚返回时
+// 必须丢弃，否则会把旧筛选条件的结果盖到新结果上（表现为筛选状态来回跳）。
+let logsReqSeq = 0;
+
 let nodeStats;                  // 总览卡片容器
 let nodeCache;                  // 缓存统计表格容器
 let nodeUpstream;               // 上游统计表格容器
@@ -1302,7 +1306,9 @@ const pollScheduler = async () => {
 		];
 
 		const shouldRefreshLogs = (pageIdx === 0 && !searchVal && !isUserPaused);
+		let logSeq = 0;
 		if (shouldRefreshLogs) {
+			logSeq = ++logsReqSeq;
 			promises.push(callGetLogs(PAGE_SIZE, 0, '', filterVal));
 		}
 
@@ -1313,7 +1319,9 @@ const pollScheduler = async () => {
 		updateUpstreamStats(results[0]?.upstream_stats || []);
 		updateTopRankings(results[1]);
 
-		if (shouldRefreshLogs && results[3]) {
+		// 只接受最新发出的日志请求；用户切换筛选后，旧的轮询结果可能晚到，
+		// 若不过滤会把 "all" 的旧结果盖到 "blocked/cached" 新结果上。
+		if (shouldRefreshLogs && results[3] && logSeq === logsReqSeq) {
 			const json = JSON.stringify(results[3]);
 			if (json !== lastLogsJson) {
 				lastLogsJson = json;
@@ -1327,12 +1335,17 @@ const pollScheduler = async () => {
 
 // 手动按当前 pageIdx/searchVal/filterVal 重新拉取日志（翻页、搜索、过滤、跳页时调用）
 const refreshLogs = async () => {
+	const seq = ++logsReqSeq;
 	try {
 		const logs = await callGetLogs(PAGE_SIZE, pageIdx * PAGE_SIZE, searchVal, filterVal);
+		if (seq !== logsReqSeq)
+			return;
 		lastLogsJson = JSON.stringify(logs || {});
 		dom.content(nodeLogs, renderLogsTable(logs));
 		updateLiveStatusBadge();
 	} catch (e) {
+		if (seq !== logsReqSeq)
+			return;
 		ui.addNotification(null, E('p', [_('Failed to update query logs: '), e.message]), 'error');
 	}
 };
