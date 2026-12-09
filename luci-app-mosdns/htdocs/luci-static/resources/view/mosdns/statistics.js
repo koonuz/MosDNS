@@ -708,13 +708,14 @@ const renderCacheStats = cacheStats => {
 		const expired = Math.min(hitTotal, Math.max(0, Number(cache.lazy_hit_total) || 0));
 		const normalHits = hitTotal - expired;
 		const entries = Math.max(0, Number(cache.cache_size) || 0);
-		const nameClass = isTotal ? 'mosdns-badge badge-teal' : 'mosdns-badge badge-primary';
 
 		const flushLabel = _('刷新缓存');
 		const flushTag = isTotal ? null : (cache.tag || '');
 
 		return E('tr', isTotal ? { class: 'cache-total-row' } : {}, [
-			E('td', {}, E('span', { class: nameClass }, cache.tag || '-')),
+			E('td', {}, isTotal
+				? cache.tag || '-'
+				: E('span', { class: 'mosdns-badge badge-primary' }, cache.tag || '-')),
 			E('td', {}, total.toLocaleString()),
 			E('td', {}, normalHits.toLocaleString()),
 			E('td', {}, expired.toLocaleString()),
@@ -730,7 +731,7 @@ const renderCacheStats = cacheStats => {
 
 	const header = E('tr', {}, [
 		E('th', {}, _('Cache Name')),
-		E('th', {}, _('Total Requests')),
+		E('th', {}, _('Requests')),
 		E('th', {}, _('Cache Hits')),
 		E('th', {}, _('Expired Hits')),
 		E('th', {}, _('Cache Hit Rate')),

@@ -987,7 +987,7 @@ msgstr "暂无缓存统计数据"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
 msgid "Upstream Statistics"
-msgstr "上游统计"
+msgstr "上游 DNS 统计"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
 msgid "Name"
@@ -1015,11 +1015,11 @@ msgstr "采纳率"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
 msgid "Errors"
-msgstr "错误数"
+msgstr "出错数"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
 msgid "Error Rate"
-msgstr "错误率"
+msgstr "出错率"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
 msgid "No upstream statistics available"
