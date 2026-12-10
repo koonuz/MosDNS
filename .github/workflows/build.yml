@@ -1,4 +1,4 @@
-name: Build mosdns + luci-app (ImmortalWrt 25.12.2 apk)
+name: Build mosdns + luci-app (ImmortalWrt 25.12.2, dual arch)
 
 on:
   workflow_dispatch:
@@ -9,15 +9,29 @@ on:
         type: boolean
 
 env:
-  SDK_URL: https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/immortalwrt-sdk-25.12.2-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst
-  CACHE_KEY: immortalwrt-sdk-25.12.2-ramips-mt7621-v1
+  RELEASE_VER: 25.12.2
+  GCC_VER: gcc-14.3.0
 
 permissions:
   contents: write
 
 jobs:
   build:
+    name: Build ${{ matrix.arch }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # mipsel_24kc  -> ramips/mt7621 (原目标)
+          - target: ramips/mt7621
+            sdk: ramips-mt7621
+            arch: mipsel_24kc
+          # aarch64_cortex-a53 -> mediatek/mt7622 (ARCH=aarch64, CPU_TYPE=cortex-a53)
+          - target: mediatek/mt7622
+            sdk: mediatek-mt7622
+            arch: aarch64_cortex-a53
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,6 +43,7 @@ jobs:
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             python3-setuptools python3-pip python3-dev rsync swig unzip zlib1g-dev file wget zstd
 
+      # 缓存按 arch 隔离：两套 SDK 的 dl/staging_dir/build_dir 互不覆盖
       - name: Restore build cache (dl / staging_dir / build_dir)
         uses: actions/cache@v4
         with:
@@ -37,11 +52,14 @@ jobs:
             sdk/staging_dir
             sdk/build_dir
             sdk/tmp
-          key: ${{ env.CACHE_KEY }}
-          restore-keys: ${{ env.CACHE_KEY }}
+          key: immortalwrt-sdk-${{ env.RELEASE_VER }}-${{ matrix.arch }}-v1
+          restore-keys: immortalwrt-sdk-${{ env.RELEASE_VER }}-${{ matrix.arch }}-
 
       - name: Download and extract SDK
         run: |
+          SDK_FILE="immortalwrt-sdk-${RELEASE_VER}-${{ matrix.sdk }}_${GCC_VER}_musl.Linux-x86_64.tar.zst"
+          SDK_URL="https://downloads.immortalwrt.org/releases/${RELEASE_VER}/targets/${{ matrix.target }}/${SDK_FILE}"
+          echo "SDK_URL=$SDK_URL"
           # 缓存恢复可能已预创建 sdk/（装着 dl/staging_dir 等），必须合并而非改名
           mkdir -p sdk
           wget -q -O sdk.tar.zst "$SDK_URL"
@@ -49,7 +67,7 @@ jobs:
           rsync -a immortalwrt-sdk-*/ sdk/
           rm -rf immortalwrt-sdk-*
           # SDK 压缩包不带 .config（由下一步的 make defconfig 现场生成），只查关键脚本
-          ls sdk/scripts/feeds sdk/include/toplevel.mk >/dev/null && echo "SDK 就绪"
+          ls sdk/scripts/feeds sdk/include/toplevel.mk >/dev/null && echo "SDK 就绪 (${{ matrix.arch }})"
 
       - name: Prepare feeds and copy packages
         run: |
@@ -84,6 +102,8 @@ jobs:
           grep '^CONFIG_PACKAGE_uboot' .config | head -10 || echo "(uboot 未被选中)"
           echo "=== 诊断：mosdns/luci 选中状态 ==="
           grep '^CONFIG_PACKAGE_mosdns=\|^CONFIG_PACKAGE_luci-app-mosdns=\|^CONFIG_PACKAGE_luci-i18n-mosdns-zh-cn=\|^CONFIG_PACKAGE_golang=' .config
+          echo "=== 诊断：目标架构 ==="
+          grep '^CONFIG_TARGET_ARCH_PACKAGES=' .config | head -1
 
       - name: Patch host python setuptools
         run: |
@@ -129,38 +149,64 @@ jobs:
             \( -name "mosdns-*.apk" -o -name "luci-app-mosdns-*.apk" \
                -o -name "luci-i18n-mosdns-zh-cn-*.apk" \) \
             -exec cp {} output/ \;
-          echo "=== collected ==="
+          echo "=== collected (${{ matrix.arch }}) ==="
           ls -lh output/
+          # 断言：必须收到 mosdns 本架构的包，否则失败（防止静默出空包）
+          ls output/mosdns-*-${{ matrix.arch }}.apk >/dev/null \
+            || { echo "::error::未找到 ${{ matrix.arch }} 的 mosdns APK"; exit 1; }
 
-      - name: Build release tag and tar.gz bundle
+      - name: Build tar.gz bundle
+        run: |
+          tar -czf "mosdns-suite-${{ matrix.arch }}.tar.gz" -C output \
+            $(find output -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | sort)
+          echo "=== bundle ==="
+          ls -lh *.tar.gz
+
+      # artifact 名字带 arch，两个 job 的产物互不覆盖
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mosdns-${{ matrix.arch }}
+          path: |
+            output/*.apk
+            mosdns-suite-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  # 汇总两个架构的产物，统一发一个 release（避免 matrix 里两个 job 抢同一 tag）
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Build release tag
         id: release_meta
         run: |
           TAG="mosdns-$(date -u +%Y%m%d)-${GITHUB_SHA::7}-r${GITHUB_RUN_NUMBER}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u '+%Y-%m-%d %H:%M UTC')" >> "$GITHUB_OUTPUT"
-          tar -czf "output/${TAG}.tar.gz" -C output \
-            $(find output -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | sort)
-          echo "=== bundle ==="
-          ls -lh output/
-
-      - name: Upload Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: mosdns-suite-25.12-apk
-          path: output/*
+          echo "=== dist ==="
+          ls -lh dist/
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_meta.outputs.tag }}
-          name: MosDNS Suite ${{ steps.release_meta.outputs.tag }}
+          name: MosDNS Suite ${{ steps.release_meta.outputs.tag }} (dual arch)
           target_commitish: ${{ github.sha }}
           body: |
             自动构建自 commit `${{ github.sha }}`（${{ steps.release_meta.outputs.date }}）。
-            包含 mosdns / luci-app-mosdns / luci-i18n-mosdns-zh-cn 三个 APK 及打包 tar.gz。
+
+            包含两个架构的 mosdns / luci-app-mosdns / luci-i18n-mosdns-zh-cn APK，以及各自的 tar.gz bundle：
+            - mipsel_24kc（ramips/mt7621）
+            - aarch64_cortex-a53（mediatek/mt7622）
           files: |
-            output/*.apk
-            output/*.tar.gz
+            dist/*.apk
+            dist/*.tar.gz
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
