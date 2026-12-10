@@ -276,7 +276,9 @@ return view.extend({
 			}
 		}, 600);
 		// 【配置编辑器】直接读写 /etc/mosdns/config_custom.yaml;
-		// write 时取 CodeMirror 的当前内容, 有变化才写盘, 写完重启 mosdns 并刷新页面。
+		// write 时取 CodeMirror 的当前内容, 有变化才写盘并重启 mosdns。
+		// 注意: 这里绝不能 window.location.reload() —— write 在 Map.save() 的 parse
+		// 阶段执行, 早于 uci.save(), 中途 reload 会打断 UCI 提交, 导致 enabled 等勾选丢失。
 		o = s.option(
 			form.TextValue,
 			'_custom',
@@ -298,7 +300,6 @@ return view.extend({
 				return fs
 					.write('/etc/mosdns/config_custom.yaml', editorContent.trim().replace(/\r\n/g, '\n') + '\n')
 					.then(i => fs.exec('/etc/init.d/mosdns', ['restart']))
-					.then(() => window.location.reload())
 					.catch(e => {
 						ui.addTimeLimitedNotification(null, E('p', _('Unable to save contents: %s').format(e.message)), 5000);
 					});
