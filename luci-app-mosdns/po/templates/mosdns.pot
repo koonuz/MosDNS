@@ -706,8 +706,13 @@ msgstr ""
 msgid "临时空间"
 msgstr ""
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
 #: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:22
 msgid "内核管理"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:190
+msgid "数据面板"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:343

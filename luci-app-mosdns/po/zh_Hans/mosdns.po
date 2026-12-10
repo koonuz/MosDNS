@@ -720,9 +720,14 @@ msgstr "上传完成, 开始校验安装"
 msgid "临时空间"
 msgstr "临时空间"
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
 #: luci-app-mosdns/root/usr/share/luci/menu.d/luci-app-mosdns.json:22
 msgid "内核管理"
 msgstr "内核管理"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:190
+msgid "数据面板"
+msgstr "数据面板"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:343
 msgid "内核已删除"

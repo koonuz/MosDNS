@@ -22,10 +22,6 @@ const callServiceList = rpc.declare({ object: 'service', method: 'list', params:
 const callMosdns = rpc.declare({ object: 'luci.mosdns', method: 'get_version', expect: { '': {} } });
 // 刷新缓存: 调用 mosdns API 的 cache flush 端点(状态区「刷新缓存」按钮)
 const callFlushCache = rpc.declare({ object: 'luci.mosdns', method: 'flush_cache', expect: { '': {} } });
-// 检查核心更新 / 读取更新日志(状态区「检查更新」「更新日志」按钮)
-const callStartUpdate = rpc.declare({ object: 'luci.mosdns', method: 'start_update' });
-const callGetUpdateLog = rpc.declare({ object: 'luci.mosdns', method: 'get_update_log', expect: { '': {} } });
-
 // 从 service list 结果中解析 mosdns 运行状态; 取不到时静默返回 false
 function isServiceRunning(res) {
 	let running = false;
@@ -87,34 +83,9 @@ function doFlushCache(btn) {
 			notify(_('刷新缓存失败: %s').format(e.message), 'error');
 		});
 }
-// 检查核心更新: 启动后台更新脚本, 仅提示不自动重启(需用户自行决定何时重启)
-function doUpdate(btn) {
-	if (btn) btn.disabled = true;
-	return L.resolveDefault(callStartUpdate(), {})
-		.then(res => {
-			if (btn) btn.disabled = false;
-			if (res && (res.success === false || res.error)) {
-				notify(res.error || _('检查更新失败'), 'error');
-				return;
-			}
-			notify(_('已开始后台检查更新, 可点「更新日志」查看进度'), 'info');
-		})
-		.catch(e => {
-			if (btn) btn.disabled = false;
-			notify(_('检查更新失败: %s').format(e.message), 'error');
-		});
-}
-// 显示核心更新日志
-function showUpdateLog() {
-	return L.resolveDefault(callGetUpdateLog(), {})
-		.then(res => {
-			ui.showModal(
-				_('更新日志'),
-				E('pre', { style: 'background:#1e1e28;color:#ccc;padding:10px;border-radius:6px;max-height:320px;overflow:auto;white-space:pre-wrap' },
-					(res && res.log) || _('暂无更新日志'))
-			);
-		})
-		.catch(e => notify(_('读取更新日志失败: %s').format(e.message), 'error'));
+// 跳转: 在 LuCI 内部导航到指定视图(生成含 scriptname 的完整 URL, 兼容非根路径部署)
+function gotoView(path) {
+	window.location.href = L.url('admin', 'services', 'mosdns', path);
 }
 // 按需加载 CodeMirror5 与 js-yaml 静态资源, 供配置编辑器使用; render 中调用一次
 async function loadCodeMirrorResources() {
@@ -210,14 +181,14 @@ return view.extend({
 		o.inputtitle = _('重启服务');
 		o.onclick = ev => serviceAction(ev && ev.currentTarget, 'restart', _('重启'));
 
-		o = s.option(form.Button, '_check_update');
+		o = s.option(form.Button, '_core_manager');
 		o.inputstyle = 'positive';
-		o.inputtitle = _('检查更新');
-		o.onclick = ev => doUpdate(ev && ev.currentTarget);
+		o.inputtitle = _('内核管理');
+		o.onclick = () => gotoView('core');
 
-		o = s.option(form.Button, '_update_log');
-		o.inputtitle = _('更新日志');
-		o.onclick = () => showUpdateLog();
+		o = s.option(form.Button, '_data_panel');
+		o.inputtitle = _('数据面板');
+		o.onclick = () => gotoView('statistics');
 
 		loadCodeMirrorResources();
 
