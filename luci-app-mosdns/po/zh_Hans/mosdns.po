@@ -31,41 +31,25 @@ msgstr "添加到黑名单"
 msgid "Add to Whitelist"
 msgstr "添加到白名单"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:59
-msgid ""
-"Added domain names always permit resolution using 'local DNS' with the "
-"highest priority (one domain per line, supports domain matching rules)."
-msgstr ""
-"加入的域名始终允许使用 “本地 DNS” 进行解析，且优先级最高（每个域名一行，支持"
-"域名匹配规则）"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:70
+msgid "此列表中的域名会始终使用 本地DNS / 国内DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；"
+msgstr "此列表中的域名会始终使用 本地DNS / 国内DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:77
-msgid ""
-"Added domain names will always use 'Local DNS' for resolution, with a forced "
-"TTL of 5 seconds, and results will not be cached (one domain per line, "
-"supports domain matching rules)."
-msgstr ""
-"加入的域名始终使用 “本地 DNS” 进行解析，并且强制 TTL 5 秒，解析结果不会进入缓"
-"存（每个域名一行，支持域名匹配规则）"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:116
+msgid "此列表中的域名适合动态域名解析场景，支持 full:, domain: 等规则格式，建议解析结果不进入缓存。"
+msgstr "此列表中的域名适合动态域名解析场景，支持 full:, domain: 等规则格式，建议解析结果不进入缓存。"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:71
-msgid ""
-"Added domain names will always use 'Remote DNS' for resolution (one domain "
-"per line, supports domain matching rules)."
-msgstr ""
-"加入的域名始终使用 “远程 DNS” 进行解析（每个域名一行，支持域名匹配规则）"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:76
+msgid "此列表中的域名会始终使用 远端DNS / 国外DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；"
+msgstr "此列表中的域名会始终使用 远端DNS / 国外DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:65
-msgid ""
-"Added domain names will block DNS resolution (one domain per line, supports "
-"domain matching rules)."
-msgstr "加入的域名将屏蔽 DNS 解析（每个域名一行，支持域名匹配规则）"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:82
+msgid "此列表中的域名会被DNS屏蔽解析。支持 full:, domain:, keyword:, regexp: 等规则格式。"
+msgstr "此列表中的域名会被DNS屏蔽解析。支持 full:, domain:, keyword:, regexp: 等规则格式。"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:95
-msgid ""
-"Added domain names will block PTR requests (one domain per line, supports "
-"domain matching rules)."
-msgstr "加入的域名将阻止 PTR 请求（每个域名一行，支持域名匹配规则）"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:94
+msgid "此列表中为PTR请求记录（反向 DNS 查询），一般是：.in-addr.arpa 、.ip6.arpa 、*.arpa ，支持 full:, domain: 等规则格式"
+msgstr "此列表中为PTR请求记录（反向 DNS 查询），一般是：.in-addr.arpa 、.ip6.arpa 、*.arpa ，支持 full:, domain: 等规则格式"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1088
 msgid "All Queries"
@@ -165,12 +149,9 @@ msgstr "确认"
 msgid "Custom Config"
 msgstr "自定义"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:83
-msgid ""
-"Custom Hosts rewrite, for example: baidu.com 10.0.0.1 (one rule per line, "
-"supports domain matching rules)."
-msgstr ""
-"自定义 Hosts 重写，如：baidu.com 10.0.0.1（每个规则一行，支持域名匹配规则）"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:88
+msgid "此列表规则仅支持：域名在前、IP在后，支持一行多个IP，支持IPv6，如：dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888"
+msgstr "此列表规则仅支持：域名在前、IP在后，支持一行多个IP，支持IPv6，如：dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:75
 msgid "DDNS Lists"
@@ -350,13 +331,9 @@ msgstr "实时查询日志"
 msgid "Redirect"
 msgstr "重定向"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:89
-msgid ""
-"Redirecting requests for domain names. Request domain A, but return records "
-"for domain B, for example: baidu.com qq.com (one rule per line)."
-msgstr ""
-"重定向请求的域名。请求域名 A，但返回域名 B 的记录，如：baidu.com qq.com（每个"
-"规则一行）"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:122
+msgid "填写格式：< 域名 >  < IP / 域名 >。例如：example.com 1.2.3.4 或 example.com test.com。支持 full:, domain: 等规则格式"
+msgstr "填写格式：< 域名 >  < IP / 域名 >。例如：example.com 1.2.3.4 或 example.com test.com。支持 full:, domain: 等规则格式"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/logs.js:75
 msgid "Refresh every %s seconds."

@@ -67,31 +67,31 @@ return view.extend({
 				name: 'whitelist',
 				title: _('White Lists'),
 				file: '/etc/mosdns/rule/whitelist.txt',
-				desc: red(_("Added domain names always permit resolution using 'local DNS' with the highest priority (one domain per line, supports domain matching rules)."))
+				desc: red(_('此列表中的域名会始终使用 本地DNS / 国内DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；'))
 			},
 			{
 				name: 'greylist',
 				title: _('Grey Lists'),
 				file: '/etc/mosdns/rule/greylist.txt',
-				desc: red(_("Added domain names will always use 'Remote DNS' for resolution (one domain per line, supports domain matching rules)."))
+				desc: red(_('此列表中的域名会始终使用 远端DNS / 国外DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；'))
 			},
 			{
 				name: 'blocklist',
 				title: _('Block Lists'),
 				file: '/etc/mosdns/rule/blocklist.txt',
-				desc: red(_('Added domain names will block DNS resolution (one domain per line, supports domain matching rules).'))
+				desc: red(_('此列表中的域名会被DNS屏蔽解析。支持 full:, domain:, keyword:, regexp: 等规则格式。'))
 			},
 			{
 				name: 'hostslist',
 				title: _('Hosts'),
 				file: '/etc/mosdns/rule/hosts.txt',
-				desc: red(_('Custom Hosts rewrite, for example: baidu.com 10.0.0.1 (one rule per line, supports domain matching rules).'))
+				desc: red(_('此列表规则仅支持：域名在前、IP在后，支持一行多个IP，支持IPv6，如：dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888'))
 			},
 			{
 				name: 'localptrlist',
 				title: _('PTR 列表'),
 				file: '/etc/mosdns/rule/ptr_list.txt',
-				desc: red(_('Added domain names will block PTR requests (one domain per line, supports domain matching rules).'))
+				desc: red(_('此列表中为PTR请求记录（反向 DNS 查询），一般是：.in-addr.arpa 、.ip6.arpa 、*.arpa ，支持 full:, domain: 等规则格式'))
 			},
 			{
 				name: 'autolearndirect',
@@ -113,13 +113,13 @@ return view.extend({
 				name: 'ddnslist',
 				title: _('DDNS Lists'),
 				file: '/etc/mosdns/rule/ddnslist.txt',
-				desc: red(_("Added domain names will always use 'Local DNS' for resolution, with a forced TTL of 5 seconds, and results will not be cached (one domain per line, supports domain matching rules)."))
+				desc: red(_('此列表中的域名适合动态域名解析场景，支持 full:, domain: 等规则格式，建议解析结果不进入缓存。'))
 			},
 			{
 				name: 'redirectlist',
 				title: _('Redirect'),
 				file: '/etc/mosdns/rule/redirect.txt',
-				desc: red(_('Redirecting requests for domain names. Request domain A, but return records for domain B, for example: baidu.com qq.com (one rule per line).'))
+				desc: red(_('填写格式：< 域名 >  < IP / 域名 >。例如：example.com 1.2.3.4 或 example.com test.com。支持 full:, domain: 等规则格式'))
 			}
 		];
 
