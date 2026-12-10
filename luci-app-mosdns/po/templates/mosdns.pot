@@ -1012,3 +1012,59 @@ msgstr ""
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
 msgid "缓存已刷新: %s"
 msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "此文件由 MosDNS 配置引用，位于 /etc/mosdns/rule/ 目录。请在 config_custom.yaml 中确认其用途后编辑；修改后需重启 MosDNS 生效。"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "规则文件显示管理"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "可通过管理页对规则文件进行排序展示/隐藏"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "勾选要在此页面显示的规则文件；取消勾选后该文件不再显示为标签页（文件本身不会被删除）。"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "选择在本页显示的规则文件标签"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "%s 行"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "无显示的规则文件"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "请点击上方的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "显示"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "Tab名称"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "顺序"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "上移"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "下移"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
+msgid "勾选要显示的规则文件；可自定义 Tab 名称、拖动或用上下图标调整顺序（顺序即 Tab 从左到右）。"
+msgstr ""

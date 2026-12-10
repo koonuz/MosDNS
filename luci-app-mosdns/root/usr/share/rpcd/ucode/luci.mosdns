@@ -234,6 +234,13 @@ function shell_quote(s) {
 	return "'" + replace(sprintf('%s', s), /'/g, "'\\''") + "'";
 }
 
+// 统计规则文件的有效规则行数: 忽略空行与以 # 开头的注释行。
+// 不用 wc -l, 因为它会把注释/空行算进去, 且文件末尾无换行时少算一行。
+function count_rule_lines(path) {
+	let c = exec_sys("awk '/^[[:space:]]*($|#)/{next} {n++} END{print n+0}' " + shell_quote(path));
+	return (c.code === 0) ? (int(c.stdout) || 0) : 0;
+}
+
 // 当前内核信息: 版本、大小、架构、运行状态、是否有备份、磁盘空间
 function core_read_info() {
 	let st = stat(CORE_BIN);
@@ -614,6 +621,118 @@ function valid_file_name(f) {
 	return f && match(f, /^[A-Za-z0-9][A-Za-z0-9._-]*$/) != null;
 }
 
+// ---- 规则页文件显示管理 ----
+// 每个规则行(显示开关/自定义 Tab 名称/顺序)存 UCI anonymous section: mosdns.@rule_tab[]
+// 字段: file(文件名) name(自定义 Tab 名, 空则默认取去掉后缀的文件名) visible(0/1)
+// section 的固有顺序即规则行从上到下、Tab 从左到右的顺序。
+// 首次使用(无 rule_tab 数据)时, 仅默认 5 个基础表可见并按此顺序排在最前。
+const RULE_TAB_SECTION = 'rule_tab';
+const DEFAULT_RULE_VISIBLE = [
+	'whitelist.txt', 'greylist.txt', 'blocklist.txt', 'ptr_list.txt', 'hosts.txt'
+];
+
+// 默认 Tab 名 = 文件名去掉 .txt 后缀。
+function default_tab_name(file) {
+	return replace(file, /\.txt$/, '');
+}
+
+// 读取已保存的 rule_tab 配置, 返回按 section 固有顺序排列的数组。
+// 直接取 cursor: 本函数定义位置早于 uci_cursor_mosdns, ucode 无函数提升。
+function load_rule_tabs() {
+	let arr = [];
+	let c = cursor();
+	c.load('mosdns');
+	c.foreach('mosdns', RULE_TAB_SECTION, function (s) {
+		let file = s.file || '';
+		if (file == '')
+			return;
+		push(arr, {
+			file: file,
+			name: s.name || '',
+			visible: (s.visible == '1' || s.visible === true)
+		});
+	});
+	return arr;
+}
+
+// 列出规则目录下所有规则 .txt 文件, 与已保存配置合并:
+// 已保存的按保存顺序在前, 目录中新增的未保存文件追加到末尾(默认隐藏)。
+function list_rule_dir_files() {
+	// 1. 扫描目录里的全部 .txt 文件名
+	let dirFiles = [];
+	let r = exec_sys('ls -1 ' + RULE_DIR + '/*.txt 2>/dev/null');
+	if (r.code === 0 && r.stdout != '') {
+		let lines = split(r.stdout, /\n/);
+		for (let i = 0; i < length(lines); i++) {
+			let full = replace(lines[i], /^\s+|\s+$/g, '');
+			if (full == '')
+				continue;
+			let parts = split(full, '/');
+			let name = parts[length(parts) - 1];
+			if (!valid_file_name(name))
+				continue;
+			push(dirFiles, name);
+		}
+	}
+
+	let saved = load_rule_tabs();
+	let firstTime = (length(saved) == 0);
+	let out = [];
+	let used = {};
+
+	// 构造单行的辅助逻辑: 取行数/mtime, 决定 tabName 与 visible
+	let make_entry = function (file, name, visible) {
+		let full = RULE_DIR + '/' + file;
+		let st = stat(full);
+		return {
+			name: file,
+			tabName: (name && name != '') ? name : default_tab_name(file),
+			lines: count_rule_lines(full),
+			mtime: st ? st.mtime : 0,
+			visible: !!visible
+		};
+	};
+
+	// 2. 已保存配置: 按保存顺序, 仅保留目录中仍存在的文件
+	for (let i = 0; i < length(saved); i++) {
+		let s = saved[i];
+		if (index(dirFiles, s.file) < 0 || used[s.file])
+			continue;
+		used[s.file] = true;
+		push(out, make_entry(s.file, s.name, s.visible));
+	}
+
+	// 3. 未保存过的新文件追加到末尾; 首次使用时默认 5 个基础表可见
+	for (let i = 0; i < length(dirFiles); i++) {
+		let name = dirFiles[i];
+		if (used[name])
+			continue;
+		used[name] = true;
+		let vis = firstTime && (index(DEFAULT_RULE_VISIBLE, name) >= 0);
+		push(out, make_entry(name, '', vis));
+	}
+
+	// 4. 首次使用时按 DEFAULT_RULE_VISIBLE 顺序重排(默认项在前, 其余按目录顺序)
+	if (firstTime) {
+		let ordered = [];
+		for (let i = 0; i < length(DEFAULT_RULE_VISIBLE); i++) {
+			for (let j = 0; j < length(out); j++) {
+				if (out[j].name == DEFAULT_RULE_VISIBLE[i]) {
+					push(ordered, out[j]);
+					break;
+				}
+			}
+		}
+		for (let j = 0; j < length(out); j++) {
+			if (index(DEFAULT_RULE_VISIBLE, out[j].name) < 0)
+				push(ordered, out[j]);
+		}
+		out = ordered;
+	}
+
+	return out;
+}
+
 function valid_url(u) {
 	return u == '' || match(u, /^https?:\/\/[A-Za-z0-9._\/~%?=&:+-]+$/) != null;
 }
@@ -681,10 +800,7 @@ function rule_stats(rule) {
 	let s = stat(path);
 	let res = { exists: s ? true : false, mtime: s ? s.mtime : 0, count: 0 };
 	if (s) {
-		let c = exec_sys(`wc -l < "${path}"`);
-		if (c.code === 0) {
-			res.count = int(c.stdout) || 0;
-		}
+		res.count = count_rule_lines(path);
 	}
 	return res;
 }
@@ -1388,6 +1504,63 @@ const methods = {
 				} else {
 					return { error: 'Log file path could not be determined.' };
 				}
+			} catch (e) {
+				return { error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 规则页「显示管理」: 列出目录下全部规则文件 + 各自可见性
+	rule_files: {
+		call: function() {
+			try {
+				return { files: list_rule_dir_files() };
+			} catch (e) {
+				return { error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 保存规则行的显示开关/自定义 Tab 名/顺序。
+	// tabs: [{ name: 文件名, tabName: 自定义名, visible: bool }, ...], 数组顺序即排序。
+	rule_tabs_save: {
+		args: { tabs: [] },
+		call: function(request) {
+			try {
+				let arr = request?.args?.tabs;
+				if (type(arr) != 'array')
+					return { error: '无效的规则列表' };
+
+				// 先全部校验, 再写盘, 避免写一半失败留下脏数据
+				let names = [];
+				for (let i = 0; i < length(arr); i++) {
+					let t = arr[i];
+					let file = t?.name || '';
+					if (!valid_file_name(file))
+						return { error: '无效的文件名: ' + sprintf('%s', file) };
+					if (index(names, file) >= 0)
+						return { error: '重复的文件名: ' + file };
+					push(names, file);
+				}
+
+				let c = uci_cursor_mosdns();
+				// 删除所有旧 rule_tab section, 再按传入顺序重建
+				let sids = [];
+				c.foreach('mosdns', RULE_TAB_SECTION, function(s) {
+					push(sids, s['.name']);
+				});
+				for (let i = 0; i < length(sids); i++)
+					c.delete('mosdns', sids[i]);
+				for (let i = 0; i < length(arr); i++) {
+					let t = arr[i];
+					let sid = c.add('mosdns', RULE_TAB_SECTION);
+					c.set('mosdns', sid, 'file', t.name);
+					c.set('mosdns', sid, 'name', t.tabName || '');
+					c.set('mosdns', sid, 'visible', (t.visible === true || t.visible == '1') ? '1' : '0');
+				}
+				c.save('mosdns');
+				c.commit('mosdns');
+				return { success: true, count: length(arr) };
 			} catch (e) {
 				return { error: sprintf('%s', e) };
 			}

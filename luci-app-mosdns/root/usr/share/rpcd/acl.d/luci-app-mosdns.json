@@ -32,6 +32,7 @@
 					"get_update_log",
 					"get_version",
 					"print_log",
+					"rule_files",
 					"rule_list",
 					"rule_update_log",
 					"start_update"
@@ -63,7 +64,8 @@
 					"rule_auto_update",
 					"rule_delete",
 					"rule_save",
-					"rule_update"
+					"rule_update",
+					"rule_tabs_save"
 				]
 			},
 			"uci": [ "mosdns" ]
