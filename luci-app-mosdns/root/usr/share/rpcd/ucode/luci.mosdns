@@ -202,6 +202,63 @@ function parse_json_safe(str) {
 	}
 }
 
+// 扫描 config_custom.yaml 中所有 type: query_set 的插件，返回
+// [{ tag, file, ttl }, ...]。按缩进层级区分插件级 "- tag:"（缩进较浅）与
+// args 内部字段：遇到新的 "- tag:" 时结算上一个候选块；只有紧跟其后的
+// 块内出现 "type: query_set" 才认定为 query_set 插件。
+function get_query_set_plugins() {
+	let content = read_mosdns_config();
+	if (!content)
+		return [];
+
+	let lines = split(content, /\n/);
+	let plugins = [];
+	let cur = null;
+	for (let i = 0; i < length(lines); i++) {
+		let line = lines[i];
+		if (match(line, /^\s*#/))
+			continue;
+
+		// 插件级 "- tag:"：结算上一块，开始新候选
+		let tm = match(line, /^(\s*)-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
+		if (tm) {
+			if (cur && cur.isQuerySet)
+				push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
+			cur = { tag: tm[2], indent: length(tm[1]), isQuerySet: false, file: '', ttl: null };
+			continue;
+		}
+		if (!cur)
+			continue;
+
+		// 顶层新段（无缩进的非注释行）：结算并停止
+		if (match(line, /^[^[:space:]#]/)) {
+			if (cur.isQuerySet)
+				push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
+			cur = null;
+			continue;
+		}
+
+		if (match(line, /^\s*type:\s*query_set\s*$/)) {
+			cur.isQuerySet = true;
+			continue;
+		}
+		let fm = match(line, /^\s*file:\s*(.+)$/);
+		if (fm && cur.file == '') {
+			let fv = replace(fm[1], /\s+#.*$/, '');
+			fv = replace(fv, /^\s+|\s+$/g, '');
+			fv = replace(fv, /^["']|["']$/g, '');
+			cur.file = fv;
+		}
+		let ttlm = match(line, /^\s*ttl:\s*([0-9]+)\s*$/);
+		if (ttlm && cur.ttl == null)
+			cur.ttl = int(ttlm[1]);
+	}
+	if (cur && cur.isQuerySet)
+		push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
+
+	return plugins;
+}
+
 const RULE_DIR = '/etc/mosdns/rule';
 const RULE_LOCK = '/var/lock/mosdns_rule_update.lock';
 const RULE_LOG = '/var/log/mosdns_rule_update.log';
@@ -910,6 +967,27 @@ function call_mosdns_api(endpoint, method) {
 	}
 }
 
+// 调用 query_set 插件自己的 HTTP API：端点挂在 /plugins/<tag>/ 下，
+// 与 stats_collector 的 /plugins/stats_collector/ 不同，不能复用 call_mosdns_api。
+// tag 已由 get_query_set_plugins 从配置里取到，只含安全字符，直接拼接。
+function call_query_set_api(tag, endpoint) {
+	try {
+		let api = parse_mosdns_api();
+		if (!api.port)
+			return { error: api.error || "MosDNS API not configured" };
+
+		let cmd = `wget -q -O - "http://127.0.0.1:${api.port}/plugins/${tag}/${endpoint}"`;
+		let res = exec_sys(cmd);
+		if (res.code === 0 && res.stdout != "") {
+			let json_val = parse_json_safe(res.stdout);
+			if (json_val) return json_val;
+		}
+		return { error: sprintf('query_set %s API unreachable at http://127.0.0.1:%s', tag, api.port) };
+	} catch (e) {
+		return { error: sprintf('%s', e) };
+	}
+}
+
 // 解析单行 cache Prometheus 指标，返回 { tag, value }；非目标指标返回 null。
 // 指标形如：mosdns_cache_query_total{tag="cache_cn"} 882
 function parse_cache_metric_line(line, metric_name) {
@@ -1369,6 +1447,52 @@ const methods = {
 				res.leases = get_client_leases();
 			}
 			return res;
+		}
+	},
+
+	// 自动学习页：扫描配置里的 query_set 插件，逐个拉内核 /status 与 /show。
+	// 每个插件独立取数，单个不可达只记录 error，不影响其它插件展示。
+	query_set_list: {
+		args: { limit: 100, sort: 'hits', order: '' },
+		call: function(request) {
+			let limit = int(request?.args?.limit) || 100;
+			if (limit < 1) limit = 100;
+			if (limit > 500) limit = 500;
+			let sort = request?.args?.sort || 'hits';
+			if (!match(sort, /^(hits|last|first|domain)$/))
+				sort = 'hits';
+			let order = request?.args?.order;
+			if (order != 'asc' && order != 'desc')
+				order = (sort === 'domain') ? 'asc' : 'desc';
+
+			let plugins = get_query_set_plugins();
+			let result = [];
+			for (let i = 0; i < length(plugins); i++) {
+				let p = plugins[i];
+				let item = {
+					tag: p.tag,
+					file: p.file,
+					ttl: p.ttl,
+					status: null,
+					entries: [],
+					total: 0,
+					error: null
+				};
+				let st = call_query_set_api(p.tag, 'status');
+				let sh = call_query_set_api(p.tag, `show?limit=${limit}&sort=${sort}&order=${order}`);
+				if (st && !st.error)
+					item.status = st;
+				if (sh && sh.error) {
+					item.error = sh.error;
+				} else if (sh) {
+					item.entries = sh.entries || [];
+					item.total = int(sh.total) || 0;
+				}
+				if (!item.status && item.error)
+					item.error = (item.error ? item.error + '; ' : '') + 'status unavailable';
+				push(result, item);
+			}
+			return { plugins: result };
 		}
 	},
 

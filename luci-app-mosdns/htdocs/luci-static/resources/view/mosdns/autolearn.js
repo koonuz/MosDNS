@@ -1,0 +1,425 @@
+/*
+ * MosDNS 自动学习页面（LuCI View）
+ *
+ * 展示内核 query_set 插件通过自动学习学到的域名及其状态：
+ *   - 扫描 config_custom.yaml 里所有 type: query_set 的插件
+ *   - 通过 rpcd 的 luci.mosdns.query_set_list 转调内核 HTTP API
+ *     /plugins/<tag>/status 与 /plugins/<tag>/show 取数
+ *   - 每个插件一块面板：状态概览 + 条目表格
+ *     (domain / first / last / hits / 剩余 TTL / 状态)
+ *   - 表格固定 10 条/页，各插件独立翻页与独立排序，互不干扰
+ *
+ * 说明：内核 /show 端点设计上会过滤掉已过期条目（过期即从列表消失），
+ * 因此本页不显示"已过期"列，改为按 remaining_ttl 显示剩余时长并按
+ * 阈值标注"即将过期"；累计过期数由 /status 的 expired_total 提供。
+ *
+ * 数据来源：luci.mosdns RPC（query_set_list）
+ * 刷新机制：poll.add 定时轮询；用户暂停时不刷新。
+ */
+'use strict';
+'require dom';
+'require poll';
+'require rpc';
+'require ui';
+'require view';
+
+/* ===== RPC 声明 ===== */
+const callQuerySetList = rpc.declare({
+	object: 'luci.mosdns',
+	method: 'query_set_list',
+	params: ['limit', 'sort', 'order'],
+	expect: { '': {} }
+});
+
+/* ===== 模块级状态 ===== */
+let autoRefresh = true;
+let lastJson = '';
+let lastData = null;
+let nodeRoot;
+let nodeControls;
+
+// 每个插件独立的排序状态：{ [tag]: { key, dir } }，互不干扰
+// 表格默认排序：Hits 降序（与后端取数顺序一致）
+const DEFAULT_SORT = { key: 'hits', dir: 'desc' };
+const pluginSort = {};
+const getPluginSort = (tag) => pluginSort[tag] || DEFAULT_SORT;
+
+// 每个插件独立的分页：固定 10 条/页，页码从 1 开始
+const PAGE_SIZE = 10;
+const pluginPage = {};
+const getPluginPage = (tag) => pluginPage[tag] || 1;
+
+// 表头列 -> 排序取值字段。remaining_ttl = last + ttl - now，
+// 同一插件内 ttl 固定，故"剩余TTL"按 last 排即等价。"状态"列不参与排序。
+const SORT_COLUMNS = [
+	{ key: 'domain', field: 'domain', label: () => _('Domain') },
+	{ key: 'first',  field: 'first',  label: () => '域名记忆时间' },
+	{ key: 'last',   field: 'last',   label: () => '最近查询时间' },
+	{ key: 'hits',   field: 'hits',   label: () => '查询次数' },
+	{ key: 'ttl',    field: 'last',   label: () => '剩余有效期' },
+	{ key: 'status', field: 'last',   label: () => _('Status'), sortable: false }
+];
+
+// 对单个插件的条目本地排序
+const sortEntries = (entries, key, dir) => {
+	if (!entries || !entries.length) return entries || [];
+	const field = (SORT_COLUMNS.find(c => c.key === key) || {}).field || 'hits';
+	const sign = (dir === 'asc') ? 1 : -1;
+	return entries.slice().sort((a, b) => {
+		if (field === 'domain') {
+			const av = String(a.domain || '').toLowerCase();
+			const bv = String(b.domain || '').toLowerCase();
+			return av < bv ? -sign : (av > bv ? sign : 0);
+		}
+		const av = Number(a[field] != null ? a[field] : 0);
+		const bv = Number(b[field] != null ? b[field] : 0);
+		return (av - bv) * sign;
+	});
+};
+
+// 点击排序箭头：只更新该插件的排序状态，本地重绘，不影响其它插件。
+// 再次点击当前已生效的箭头 => 恢复该表格默认排序（Hits 降序）。
+const onSortClick = (tag, key, dir) => {
+	const cur = getPluginSort(tag);
+	pluginSort[tag] = (cur.key === key && cur.dir === dir)
+		? { key: DEFAULT_SORT.key, dir: DEFAULT_SORT.dir }
+		: { key: key, dir: dir };
+	// 换排序/重置后回到该插件第 1 页，其它插件页码不变
+	pluginPage[tag] = 1;
+	dom.content(nodeRoot, renderPage(lastData));
+};
+
+const goPluginPage = (tag, page) => {
+	pluginPage[tag] = page;
+	if (nodeRoot)
+		dom.content(nodeRoot, renderPage(lastData));
+};
+
+// 单个插件的翻页条：与统计页「实时查询日志」一致——
+// 左侧「第 [页码输入] / 总页数（记录数）」，右侧「上一页 / 下一页」。
+const renderPager = (tag, page, totalPages, total) => {
+	const inputWidth = Math.max(46, (String(totalPages).length * 8 + 18)) + 'px';
+	const pageInput = E('input', {
+		type: 'number',
+		class: 'cbi-input-text mosdns-page-input',
+		min: 1,
+		max: totalPages,
+		value: page,
+		style: 'width: %s;'.format(inputWidth),
+		title: _('Enter page number and press Enter to jump')
+	});
+
+	const doJump = () => {
+		const val = parseInt(pageInput.value, 10);
+		if (isNaN(val)) {
+			pageInput.value = page;
+			return;
+		}
+		const targetPage = Math.max(1, Math.min(totalPages, val));
+		pageInput.value = targetPage;
+		if (targetPage !== page)
+			goPluginPage(tag, targetPage);
+	};
+
+	pageInput.addEventListener('keydown', (ev) => {
+		if (ev.key === 'Enter') {
+			ev.preventDefault();
+			pageInput.blur();
+		}
+	});
+	pageInput.addEventListener('focus', () => pageInput.select());
+	pageInput.addEventListener('blur', () => doJump());
+
+	const pageParts = _('Page %d / %d (%d entries)').format(999999, totalPages, total).split('999999');
+	const paginationLabel = E('div', { class: 'mosdns-pagination-info' }, [
+		pageParts[0] || '',
+		pageInput,
+		pageParts[1] || ''
+	]);
+
+	return E('div', { class: 'mosdns-pagination-bar' }, [
+		paginationLabel,
+		E('div', { class: 'mosdns-pagination-btns' }, [
+			E('button', {
+				class: 'btn cbi-button cbi-button-action',
+				disabled: page <= 1 ? 'disabled' : null,
+				click: () => { if (page > 1) goPluginPage(tag, page - 1); }
+			}, _('Previous')),
+			E('button', {
+				class: 'btn cbi-button cbi-button-action',
+				disabled: page >= totalPages ? 'disabled' : null,
+				click: () => { if (page < totalPages) goPluginPage(tag, page + 1); }
+			}, _('Next'))
+		])
+	]);
+};
+
+// 生成一个排序箭头（上=升序 / 下=降序），当前插件当前方向高亮
+const sortArrow = (tag, col, dir) => {
+	const cur = getPluginSort(tag);
+	const active = (cur.key === col.key && cur.dir === dir);
+	return E('span', {
+		'class': 'mosdns-al-arrow mosdns-al-arrow-' + dir + (active ? ' mosdns-al-arrow-on' : ''),
+		'title': dir === 'asc' ? _('Sort ascending') : _('Sort descending'),
+		'click': (ev) => { ev.stopPropagation(); onSortClick(tag, col.key, dir); }
+	});
+};
+
+// 生成表头单元格：标题 + 右侧上/下两个箭头
+const sortableTh = (tag, col) => {
+	return E('th', { 'class': 'mosdns-al-sorted-column' }, [
+		E('span', { 'class': 'mosdns-al-th-label' }, col.label()),
+		E('span', { 'class': 'mosdns-al-arrows' }, [
+			sortArrow(tag, col, 'asc'),
+			sortArrow(tag, col, 'desc')
+		])
+	]);
+};
+
+const injectStyles = () => {
+	if (document.getElementById('mosdns-autolearn-styles'))
+		return;
+
+	const css = [
+		'.mosdns-autolearn-panel { background: var(--cbi-section-bg, #fff); border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 1.25rem; }',
+		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
+		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
+		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.5rem 0.75rem; min-width: 0; overflow: hidden; }',
+		'.mosdns-al-meta-item .meta-label { font-size: 0.75rem; opacity: 0.6; margin-bottom: 0.2rem; font-weight: 600; }',
+		'.mosdns-al-meta-item .meta-val { font-size: 1.05rem; font-weight: 700; word-break: break-all; }',
+		'.mosdns-al-meta-item .meta-val.meta-green { color: #059669; }',
+		'.mosdns-al-meta-item .meta-val.meta-orange { color: #d97706; }',
+		'.mosdns-al-meta-item .meta-val.meta-red { color: #dc2626; }',
+		'.mosdns-al-scroll { overflow-x: auto; }',
+		'.mosdns-al-table { width: 100%; min-width: 1100px; border-collapse: collapse; table-layout: fixed; }',
+		'.mosdns-al-table th, .mosdns-al-table td { padding: 0.5rem 0.65rem; border-bottom: 1px solid rgba(125,125,125,0.12); text-align: left; white-space: nowrap; font-family: inherit; overflow: hidden; text-overflow: ellipsis; }',
+		'.mosdns-al-table th:nth-child(n+4), .mosdns-al-table td:nth-child(n+4) { text-align: center; }',
+		'.mosdns-al-table th:nth-child(5), .mosdns-al-table td:nth-child(5) { text-align: right; }',
+		'.mosdns-al-table th { font-size: 0.78rem; opacity: 0.7; font-weight: 600; }',
+		'.mosdns-al-table th.mosdns-al-sorted-column { opacity: 1; white-space: nowrap; position: relative; padding-right: 2.1em !important; }',
+		'.mosdns-al-th-label { vertical-align: middle; }',
+		'.mosdns-al-arrows { position: absolute; right: 0.55em; top: 50%; transform: translateY(-50%); display: inline-flex; flex-direction: column; align-items: center; gap: 0.18em; }',
+		'.mosdns-al-arrow { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; cursor: pointer; opacity: 0.3; }',
+		'.mosdns-al-arrow-asc { border-bottom: 5px solid currentColor; }',
+		'.mosdns-al-arrow-desc { border-top: 5px solid currentColor; }',
+		'.mosdns-al-arrow:hover { opacity: 0.75; }',
+		'.mosdns-al-arrow.mosdns-al-arrow-on { opacity: 1; color: #337ab7; }',
+		'@media (prefers-color-scheme: dark) { .mosdns-al-arrow.mosdns-al-arrow-on { color: #5bc0de; } }',
+		'.mosdns-al-table td { font-size: 0.85rem; }',
+		'.mosdns-al-table tbody tr:last-child td { border-bottom: none; }',
+		'.mosdns-al-table tbody tr:hover { background: rgba(125,125,125,0.04); }',
+		'.mosdns-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }',
+		'.mosdns-badge { display: inline-block; padding: 0.15em 0.55em; font-size: 0.75rem; font-weight: 600; border-radius: 4px; line-height: 1.25; text-align: center; white-space: nowrap; box-sizing: border-box; }',
+		'.badge-teal { background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.25); }',
+		'.badge-warn { background: rgba(217, 119, 6, 0.12); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.25); }',
+		'.badge-neutral { background: rgba(107, 114, 128, 0.12); color: #4b5563; border: 1px solid rgba(107, 114, 128, 0.25); }',
+		'.mosdns-al-empty { padding: 2rem 0; text-align: center; opacity: 0.5; font-size: 0.9rem; }',
+		'.mosdns-pagination-bar { display: flex !important; justify-content: space-between !important; align-items: center !important; margin-top: 0.5rem !important; padding: 0.75rem 0.5rem 0.25rem 0.5rem !important; border-top: 1px solid var(--border-color-medium, rgba(125,125,125,0.15)) !important; flex-wrap: wrap !important; gap: 0.5rem !important; box-sizing: border-box !important; width: 100% !important; }',
+		'.mosdns-pagination-bar::after, .mosdns-pagination-bar::before { display: none !important; content: none !important; }',
+		'.mosdns-pagination-info { display: inline-flex !important; align-items: center !important; font-size: 0.85rem !important; opacity: 0.85 !important; }',
+		'.mosdns-pagination-btns { display: flex !important; gap: 0.5rem !important; margin-left: auto !important; }',
+		'.mosdns-page-input { height: 24px !important; line-height: 22px !important; text-align: center !important; font-size: 0.82rem !important; font-weight: 600 !important; padding: 0 4px !important; margin: 0 4px !important; border: 1px solid rgba(125,125,125,0.3) !important; border-radius: 4px !important; background: var(--cbi-section-bg, #fff) !important; color: inherit !important; display: inline-block !important; vertical-align: middle !important; box-sizing: border-box !important; transition: all 0.2s ease !important; }',
+		'.mosdns-page-input:focus { border-color: #3b82f6 !important; box-shadow: 0 0 0 2px rgba(59,130,246,0.25) !important; outline: none !important; }',
+		'.mosdns-page-input::-webkit-outer-spin-button, .mosdns-page-input::-webkit-inner-spin-button { -webkit-appearance: none !important; margin: 0 !important; }',
+		'.mosdns-page-input[type=number] { -moz-appearance: textfield !important; }',
+		'@media (prefers-color-scheme: dark) {',
+		'	.mosdns-pagination-bar { border-top-color: rgba(255,255,255,0.08) !important; }',
+		'	.mosdns-page-input { background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.18) !important; color: #fff !important; }',
+		'	.mosdns-autolearn-panel { background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); box-shadow: none; }',
+		'	.mosdns-al-table th, .mosdns-al-table td { border-bottom-color: rgba(255,255,255,0.08); }',
+		'	.badge-teal { background: rgba(16,185,129,0.2); color: #34d399; border-color: rgba(16,185,129,0.35); }',
+		'	.badge-warn { background: rgba(217,119,6,0.2); color: #fbbf24; border-color: rgba(217,119,6,0.35); }',
+		'	.badge-neutral { background: rgba(156,163,175,0.2); color: #9ca3af; border-color: rgba(156,163,175,0.3); }',
+		'	.mosdns-al-meta-item .meta-val.meta-green { color: #34d399; }',
+		'	.mosdns-al-meta-item .meta-val.meta-orange { color: #fbbf24; }',
+		'	.mosdns-al-meta-item .meta-val.meta-red { color: #f87171; }',
+		'}'
+	];
+	const style = E('style', { id: 'mosdns-autolearn-styles' });
+	style.textContent = css.join('\n');
+	document.head.appendChild(style);
+};
+
+// unix 秒 → 本地可读时间；<=0 视为无值
+const fmtTime = (sec) => {
+	if (!sec || sec <= 0) return '-';
+	const d = new Date(sec * 1000);
+	if (isNaN(d.getTime())) return '-';
+	const p = (n) => (n < 10 ? '0' + n : '' + n);
+	return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+		' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+};
+
+// 剩余秒数 → "X天 Y小时 Z分"；-1 表示 ttl<=0（永不过期）
+const fmtRemain = (sec) => {
+	if (sec == null || sec < 0) return { text: _('Never expires'), cls: 'badge-neutral', sort: -1 };
+	if (sec === 0) return { text: _('Expired'), cls: 'badge-warn', sort: 0 };
+	const days = Math.floor(sec / 86400);
+	const hours = Math.floor((sec % 86400) / 3600);
+	const mins = Math.floor((sec % 3600) / 60);
+	let text;
+	if (days > 0) text = days + '天' + hours + '小时';
+	else if (hours > 0) text = hours + '小时' + mins + '分钟';
+	else text = mins + '分钟';
+	// 少于 1 天视为即将过期
+	const cls = sec < 86400 ? 'badge-warn' : 'badge-teal';
+	return { text: text, cls: cls, sort: sec };
+};
+
+const renderPlugin = (p) => {
+	const st = p.status || {};
+	// 活动数来自 /show.total（已过滤过期）；set 总数来自 /status.entries，
+	// 两者之差就是仍留在内存中、尚未被惰性清扫的过期条目数。
+	const activeTotal = p.error ? '-' : (p.total || 0);
+	const setEntries = st.entries != null ? st.entries : (p.error ? '-' : (p.total || 0));
+	const expiredPending = (typeof activeTotal === 'number' && typeof setEntries === 'number')
+		? Math.max(0, setEntries - activeTotal) : '-';
+	// 与表格「即将过期」徽章同阈值：剩余有效期少于 1 天。
+	const expiringSoon = p.error ? '-' : (p.entries || []).filter((e) =>
+		e.remaining_ttl >= 0 && e.remaining_ttl < 86400).length;
+
+	const meta = [
+		['域名记忆总数', st.entries != null ? st.entries : (p.total || 0), '内存 set 中的域名总数，含尚未清扫的过期条目'],
+		['记忆存续周期', st.ttl != null ? (st.ttl > 0 ? st.ttl + 's' : '永不过期') : (p.ttl > 0 ? p.ttl + 's' : '永不过期'), '域名记忆的 TTL，0 表示永不过期'],
+		['活跃域名', activeTotal, '/show 返回的活动（未过期）域名总数', 'meta-green'],
+		['即将过期域名', expiringSoon, '剩余有效期少于 1 天的活动域名数', 'meta-orange'],
+		['已过期域名', expiredPending, '已过期但仍留在内存中、尚未被惰性清扫的域名数', 'meta-red']
+	];
+
+	const metaGrid = E('div', { class: 'mosdns-al-meta' },
+		meta.map(([label, value, title, color]) => E('div', {
+			class: 'mosdns-al-meta-item', title: title || null
+		}, [
+			E('div', { class: 'meta-label' }, label),
+			E('div', { class: 'meta-val' + (color ? ' ' + color : '') }, String(value))
+		]))
+	);
+
+	const fileLine = E('div', {
+		style: 'font-size:0.8rem;opacity:0.65;margin-bottom:0.75rem;word-break:break-all;'
+	}, [_('File: '), p.file || '-']);
+
+	let tableWrap;
+	if (p.error) {
+		tableWrap = E('div', { class: 'mosdns-al-empty' }, [ _('API error: '), p.error ]);
+	} else if (!p.entries || !p.entries.length) {
+		tableWrap = E('div', { class: 'mosdns-al-empty' }, _('No data available'));
+	} else {
+		const cur = getPluginSort(p.tag);
+		const allEntries = sortEntries(p.entries, cur.key, cur.dir);
+		const total = p.total || allEntries.length;
+		// 按 10 条/页分页；页码按各插件独立保存，刷新/排序后自动收敛到有效范围
+		const totalPages = Math.max(1, Math.ceil(allEntries.length / PAGE_SIZE));
+		const page = Math.min(Math.max(getPluginPage(p.tag), 1), totalPages);
+		pluginPage[p.tag] = page;
+		const start = (page - 1) * PAGE_SIZE;
+		const entries = allEntries.slice(start, start + PAGE_SIZE);
+		const rows = entries.map((e) => {
+			const remain = fmtRemain(e.remaining_ttl);
+			return E('tr', {}, [
+				E('td', { class: 'mosdns-mono', title: e.domain || '-' }, e.domain || '-'),
+				E('td', { class: 'mosdns-mono' }, fmtTime(e.first)),
+				E('td', { class: 'mosdns-mono' }, fmtTime(e.last)),
+				E('td', {}, String(e.hits != null ? e.hits : 0)),
+				E('td', { class: 'mosdns-mono' }, remain.text),
+				E('td', {}, E('span', { class: 'mosdns-badge ' + remain.cls }, remain.text === _('Never expires') ? '活跃' : (remain.sort < 86400 && remain.sort >= 0 ? _('Expiring soon') : (remain.sort < 0 ? _('No TTL') : '活跃'))))
+			]);
+		});
+		tableWrap = E('div', {}, [
+			E('div', { class: 'mosdns-al-scroll' }, E('table', { class: 'mosdns-al-table' }, [
+				E('colgroup', {}, [
+					E('col', { style: 'width:33%' }),
+					E('col', { style: 'width:16%' }),
+					E('col', { style: 'width:16%' }),
+					E('col', { style: 'width:10%' }),
+					E('col', { style: 'width:14%' }),
+					E('col', { style: 'width:11%' })
+				]),
+				E('thead', {}, E('tr', {}, SORT_COLUMNS.map(col =>
+					col.sortable === false ? E('th', {}, col.label()) : sortableTh(p.tag, col)))),
+				E('tbody', {}, rows)
+			])),
+			renderPager(p.tag, page, totalPages, total)
+		]);
+	}
+
+	return E('div', { class: 'mosdns-autolearn-panel' }, [
+		E('h3', {}, [ E('span', {}, _('Query set')), E('span', { class: 'mosdns-badge badge-teal' }, p.tag) ]),
+		metaGrid,
+		fileLine,
+		tableWrap
+	]);
+};
+
+const renderPage = (data) => {
+	const plugins = (data && data.plugins) || [];
+	if (!plugins.length) {
+		return E('div', { class: 'mosdns-al-empty' }, _('No query_set plugin found in config.'));
+	}
+	return E('div', {}, plugins.map(renderPlugin));
+};
+
+const refresh = async () => {
+	try {
+		// 后端只负责取数（固定取上限 500），排序由前端按各插件状态本地完成
+		const res = await callQuerySetList(500, 'hits', 'desc');
+		const json = JSON.stringify(res || {});
+		if (json === lastJson) return;
+		lastJson = json;
+		lastData = res;
+		dom.content(nodeRoot, renderPage(res));
+	} catch (e) {
+		dom.content(nodeRoot, E('div', { class: 'mosdns-al-empty' }, [ _('Load failed: '), e.message ]));
+	}
+};
+
+const pollScheduler = () => {
+	if (!autoRefresh) return Promise.resolve();
+	return refresh();
+};
+
+return view.extend({
+	async load() {
+		return L.resolveDefault(callQuerySetList(500, 'hits', 'desc'), {});
+	},
+
+	render(data) {
+		injectStyles();
+		lastJson = JSON.stringify(data || {});
+		lastData = data || {};
+		nodeRoot = E('div', { id: 'autolearn-root' }, renderPage(data));
+
+		const autoBtn = E('button', {
+			class: 'btn cbi-button cbi-button-apply'
+		}, autoRefresh ? _('Auto refresh: on') : _('Auto refresh: off'));
+		autoBtn.addEventListener('click', () => {
+			autoRefresh = !autoRefresh;
+			autoBtn.textContent = autoRefresh ? _('Auto refresh: on') : _('Auto refresh: off');
+			if (autoRefresh) refresh();
+		});
+
+		const refreshBtn = E('button', { class: 'btn cbi-button' }, _('Refresh now'));
+		refreshBtn.addEventListener('click', () => {
+			lastJson = '';
+			refresh();
+		});
+
+		nodeControls = E('div', {
+			style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:1rem;'
+		}, [ autoBtn, refreshBtn ]);
+
+		poll.add(pollScheduler);
+
+		return E('div', { class: 'cbi-map' }, [
+			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('Auto Learn'))),
+			E('p', { style: 'opacity:0.7;margin-bottom:0.5rem;' },
+				_('Domains learned by query_set plugins. Expired entries are removed by the kernel API; remaining TTL and expiring-soon status are shown here.')),
+			nodeControls,
+			nodeRoot
+		]);
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
+});

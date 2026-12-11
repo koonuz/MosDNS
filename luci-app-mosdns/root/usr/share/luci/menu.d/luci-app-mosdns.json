@@ -50,6 +50,14 @@
 			"path": "mosdns/statistics"
 		}
 	},
+	"admin/services/mosdns/autolearn": {
+		"title": "自动学习",
+		"order": 55,
+		"action": {
+			"type": "view",
+			"path": "mosdns/autolearn"
+		}
+	},
 	"admin/services/mosdns/logs": {
 		"title": "Logs",
 		"order": 60,
