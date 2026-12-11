@@ -190,7 +190,8 @@ const injectStyles = () => {
 	const css = [
 		'.mosdns-autolearn-panel { background: var(--cbi-section-bg, #fff); border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 1.25rem; }',
 		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
-		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; }',
+		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; background:#d9534f none !important; color:#fff !important; border-color:#d43f3a !important; }',
+		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
 		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
 		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.5rem 0.75rem; min-width: 0; overflow: hidden; }',
 		'.mosdns-al-meta-item .meta-label { font-size: 0.75rem; opacity: 0.6; margin-bottom: 0.2rem; font-weight: 600; }',
