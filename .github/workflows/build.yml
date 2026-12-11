@@ -149,6 +149,12 @@ jobs:
             \( -name "mosdns-*.apk" -o -name "luci-app-mosdns-*.apk" \
                -o -name "luci-i18n-mosdns-zh-cn-*.apk" \) \
             -exec cp {} output/ \;
+          # OpenWrt APK 文件名不含 arch（架构在包元数据里），两个架构的文件名
+          # 完全相同。给每个 APK 追加 arch 后缀：既让下面的断言成立，也保证
+          # release job 用 merge-multiple 汇总到同一目录时不会互相覆盖。
+          for f in output/*.apk; do
+            mv "$f" "${f%.apk}-${{ matrix.arch }}.apk"
+          done
           echo "=== collected (${{ matrix.arch }}) ==="
           ls -lh output/
           # 断言：必须收到 mosdns 本架构的包，否则失败（防止静默出空包）
