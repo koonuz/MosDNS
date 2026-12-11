@@ -27,10 +27,12 @@ jobs:
           - target: ramips/mt7621
             sdk: ramips-mt7621
             arch: mipsel_24kc
+            primary: true   # 通用 luci 包只由主 job 上传一次
           # aarch64_cortex-a53 -> mediatek/mt7622 (ARCH=aarch64, CPU_TYPE=cortex-a53)
           - target: mediatek/mt7622
             sdk: mediatek-mt7622
             arch: aarch64_cortex-a53
+            primary: false
 
     steps:
       - name: Checkout repository
@@ -149,10 +151,11 @@ jobs:
             \( -name "mosdns-*.apk" -o -name "luci-app-mosdns-*.apk" \
                -o -name "luci-i18n-mosdns-zh-cn-*.apk" \) \
             -exec cp {} output/ \;
-          # OpenWrt APK 文件名不含 arch（架构在包元数据里），两个架构的文件名
-          # 完全相同。给每个 APK 追加 arch 后缀：既让下面的断言成立，也保证
-          # release job 用 merge-multiple 汇总到同一目录时不会互相覆盖。
-          for f in output/*.apk; do
+          # 只给 mosdns 核心加 arch 后缀：它是架构相关的，且两个 job 文件名
+          # 完全相同，不加后缀会在 release 汇总时互相覆盖。
+          # luci-app / 语言包是 PKGARCH:=all 的通用包（内容架构无关），保持
+          # 原名，由主 job 上传一次即可，避免 release 里出现重复副本。
+          for f in output/mosdns-*.apk; do
             mv "$f" "${f%.apk}-${{ matrix.arch }}.apk"
           done
           echo "=== collected (${{ matrix.arch }}) ==="
@@ -168,14 +171,26 @@ jobs:
           echo "=== bundle ==="
           ls -lh *.tar.gz
 
-      # artifact 名字带 arch，两个 job 的产物互不覆盖
-      - name: Upload Artifacts
+      # 核心包 + bundle：每个架构各传一份，artifact 名带 arch 互不覆盖
+      - name: Upload core + bundle
         uses: actions/upload-artifact@v4
         with:
           name: mosdns-${{ matrix.arch }}
           path: |
-            output/*.apk
+            output/mosdns-*-${{ matrix.arch }}.apk
             mosdns-suite-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+      # luci-app / 语言包是架构无关的 PKGARCH:=all 包，两个 job 内容一致，
+      # 只由主 job 上传一份，release 里不再出现两份重复副本
+      - name: Upload common luci packages (primary only)
+        if: matrix.primary
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-common
+          path: |
+            output/luci-app-mosdns-*.apk
+            output/luci-i18n-mosdns-zh-cn-*.apk
           if-no-files-found: error
 
   # 汇总两个架构的产物，统一发一个 release（避免 matrix 里两个 job 抢同一 tag）
@@ -207,7 +222,9 @@ jobs:
           body: |
             自动构建自 commit `${{ github.sha }}`（${{ steps.release_meta.outputs.date }}）。
 
-            包含两个架构的 mosdns / luci-app-mosdns / luci-i18n-mosdns-zh-cn APK，以及各自的 tar.gz bundle：
+            包含两个架构的 mosdns 核心 APK（带 arch 后缀），以及各一份架构无关的
+            luci-app-mosdns / luci-i18n-mosdns-zh-cn APK（PKGARCH:=all，两架构通用），
+            外加各自的 tar.gz bundle（bundle 内含对应架构核心 + 通用 luci 包）：
             - mipsel_24kc（ramips/mt7621）
             - aarch64_cortex-a53（mediatek/mt7622）
           files: |
