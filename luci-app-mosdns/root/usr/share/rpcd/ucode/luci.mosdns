@@ -970,13 +970,16 @@ function call_mosdns_api(endpoint, method) {
 // 调用 query_set 插件自己的 HTTP API：端点挂在 /plugins/<tag>/ 下，
 // 与 stats_collector 的 /plugins/stats_collector/ 不同，不能复用 call_mosdns_api。
 // tag 已由 get_query_set_plugins 从配置里取到，只含安全字符，直接拼接。
-function call_query_set_api(tag, endpoint) {
+// method 可选，写端点（如 flush）传 'POST'，默认 GET。
+function call_query_set_api(tag, endpoint, method) {
 	try {
 		let api = parse_mosdns_api();
 		if (!api.port)
 			return { error: api.error || "MosDNS API not configured" };
 
-		let cmd = `wget -q -O - "http://127.0.0.1:${api.port}/plugins/${tag}/${endpoint}"`;
+		let http_method = method ? method : 'GET';
+		let post_flag = (http_method === 'POST') ? '--post-data=""' : '';
+		let cmd = `wget -q -O - ${post_flag} "http://127.0.0.1:${api.port}/plugins/${tag}/${endpoint}"`;
 		let res = exec_sys(cmd);
 		if (res.code === 0 && res.stdout != "") {
 			let json_val = parse_json_safe(res.stdout);
@@ -1493,6 +1496,39 @@ const methods = {
 				push(result, item);
 			}
 			return { plugins: result };
+		}
+	},
+
+	// 自动学习页：清空指定 query_set 插件已学到的全部域名。
+	// 内核 POST /flush 会清空内存 set 并把空集合重写到规则文件。
+	// tag 必须出现在配置扫描出的 query_set 白名单里，避免误清其它插件。
+	query_set_flush: {
+		args: { tag: '' },
+		call: function(request) {
+			try {
+				let tag = request?.args?.tag || '';
+				if (tag == '')
+					return { success: false, error: 'Missing query_set tag.' };
+
+				let plugins = get_query_set_plugins();
+				let found = false;
+				for (let i = 0; i < length(plugins); i++) {
+					if (plugins[i].tag == tag) {
+						found = true;
+						break;
+					}
+				}
+				if (!found)
+					return { success: false, error: sprintf('Query set "%s" not found in %s.', tag, MOSDNS_CONFIG_FILE) };
+
+				let res = call_query_set_api(tag, 'flush', 'POST');
+				if (res && !res.error)
+					return { success: true, tag: tag, removed: int(res.removed) || 0 };
+
+				return { success: false, error: (res && res.error) ? res.error : 'flush failed' };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
 		}
 	},
 

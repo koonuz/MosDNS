@@ -31,6 +31,13 @@ const callQuerySetList = rpc.declare({
 	expect: { '': {} }
 });
 
+const callQuerySetFlush = rpc.declare({
+	object: 'luci.mosdns',
+	method: 'query_set_flush',
+	params: ['tag'],
+	expect: { '': {} }
+});
+
 /* ===== 模块级状态 ===== */
 let autoRefresh = true;
 let lastJson = '';
@@ -183,6 +190,7 @@ const injectStyles = () => {
 	const css = [
 		'.mosdns-autolearn-panel { background: var(--cbi-section-bg, #fff); border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 1.25rem; }',
 		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
+		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; }',
 		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
 		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.5rem 0.75rem; min-width: 0; overflow: hidden; }',
 		'.mosdns-al-meta-item .meta-label { font-size: 0.75rem; opacity: 0.6; margin-bottom: 0.2rem; font-weight: 600; }',
@@ -266,6 +274,43 @@ const fmtRemain = (sec) => {
 	return { text: text, cls: cls, sort: sec };
 };
 
+// 清空某个 query_set 的全部已学域名：二次确认后调用内核 /flush
+// （清空内存集合并重写空规则文件），成功后强制刷新整页数据。
+const clearPluginDomains = (tag) => {
+	ui.showModal('清空已学域名', [
+		E('p', {}, [
+			'确定要清空 query_set ', E('code', {}, tag), ' 已学到的全部域名吗？'
+		]),
+		E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
+			'该操作会清空内存集合并重写对应的规则文件，不可撤销。'),
+		E('div', { class: 'right', style: 'margin-top:1rem;' }, [
+			E('button', {
+				class: 'btn cbi-button cbi-button-neutral',
+				click: ui.hideModal
+			}, _('Cancel')),
+			' ',
+			E('button', {
+				class: 'btn cbi-button cbi-button-remove',
+				click: async () => {
+					ui.hideModal();
+					try {
+						const res = await callQuerySetFlush(tag);
+						if (res && res.success) {
+							ui.addNotification(null, E('p', '已清空 query_set %s 的 %d 个域名。'.format(tag, res.removed || 0)), 'info');
+							lastJson = '';
+							await refresh();
+						} else {
+							ui.addNotification(null, E('p', ['清空失败：', (res && res.error) || '未知错误']), 'error');
+						}
+					} catch (e) {
+						ui.addNotification(null, E('p', e.message), 'error');
+					}
+				}
+			}, '确认清空')
+		])
+	]);
+};
+
 const renderPlugin = (p) => {
 	const st = p.status || {};
 	// 活动数来自 /show.total（已过滤过期）；set 总数来自 /status.entries，
@@ -343,8 +388,19 @@ const renderPlugin = (p) => {
 		]);
 	}
 
+	const clearBtn = E('button', {
+		class: 'btn cbi-button cbi-button-remove mosdns-al-clear-btn',
+		style: 'margin-left:auto;',
+		title: '清空该 query_set 已学到的全部域名',
+		click: () => clearPluginDomains(p.tag)
+	}, '清空全部已学域名');
+
 	return E('div', { class: 'mosdns-autolearn-panel' }, [
-		E('h3', {}, [ E('span', {}, _('Query set')), E('span', { class: 'mosdns-badge badge-teal' }, p.tag) ]),
+		E('h3', {}, [
+			E('span', {}, _('Query set')),
+			E('span', { class: 'mosdns-badge badge-teal' }, p.tag),
+			clearBtn
+		]),
 		metaGrid,
 		fileLine,
 		tableWrap
