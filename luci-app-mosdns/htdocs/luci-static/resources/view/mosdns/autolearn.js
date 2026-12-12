@@ -52,6 +52,10 @@ let lastData = null;
 let nodeRoot;
 let nodeControls;
 
+// 自定义标题以本地为准：保存时先改这里即时重绘，写盘放到后台异步进行，
+// 自动轮询只更新数据、不覆盖标题，避免标题被回写或延迟显示。
+const localTitles = {};
+
 // 每个插件独立的排序状态：{ [tag]: { key, dir } }，互不干扰
 // 表格默认排序：Hits 降序（与后端取数顺序一致）
 const DEFAULT_SORT = { key: 'hits', dir: 'desc' };
@@ -320,23 +324,24 @@ const clearPluginDomains = (tag) => {
 	]);
 };
 
-// 收集当前所有 query_set 的标题，供全量覆盖保存使用；
-// overrideTag/overrideName 用来把正在编辑的那一条替换为用户输入值。
-const collectTitles = (overrideTag, overrideName) => {
+// 收集当前所有 query_set 的标题，供全量覆盖保存使用。
+// 优先取本地标题表（含刚编辑、尚未写盘完成的值），其余回落到后端返回的 name。
+const collectTitles = () => {
 	const plugins = (lastData && lastData.plugins) || [];
 	return plugins.map((pl) => ({
 		tag: pl.tag,
-		name: (overrideTag === pl.tag) ? overrideName : (pl.name || '')
+		name: (pl.tag in localTitles) ? localTitles[pl.tag] : (pl.name || '')
 	}));
 };
 
 // 编辑某个 query_set 的自定义显示标题：留空恢复默认 "Query set"。
 const editPluginTitle = (p) => {
+	const current = (p.tag in localTitles) ? localTitles[p.tag] : (p.name || '');
 	const input = E('input', {
 		type: 'text',
 		class: 'cbi-input-text',
 		maxlength: 128,
-		value: p.name || '',
+		value: current,
 		style: 'width:100%;box-sizing:border-box;',
 		placeholder: _('Query set')
 	});
@@ -351,20 +356,25 @@ const editPluginTitle = (p) => {
 			' ',
 			E('button', {
 				class: 'btn cbi-button cbi-button-apply',
-				click: async () => {
+				click: () => {
 					const name = String(input.value || '').trim();
+					const oldName = current;
 					ui.hideModal();
-					try {
-						const res = await callAutolearnTitlesSave(collectTitles(p.tag, name));
-						if (res && res.success) {
-							p.name = name;
+					// 乐观更新：立即本地改标题并重绘，标题瞬间生效
+					localTitles[p.tag] = name;
+					dom.content(nodeRoot, renderPage(lastData));
+					// 写盘放到后台异步执行，失败则回滚到本地旧值并提示
+					callAutolearnTitlesSave(collectTitles()).then((res) => {
+						if (!res || !res.success) {
+							localTitles[p.tag] = oldName;
 							dom.content(nodeRoot, renderPage(lastData));
-						} else {
 							ui.addNotification(null, E('p', [ '保存失败：', (res && res.error) || '未知错误' ]), 'error');
 						}
-					} catch (e) {
+					}).catch((e) => {
+						localTitles[p.tag] = oldName;
+						dom.content(nodeRoot, renderPage(lastData));
 						ui.addNotification(null, E('p', e.message), 'error');
-					}
+					});
 				}
 			}, _('Save'))
 		])
@@ -461,9 +471,11 @@ const renderPlugin = (p) => {
 		click: () => editPluginTitle(p)
 	}, '✎ 编辑标题');
 
+	const title = (p.tag in localTitles) ? localTitles[p.tag] : (p.name || '');
+
 	return E('div', { class: 'mosdns-autolearn-panel' }, [
 		E('h3', {}, [
-			E('span', {}, p.name || _('Query set')),
+			E('span', {}, title || _('Query set')),
 			E('span', { class: 'mosdns-badge badge-teal' }, p.tag),
 			titleBtn,
 			clearBtn
