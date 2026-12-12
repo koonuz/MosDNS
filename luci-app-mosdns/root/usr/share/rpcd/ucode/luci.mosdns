@@ -804,6 +804,25 @@ function uci_cursor_mosdns() {
 	return c;
 }
 
+// ---- 自动学习页: query_set 自定义标题存储层 ----
+// UCI anonymous section mosdns.@autolearn_title[] 字段: tag(插件tag) name(自定义标题)
+// 标题仅影响页面显示, 不改动内核配置; tag 必须命中 query_set 白名单方可写入。
+const AUTOLEARN_TITLE_SECTION = 'autolearn_title';
+const AUTOLEARN_TITLE_MAXLEN = 128;
+
+// 返回 { <tag>: <name> } 映射, 只收录非空标题。
+function load_autolearn_titles() {
+	let map = {};
+	let c = uci_cursor_mosdns();
+	c.foreach('mosdns', AUTOLEARN_TITLE_SECTION, function(s) {
+		let tag = s.tag || '';
+		let name = s.name || '';
+		if (tag != '' && name != '')
+			map[tag] = name;
+	});
+	return map;
+}
+
 function save_rules(arr) {
 	let c = uci_cursor_mosdns();
 	let sids = [];
@@ -1469,11 +1488,13 @@ const methods = {
 				order = (sort === 'domain') ? 'asc' : 'desc';
 
 			let plugins = get_query_set_plugins();
+			let titles = load_autolearn_titles();
 			let result = [];
 			for (let i = 0; i < length(plugins); i++) {
 				let p = plugins[i];
 				let item = {
 					tag: p.tag,
+					name: titles[p.tag] || '',
 					file: p.file,
 					ttl: p.ttl,
 					status: null,
@@ -1526,6 +1547,70 @@ const methods = {
 					return { success: true, tag: tag, removed: int(res.removed) || 0 };
 
 				return { success: false, error: (res && res.error) ? res.error : 'flush failed' };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	// 自动学习页: 读取全部 query_set 自定义标题, 返回 { titles: { tag: name } }。
+	autolearn_titles: {
+		call: function() {
+			return { titles: load_autolearn_titles() };
+		}
+	},
+
+	// 自动学习页: 保存 query_set 自定义标题。
+	// titles: [{ tag: 插件tag, name: 自定义标题 }, ...]，全量覆盖。
+	// tag 必须命中配置扫描出的 query_set 白名单；name 长度上限 128 字符，
+	// 空 name 视为清空该条目标题（不落盘）。先整体校验通过再写盘。
+	autolearn_titles_save: {
+		args: { titles: [] },
+		call: function(request) {
+			try {
+				let arr = request?.args?.titles;
+				if (type(arr) != 'array')
+					return { success: false, error: '无效的标题列表' };
+
+				let plugins = get_query_set_plugins();
+				let allowed = {};
+				for (let i = 0; i < length(plugins); i++)
+					allowed[plugins[i].tag] = true;
+
+				let cleaned = [];
+				let seen = {};
+				for (let i = 0; i < length(arr); i++) {
+					let t = arr[i];
+					let tag = t?.tag || '';
+					let name = t?.name || '';
+					if (!allowed[tag])
+						return { success: false, error: sprintf('无效的 query_set tag: %s', tag) };
+					if (seen[tag])
+						return { success: false, error: sprintf('重复的 query_set tag: %s', tag) };
+					seen[tag] = true;
+					if (length(name) > AUTOLEARN_TITLE_MAXLEN)
+						return { success: false, error: sprintf('标题过长（上限 %d 字符）: %s', AUTOLEARN_TITLE_MAXLEN, tag) };
+					// 空标题表示恢复默认，直接跳过不落盘
+					if (name == '')
+						continue;
+					push(cleaned, { tag: tag, name: name });
+				}
+
+				let c = uci_cursor_mosdns();
+				let sids = [];
+				c.foreach('mosdns', AUTOLEARN_TITLE_SECTION, function(s) {
+					push(sids, s['.name']);
+				});
+				for (let i = 0; i < length(sids); i++)
+					c.delete('mosdns', sids[i]);
+				for (let i = 0; i < length(cleaned); i++) {
+					let sid = c.add('mosdns', AUTOLEARN_TITLE_SECTION);
+					c.set('mosdns', sid, 'tag', cleaned[i].tag);
+					c.set('mosdns', sid, 'name', cleaned[i].name);
+				}
+				c.save('mosdns');
+				c.commit('mosdns');
+				return { success: true, count: length(cleaned) };
 			} catch (e) {
 				return { success: false, error: sprintf('%s', e) };
 			}

@@ -38,6 +38,13 @@ const callQuerySetFlush = rpc.declare({
 	expect: { '': {} }
 });
 
+const callAutolearnTitlesSave = rpc.declare({
+	object: 'luci.mosdns',
+	method: 'autolearn_titles_save',
+	params: ['titles'],
+	expect: { '': {} }
+});
+
 /* ===== 模块级状态 ===== */
 let autoRefresh = true;
 let lastJson = '';
@@ -192,6 +199,7 @@ const injectStyles = () => {
 		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
 		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; background:#d9534f none !important; color:#fff !important; border-color:#d43f3a !important; }',
 		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
+		'.mosdns-al-title-btn { font-size: 0.78rem; padding: 0.15rem 0.5rem; line-height: 1.4; }',
 		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
 		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.8rem 0.9rem; min-width: 0; overflow: hidden; }',
 		'.mosdns-al-meta-item .meta-label { font-size: 0.85rem; opacity: 0.6; margin-bottom: 0.3rem; font-weight: 600; }',
@@ -312,6 +320,58 @@ const clearPluginDomains = (tag) => {
 	]);
 };
 
+// 收集当前所有 query_set 的标题，供全量覆盖保存使用；
+// overrideTag/overrideName 用来把正在编辑的那一条替换为用户输入值。
+const collectTitles = (overrideTag, overrideName) => {
+	const plugins = (lastData && lastData.plugins) || [];
+	return plugins.map((pl) => ({
+		tag: pl.tag,
+		name: (overrideTag === pl.tag) ? overrideName : (pl.name || '')
+	}));
+};
+
+// 编辑某个 query_set 的自定义显示标题：留空恢复默认 "Query set"。
+const editPluginTitle = (p) => {
+	const input = E('input', {
+		type: 'text',
+		class: 'cbi-input-text',
+		maxlength: 128,
+		value: p.name || '',
+		style: 'width:100%;box-sizing:border-box;',
+		placeholder: _('Query set')
+	});
+	ui.showModal('编辑显示标题', [
+		E('p', {}, [ '为 query_set ', E('code', {}, p.tag), ' 设置自定义标题（留空恢复默认）：' ]),
+		input,
+		E('div', { class: 'right', style: 'margin-top:1rem;' }, [
+			E('button', {
+				class: 'btn cbi-button cbi-button-neutral',
+				click: ui.hideModal
+			}, _('Cancel')),
+			' ',
+			E('button', {
+				class: 'btn cbi-button cbi-button-apply',
+				click: async () => {
+					const name = String(input.value || '').trim();
+					ui.hideModal();
+					try {
+						const res = await callAutolearnTitlesSave(collectTitles(p.tag, name));
+						if (res && res.success) {
+							p.name = name;
+							dom.content(nodeRoot, renderPage(lastData));
+							ui.addNotification(null, E('p', '标题已保存。'), 'info');
+						} else {
+							ui.addNotification(null, E('p', [ '保存失败：', (res && res.error) || '未知错误' ]), 'error');
+						}
+					} catch (e) {
+						ui.addNotification(null, E('p', e.message), 'error');
+					}
+				}
+			}, _('Save'))
+		])
+	]);
+};
+
 const renderPlugin = (p) => {
 	const st = p.status || {};
 	// 活动数来自 /show.total（已过滤过期）；set 总数来自 /status.entries，
@@ -396,10 +456,17 @@ const renderPlugin = (p) => {
 		click: () => clearPluginDomains(p.tag)
 	}, '清空全部已学域名');
 
+	const titleBtn = E('button', {
+		class: 'btn cbi-button mosdns-al-title-btn',
+		title: '编辑该 query_set 的显示标题',
+		click: () => editPluginTitle(p)
+	}, '✎ 编辑标题');
+
 	return E('div', { class: 'mosdns-autolearn-panel' }, [
 		E('h3', {}, [
-			E('span', {}, _('Query set')),
+			E('span', {}, p.name || _('Query set')),
 			E('span', { class: 'mosdns-badge badge-teal' }, p.tag),
+			titleBtn,
 			clearBtn
 		]),
 		metaGrid,

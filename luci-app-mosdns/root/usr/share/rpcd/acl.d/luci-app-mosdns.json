@@ -19,6 +19,7 @@
 				"file": [ "read" ],
 				"service": [ "list" ],
 				"luci.mosdns": [
+					"autolearn_titles",
 					"clean_log",
 					"clear_query_logs",
 					"core_info",
@@ -55,6 +56,7 @@
 			"ubus": {
 				"file": [ "write" ],
 				"luci.mosdns": [
+					"autolearn_titles_save",
 					"clear_query_logs",
 					"core_backup",
 					"core_delete",
