@@ -291,11 +291,68 @@ function shell_quote(s) {
 	return "'" + replace(sprintf('%s', s), /'/g, "'\\''") + "'";
 }
 
+// ---- 规则文件行数缓存 ----
+// 统计有效行数要对每个规则文件跑一次 awk(全文件扫描)。规则页/订阅页打开时
+// 一次要统计十几个文件(其中 china_domain_list 有 11 万行), 实测两个 RPC 各 4 秒,
+// 是页面打开慢的主因。这里把结果按 (文件名, mtime, size) 缓存在 /tmp,
+// 文件没变就直接返回缓存值, 变了(mtime 或 size 不同)才重新 awk。
+// 注意: rpcd 每次 RPC 都是独立 ucode 进程, 缓存必须落盘才跨请求生效。
+const RULE_LINE_CACHE = '/tmp/mosdns_rule_linecache';
+// 一次 RPC 进程内复用缓存表, 避免统计多个文件时反复读盘。
+let ruleLineCacheMap = null;
+
+// 读取缓存表: { 文件名: { mtime, size, count } }
+function load_rule_line_cache() {
+	if (ruleLineCacheMap != null)
+		return ruleLineCacheMap;
+	let map = {};
+	ruleLineCacheMap = map;
+	let raw = readfile(RULE_LINE_CACHE);
+	if (type(raw) != 'string' || raw == '')
+		return map;
+	let lines = split(raw, /\n/);
+	for (let i = 0; i < length(lines); i++) {
+		let parts = split(lines[i], '|');
+		if (length(parts) < 4)
+			continue;
+		map[parts[0]] = { mtime: int(parts[1]), size: int(parts[2]), count: int(parts[3]) };
+	}
+	return map;
+}
+
+// 写回缓存表。先写临时文件再改名, 避免并发读到半截内容。
+function save_rule_line_cache(map) {
+	let data = '';
+	for (let name in map)
+		data += sprintf('%s|%d|%d|%d\n', name, map[name].mtime, map[name].size, map[name].count);
+	writefile(RULE_LINE_CACHE + '.tmp', data);
+	exec_sys('mv -f ' + shell_quote(RULE_LINE_CACHE + '.tmp') + ' ' + shell_quote(RULE_LINE_CACHE));
+}
+
 // 统计规则文件的有效规则行数: 忽略空行与以 # 开头的注释行。
 // 不用 wc -l, 因为它会把注释/空行算进去, 且文件末尾无换行时少算一行。
+// 命中缓存(mtime+size 未变)则跳过 awk, 显著加快规则页/订阅页打开速度。
 function count_rule_lines(path) {
-	let c = exec_sys("awk '/^[[:space:]]*($|#)/{next} {n++} END{print n+0}' " + shell_quote(path));
-	return (c.code === 0) ? (int(c.stdout) || 0) : 0;
+	let st = stat(path);
+	let name = path;
+	let map = null;
+	if (st) {
+		map = load_rule_line_cache();
+		let c = map[name];
+		if (c && c.mtime == st.mtime && c.size == st.size)
+			return c.count;
+	}
+
+	let r = exec_sys("awk '/^[[:space:]]*($|#)/{next} {n++} END{print n+0}' " + shell_quote(path));
+	let count = (r.code === 0) ? (int(r.stdout) || 0) : 0;
+
+	if (st) {
+		if (!map)
+			map = load_rule_line_cache();
+		map[name] = { mtime: st.mtime, size: st.size, count: count };
+		save_rule_line_cache(map);
+	}
+	return count;
 }
 
 // 当前内核信息: 版本、大小、架构、运行状态、是否有备份、磁盘空间
