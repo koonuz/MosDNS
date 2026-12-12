@@ -359,7 +359,6 @@ const editPluginTitle = (p) => {
 						if (res && res.success) {
 							p.name = name;
 							dom.content(nodeRoot, renderPage(lastData));
-							ui.addNotification(null, E('p', '标题已保存。'), 'info');
 						} else {
 							ui.addNotification(null, E('p', [ '保存失败：', (res && res.error) || '未知错误' ]), 'error');
 						}
