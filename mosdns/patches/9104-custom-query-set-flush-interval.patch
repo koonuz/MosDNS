@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WorkBuddy <workbuddy@local>
+Date: Sat, 12 Dec 2026 00:00:00 +0800
+Subject: [PATCH] custom: make query_set flush interval configurable
+
+The background flush interval was a compile-time constant of 5 minutes.
+Add an optional `flush_interval` argument (in seconds, default 300,
+bounded to [30, 86400]) so it can be tuned without rebuilding. The
+64KB pending-buffer early flush is unchanged, so raising the interval
+does not widen the crash window for new domains beyond that threshold.
+---
+diff --git a/plugin/data_provider/query_set/query_set.go b/plugin/data_provider/query_set/query_set.go
+index 3882382..e09b788 100644
+--- a/plugin/data_provider/query_set/query_set.go
++++ b/plugin/data_provider/query_set/query_set.go
+@@ -32,11 +32,16 @@ import (
+ const PluginType = "query_set"
+ 
+ const (
+-	// flushInterval is the interval of the background flush loop.
+-	// Matching never reads the file, it is only written so the set
+-	// survives a restart, so the interval is kept long to save the
+-	// flash of a router.
+-	flushInterval = time.Minute * 5
++	// defaultFlushInterval is the interval of the background flush loop
++	// when flush_interval is not set. Matching never reads the file, it is
++	// only written so the set survives a restart, so the interval is kept
++	// long to save the flash of a router.
++	defaultFlushInterval = time.Minute * 5
++	// minFlushInterval and maxFlushInterval bound the configurable value.
++	// Too frequent writes wear out the router flash; too rare writes widen
++	// the window in which a crash can lose pending domains.
++	minFlushInterval = 30 * time.Second
++	maxFlushInterval = 24 * time.Hour
+ 	// flushThreshold triggers an early flush if the pending buffer is
+ 	// big enough.
+ 	flushThreshold = 64 * 1024
+@@ -79,6 +84,9 @@ type Args struct {
+ 	// Using a learned domain through Match never extends it. Zero means
+ 	// entries never expire, which keeps the previous behaviour.
+ 	TTL int `yaml:"ttl"`
++	// FlushInterval is the background flush interval in seconds. Zero means
++	// defaultFlushInterval (300s). It is clamped to [30, 86400] seconds.
++	FlushInterval int `yaml:"flush_interval"`
+ }
+ 
+ func Init(bp *coremain.BP, args any) (any, error) {
+@@ -232,10 +240,11 @@ var (
+ // confirmation refresh or an expiry triggers a full atomic rewrite. A
+ // hit counter change alone never writes to the file.
+ type QuerySet struct {
+-	file       string
+-	maxEntries int
+-	ttl        int
+-	logger     *zap.Logger
++	file          string
++	maxEntries    int
++	ttl           int
++	flushInterval time.Duration
++	logger        *zap.Logger
+ 
+ 	// set is created at startup and is never replaced.
+ 	set *domainSet
+@@ -288,6 +297,15 @@ func NewQuerySet(logger *zap.Logger, args *Args) (*QuerySet, error) {
+ 		return nil, fmt.Errorf("ttl must be between 0 and %d, got %d", maxTTL, args.TTL)
+ 	}
+ 
++	flushInterval := defaultFlushInterval
++	if args.FlushInterval != 0 {
++		flushInterval = time.Duration(args.FlushInterval) * time.Second
++		if flushInterval < minFlushInterval || flushInterval > maxFlushInterval {
++			return nil, fmt.Errorf("flush_interval must be between %d and %d seconds, got %d",
++				int(minFlushInterval/time.Second), int(maxFlushInterval/time.Second), args.FlushInterval)
++		}
++	}
++
+ 	fileReg.Lock()
+ 	if _, dup := fileReg.m[file]; dup {
+ 		fileReg.Unlock()
+@@ -304,15 +322,16 @@ func NewQuerySet(logger *zap.Logger, args *Args) (*QuerySet, error) {
+ 		return nil, fmt.Errorf("failed to create dir for %s, %w", file, err)
+ 	}
+ 	s := &QuerySet{
+-		file:        file,
+-		maxEntries:  maxEntries,
+-		ttl:         args.TTL,
+-		logger:      logger,
+-		set:         newDomainSet(),
+-		closeNotify: make(chan struct{}),
+-		flushSignal: make(chan struct{}, 1),
+-		flushDone:   make(chan struct{}),
+-		writeReq:    make(chan chan error),
++		file:          file,
++		maxEntries:    maxEntries,
++		ttl:           args.TTL,
++		flushInterval: flushInterval,
++		logger:        logger,
++		set:           newDomainSet(),
++		closeNotify:   make(chan struct{}),
++		flushSignal:   make(chan struct{}, 1),
++		flushDone:     make(chan struct{}),
++		writeReq:      make(chan chan error),
+ 	}
+ 	if err := s.load(); err != nil {
+ 		releaseFile(file)
+@@ -493,7 +512,7 @@ func (s *QuerySet) warnFull() {
+ 
+ func (s *QuerySet) flushLoop() {
+ 	defer close(s.flushDone)
+-	ticker := time.NewTicker(flushInterval)
++	ticker := time.NewTicker(s.flushInterval)
+ 	defer ticker.Stop()
+ 	for {
+ 		select {
+-- 
+2.54.0 (Apple Git-157)
+
