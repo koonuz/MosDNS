@@ -1352,16 +1352,11 @@ const refreshLogs = async () => {
 
 /* ===== LuCI View 生命周期 ===== */
 return view.extend({
-	// 进页时一次性并发拉取全部初始数据，顺序与 render(data) 里的下标对应：
-	// [0] 汇总 [1] 排行榜 [2] 日志 [3] 历史 [4] 租约
+	// 首屏不再等待多个内核 API 请求：直接返回空占位数据让骨架立即渲染，
+	// 真实数据由 render() 末尾的 pollScheduler() 异步填充（租约也由其合并）。
+	// 顺序与 render(data) 里的下标对应：[0] 汇总 [1] 排行榜 [2] 日志 [3] 历史 [4] 租约。
 	async load() {
-		return Promise.all([
-			L.resolveDefault(callGetStats(), {}),
-			L.resolveDefault(callGetTop(10), {}),
-			L.resolveDefault(callGetLogs(PAGE_SIZE, 0, searchVal, filterVal), {}),
-			L.resolveDefault(callGetHistory(24), {}),
-			L.resolveDefault(callGetLeases(), {})
-		]);
+		return [ {}, {}, {}, {}, {} ];
 	},
 
 	// 渲染页面结构并绑定搜索/过滤/回首页/清空日志等控件，最后注册轮询任务。
@@ -1483,6 +1478,8 @@ return view.extend({
 		]);
 
 		poll.add(pollScheduler);
+		// 首屏立即异步拉一次真实数据（不阻塞页面渲染），随后交给 poll 定时刷新。
+		pollScheduler();
 
 		return E('div', { class: 'cbi-map' }, [
 			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('Statistics'))),

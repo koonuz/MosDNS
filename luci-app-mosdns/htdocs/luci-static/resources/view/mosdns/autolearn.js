@@ -514,15 +514,18 @@ const pollScheduler = () => {
 };
 
 return view.extend({
+	// 首屏不再等待内核 HTTP 请求：load() 立即返回空，页面骨架先渲染，
+	// 真实数据由 render() 末尾的 refresh() 异步填充，消除进页等待感。
 	async load() {
-		return L.resolveDefault(callQuerySetList(500, 'hits', 'desc'), {});
+		return {};
 	},
 
-	render(data) {
+	render() {
 		injectStyles();
-		lastJson = JSON.stringify(data || {});
-		lastData = data || {};
-		nodeRoot = E('div', { id: 'autolearn-root' }, renderPage(data));
+		lastJson = '';
+		lastData = null;
+		nodeRoot = E('div', { id: 'autolearn-root' },
+			E('div', { class: 'mosdns-al-empty' }, _('Loading...')));
 
 		const autoBtn = E('button', {
 			class: 'btn cbi-button cbi-button-apply'
@@ -544,6 +547,8 @@ return view.extend({
 		}, [ autoBtn, refreshBtn ]);
 
 		poll.add(pollScheduler);
+		// 首屏立即异步拉一次数据（不阻塞页面渲染），随后交给 poll 定时刷新。
+		refresh();
 
 		return E('div', { class: 'cbi-map' }, [
 			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('Auto Learn'))),
