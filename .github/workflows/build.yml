@@ -211,7 +211,7 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u '+%Y-%m-%d %H:%M UTC')" >> "$GITHUB_OUTPUT"
           echo "=== dist ==="
-          ls -lh dist/
+          ls -lhR dist/
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
@@ -229,6 +229,7 @@ jobs:
             - aarch64_cortex-a53（mediatek/mt7622）
           files: |
             dist/*.apk
+            dist/output/*.apk
             dist/*.tar.gz
           fail_on_unmatched_files: true
         env:
