@@ -82,6 +82,12 @@ function formatLearnDate(ts) {
 		' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
+// 整数加千位逗号分隔：5630 -> 5,630
+function formatCount(n) {
+	var s = String(n == null ? 0 : n);
+	return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 // 文件读写失败时统一提示。
 function handleSaveError(e) {
 	ui.addNotification(null, E('p', _('Unable to save contents: %s').format(e.message)));
@@ -153,7 +159,7 @@ function showVisibilityDialog() {
 					nameInput.value = defaultTabName(r.name);
 			});
 
-			// 第五列: 上/下图标按钮
+			// 上/下图标按钮
 			var up = E('button', { 'class': 'rv-move-btn', type: 'button', title: _('上移') }, '▲');
 			up.disabled = (idx === 0);
 			up.addEventListener('click', function () { moveRow(idx, -1); });
@@ -161,21 +167,28 @@ function showVisibilityDialog() {
 			down.disabled = (idx === rows.length - 1);
 			down.addEventListener('click', function () { moveRow(idx, 1); });
 
-			var tr = E('tr', { draggable: 'true', 'data-idx': idx, 'class': 'rv-row' }, [
+			// 第一列: 拖动手柄。行本身默认不可拖，只有按住该按钮才临时开启拖动。
+			var handle = E('button', { 'class': 'rv-drag-handle', type: 'button', title: _('按住拖动排序') }, '⠿');
+			handle.addEventListener('mousedown', function () { tr.draggable = true; });
+			handle.addEventListener('mouseup', function () { tr.draggable = false; });
+
+			var tr = E('tr', { 'data-idx': idx, 'class': 'rv-row' }, [
+				E('td', { style: 'text-align:center' }, handle),
 				E('td', { style: 'text-align:center' }, sw),
 				E('td', {}, nameInput),
 				E('td', { style: 'text-align:center' }, r.name),
-				E('td', { style: 'text-align:center' }, String(r.lines)),
+				E('td', { style: 'text-align:center' }, formatCount(r.lines)),
 				E('td', { style: 'text-align:center;white-space:nowrap' }, [ up, ' ', down ])
 			]);
 
-			// 拖放: 拖动行到另一行上即重排(HTML5 drag and drop)
+			// 拖放: 按住拖动手柄把行拖到另一行上即重排(HTML5 drag and drop)
 			tr.addEventListener('dragstart', function (ev) {
 				ev.dataTransfer.setData('text/plain', String(idx));
 				ev.dataTransfer.effectAllowed = 'move';
 				tr.classList.add('rv-dragging');
 			});
 			tr.addEventListener('dragend', function () {
+				tr.draggable = false;
 				tr.classList.remove('rv-dragging');
 			});
 			tr.addEventListener('dragover', function (ev) {
@@ -184,6 +197,7 @@ function showVisibilityDialog() {
 			});
 			tr.addEventListener('drop', function (ev) {
 				ev.preventDefault();
+				tr.draggable = false;
 				var from = parseInt(ev.dataTransfer.getData('text/plain'), 10);
 				if (isNaN(from) || from === idx)
 					return;
@@ -209,11 +223,12 @@ function showVisibilityDialog() {
 
 	var table = E('table', { 'class': 'rv-table' }, [
 		E('thead', {}, E('tr', {}, [
+			E('th', { style: 'text-align:center' }, _('拖动')),
 			E('th', {}, _('显示')),
 			E('th', {}, _('Tab名称')),
 			E('th', { style: 'text-align:center' }, _('文件名')),
 			E('th', { style: 'text-align:center' }, _('规则数')),
-			E('th', { style: 'text-align:center' }, _('顺序'))
+			E('th', { style: 'text-align:center' }, _('排序'))
 		])),
 		tbody
 	]);
@@ -253,11 +268,13 @@ function showVisibilityDialog() {
 
 	ui.showModal(_('规则文件显示管理'), [
 		E('style', {}, [
+			'.modal.rv-dialog{max-width:1080px !important}',
 			'.rv-table{width:100%;border-collapse:collapse}',
 			'.rv-table th,.rv-table td{padding:6px 10px;border-bottom:1px solid #ddd;vertical-align:middle}',
 			'.rv-table th{background:#f5f5f5;font-weight:bold}',
-			'.rv-row{cursor:move}',
 			'.rv-row.rv-dragging{opacity:.4}',
+			'.rv-drag-handle{border:1px solid #ccc;background:#fafafa;border-radius:4px;padding:1px 8px;margin:0;cursor:grab;line-height:1.2;font-size:1rem;user-select:none}',
+			'.rv-drag-handle:active{cursor:grabbing}',
 			'.rv-move-btn{border:1px solid #ccc;background:#fafafa;border-radius:4px;padding:1px 7px;margin:0 1px;cursor:pointer}',
 			'.rv-move-btn:disabled{opacity:.35;cursor:default}',
 			'.rv-switch{position:relative;display:inline-block;width:38px;height:20px;vertical-align:middle}',
@@ -273,7 +290,7 @@ function showVisibilityDialog() {
 			E('div', { style: 'max-height:55vh;overflow:auto;margin:8px 0' }, table),
 			E('div', { 'class': 'button-row' }, [ cancelBtn, ' ', okBtn ])
 		])
-	]);
+	], 'rv-dialog');
 }
 
 // 页面顶部的入口按钮: 点击打开显示管理弹窗, 不再常驻占页面空间。
