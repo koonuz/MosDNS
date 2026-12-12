@@ -4,7 +4,7 @@ Date: Sat, 12 Dec 2026 00:00:00 +0800
 Subject: [PATCH] custom: make query_set flush interval configurable
 
 The background flush interval was a compile-time constant of 5 minutes.
-Add an optional `flush_interval` argument (in seconds, default 300,
+Add an optional `interval` argument (in seconds, default 300,
 bounded to [30, 86400]) so it can be tuned without rebuilding. The
 64KB pending-buffer early flush is unchanged, so raising the interval
 does not widen the crash window for new domains beyond that threshold.
@@ -23,7 +23,7 @@ index 3882382..e09b788 100644
 -	// flash of a router.
 -	flushInterval = time.Minute * 5
 +	// defaultFlushInterval is the interval of the background flush loop
-+	// when flush_interval is not set. Matching never reads the file, it is
++	// when interval is not set. Matching never reads the file, it is
 +	// only written so the set survives a restart, so the interval is kept
 +	// long to save the flash of a router.
 +	defaultFlushInterval = time.Minute * 5
@@ -41,7 +41,7 @@ index 3882382..e09b788 100644
  	TTL int `yaml:"ttl"`
 +	// FlushInterval is the background flush interval in seconds. Zero means
 +	// defaultFlushInterval (300s). It is clamped to [30, 86400] seconds.
-+	FlushInterval int `yaml:"flush_interval"`
++	FlushInterval int `yaml:"interval"`
  }
  
  func Init(bp *coremain.BP, args any) (any, error) {
@@ -69,7 +69,7 @@ index 3882382..e09b788 100644
 +	if args.FlushInterval != 0 {
 +		flushInterval = time.Duration(args.FlushInterval) * time.Second
 +		if flushInterval < minFlushInterval || flushInterval > maxFlushInterval {
-+			return nil, fmt.Errorf("flush_interval must be between %d and %d seconds, got %d",
++			return nil, fmt.Errorf("interval must be between %d and %d seconds, got %d",
 +				int(minFlushInterval/time.Second), int(maxFlushInterval/time.Second), args.FlushInterval)
 +		}
 +	}

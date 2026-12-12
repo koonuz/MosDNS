@@ -47,11 +47,11 @@ const RULE_META = {
 	},
 	'autolearn_direct.txt': {
 		title: '自动学习【直连解析】',
-		desc: '由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；写盘间隔可加 flush_interval: 秒数（默认 300，范围 30~86400，需含对应补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'
+		desc: '由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；写盘间隔可加 interval: 秒数（默认 300，范围 30~86400，需含对应补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'
 	},
 	'autolearn_remote.txt': {
 		title: '自动学习【远端解析】',
-		desc: '由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；写盘间隔可加 flush_interval: 秒数（默认 300，范围 30~86400，需含对应补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'
+		desc: '由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；写盘间隔可加 interval: 秒数（默认 300，范围 30~86400，需含对应补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'
 	},
 	'ddnslist.txt': {
 		title: 'DDNS Lists',
