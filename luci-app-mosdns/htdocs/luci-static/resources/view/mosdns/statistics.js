@@ -718,7 +718,7 @@ const renderCacheStats = cacheStats => {
 		const flushTag = isTotal ? null : (cache.tag || '');
 
 		return E('tr', isTotal ? { class: 'cache-total-row' } : {}, [
-			E('td', {}, E('span', { class: nameClass }, cache.tag || '-')),
+			E('td', { style: 'text-align: left;' }, E('span', { class: nameClass }, cache.tag || '-')),
 			E('td', {}, total.toLocaleString()),
 			E('td', {}, normalHits.toLocaleString()),
 			E('td', {}, expired.toLocaleString()),
@@ -733,7 +733,7 @@ const renderCacheStats = cacheStats => {
 	};
 
 	const header = E('tr', {}, [
-		E('th', {}, _('Cache Name')),
+		E('th', { style: 'text-align: left;' }, _('Cache Name')),
 		E('th', {}, _('Requests')),
 		E('th', {}, _('Cache Hits')),
 		E('th', {}, _('Expired Hits')),
