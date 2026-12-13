@@ -1271,14 +1271,22 @@ function parse_forward_metric_line(line, metric_name) {
 // 从 /metrics 按 tag + upstream 聚合每个上游的累计指标。
 // 返回 { "组名|上游tag": { group, upstream, query_total, winner_total, err_total, latency_sum, latency_count } }。
 // forward 插件只为配置了 tag 的上游注册指标；无 tag 时不产生 bucket。
-function get_forward_metrics() {
+// metrics 文本可外部传入以复用（get_stats 一次拉取供 cache/upstream 共用）；
+// 不传则自行 wget /metrics，保持其它调用方式兼容。
+function get_forward_metrics(metricsText) {
 	let buckets = {};
 	try {
-		let api = parse_mosdns_api();
-		if (!api.port)
-			return buckets;
-		let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
-		if (res.code !== 0 || !res.stdout || index(res.stdout, 'mosdns_forward_query_total') < 0)
+		let raw = metricsText;
+		if (!raw) {
+			let api = parse_mosdns_api();
+			if (!api.port)
+				return buckets;
+			let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
+			if (res.code !== 0 || !res.stdout)
+				return buckets;
+			raw = res.stdout;
+		}
+		if (index(raw, 'mosdns_forward_query_total') < 0)
 			return buckets;
 
 		let ensure = function(group, upstream) {
@@ -1305,7 +1313,7 @@ function get_forward_metrics() {
 		];
 		let fields = ['query_total', 'winner_total', 'err_total', 'latency_sum', 'latency_count'];
 
-		let lines = split(res.stdout, /\n/);
+		let lines = split(raw, /\n/);
 		for (let i = 0; i < length(lines); i++) {
 			let line = lines[i];
 			for (let n = 0; n < length(names); n++) {
@@ -1327,7 +1335,7 @@ function get_forward_metrics() {
 //   Accepted = mosdns_forward_winner_total（最终采纳该上游响应，需 601 内核补丁）
 //   Accept Rate = Accepted / Requests（分子分母同源）
 // 旧内核无 winner_total 指标时 accepted / accept_rate 回退为 0。
-function get_upstream_stats() {
+function get_upstream_stats(metricsText) {
 	try {
 		let api = parse_mosdns_api();
 		if (!api.port)
@@ -1338,7 +1346,7 @@ function get_upstream_stats() {
 			return [];
 
 		// /metrics 累计 bucket：键为「插件组 tag|上游 tag」。
-		let metrics = get_forward_metrics();
+		let metrics = get_forward_metrics(metricsText);
 
 		let result = [];
 		for (let g = 0; g < length(groups); g++) {
@@ -1386,17 +1394,24 @@ function get_upstream_stats() {
 
 // 从 MosDNS 内置 /metrics 读取每个 cache 插件的累计指标。
 // hit_total 包含 lazy_hit_total，因此前端会把两者拆成「普通命中」和「过期命中」。
-function get_cache_stats() {
+// metrics 文本可外部传入以复用（get_stats 一次拉取供 cache/upstream 共用）；
+// 不传则自行 wget /metrics，保持其它调用方式兼容。
+function get_cache_stats(metricsText) {
 	try {
-		let api = parse_mosdns_api();
-		if (!api.port)
+		let raw = metricsText;
+		if (!raw) {
+			let api = parse_mosdns_api();
+			if (!api.port)
+				return [];
+			let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
+			if (res.code !== 0 || !res.stdout)
+				return [];
+			raw = res.stdout;
+		}
+		if (index(raw, 'mosdns_cache_query_total') < 0)
 			return [];
 
-		let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
-		if (res.code !== 0 || !res.stdout || index(res.stdout, 'mosdns_cache_query_total') < 0)
-			return [];
-
-		let lines = split(res.stdout, /\n/);
+		let lines = split(raw, /\n/);
 		let caches = {};
 		let tags = [];
 		let ensure_cache = function(tag) {
@@ -1546,11 +1561,32 @@ function config_uses_rule_file(file) {
 const methods = {
 	get_stats: {
 		call: function() {
-		let stats = call_mosdns_api('/api/v1/stats', 'GET');
-		if (type(stats) == 'object' && !stats.error) {
-			stats.cache_stats = get_cache_stats();
-			stats.upstream_stats = get_upstream_stats();
-		}
+		// 原来串行做 3 次内核请求：/stats + /metrics(cache 解析) + /metrics(upstream 解析)，
+		// 且 /metrics 取两遍、18KB 文本解析两遍，实测 ~1.6s。这里一次 shell 并发拉
+		// /stats 与 /metrics 各一次，同一份 metrics 文本供 cache/upstream 共用。
+		let api = parse_mosdns_api();
+		if (!api.port)
+			return { error: api.error || 'MosDNS API not configured' };
+
+		let cmd = sprintf('D=/tmp/mosdns_stats_$$; mkdir -p "$D"; '
+			+ 'wget -q -T 5 -O "$D/stats" %s 2>/dev/null & '
+			+ 'wget -q -T 5 -O "$D/metrics" %s 2>/dev/null & '
+			+ 'wait; echo "$D";',
+			shell_quote(sprintf('http://127.0.0.1:%s/plugins/stats_collector/api/v1/stats', api.port)),
+			shell_quote(sprintf('http://127.0.0.1:%s/metrics', api.port)));
+		let res = exec_sys(cmd);
+		let dir = res.stdout;
+		if (res.code !== 0 || !dir || !match(dir, /^\/tmp\/mosdns_stats_/))
+			return { error: 'MosDNS stats request failed' };
+
+		let stats = parse_json_safe(readfile(sprintf('%s/stats', dir)));
+		let metrics = readfile(sprintf('%s/metrics', dir)) || '';
+		exec_sys('rm -rf ' + shell_quote(dir));
+
+		if (type(stats) != 'object' || stats.error)
+			return stats || { error: 'MosDNS stats unavailable' };
+		stats.cache_stats = get_cache_stats(metrics);
+		stats.upstream_stats = get_upstream_stats(metrics);
 		return stats;
 		}
 	},
