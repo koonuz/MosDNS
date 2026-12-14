@@ -132,6 +132,11 @@ function showVisibilityDialog() {
 		return file.replace(/\.txt$/, '');
 	}
 
+	// 初始快照: 记录打开弹窗时的顺序/显示/Tab 名称, 用于确认时判断是否真的改动过。
+	var initialSnapshot = JSON.stringify(rows.map(function (r) {
+		return [ r.name, (r.tabName && r.tabName.trim()) ? r.tabName.trim() : defaultTabName(r.name), !!r.visible ];
+	}));
+
 	var tbody = E('tbody');
 
 	// 把 rows 渲染成表格行。每次顺序变动后整表重建, 保证 DOM 与 rows 一致。
@@ -247,6 +252,16 @@ function showVisibilityDialog() {
 				visible: r.visible
 			};
 		});
+
+		// 方案①: 与初始快照完全一致则什么都没改, 直接关弹窗, 不写盘不刷新。
+		var currentSnapshot = JSON.stringify(rows.map(function (r) {
+			return [ r.name, (r.tabName && r.tabName.trim()) ? r.tabName.trim() : defaultTabName(r.name), !!r.visible ];
+		}));
+		if (currentSnapshot === initialSnapshot) {
+			ui.hideModal();
+			return;
+		}
+
 		okBtn.disabled = true;
 		return callRuleTabsSave(tabs).then(function (res) {
 			okBtn.disabled = false;
@@ -255,7 +270,8 @@ function showVisibilityDialog() {
 				return;
 			}
 			ui.hideModal();
-			window.location.reload();
+			// 方案②: 局部重建标签页, 不再 window.location.reload()
+			return refreshRulesPage();
 		}).catch(function (e) {
 			okBtn.disabled = false;
 			ui.addNotification(null, E('p', e.message), 'error');
@@ -304,6 +320,123 @@ function buildVisibilityButton() {
 	]);
 }
 
+// 页面根容器引用, 供显示设置保存后局部重建使用(避免整页 reload)。
+let pageRoot = null;
+
+// 构建规则标签页内容(显示管理按钮 + form.Map)。render 与局部刷新共用。
+function buildRulesPage() {
+	var m = new form.Map(
+		'mosdns',
+		_('Rule Settings'),
+		_('可通过管理页对规则文件进行排序展示/隐藏')
+	);
+
+	// 匿名 TypedSection: 借用 UCI section 容器, 实际编辑的是规则文件。
+	var s = m.section(form.TypedSection, 'mosdns');
+	s.anonymous = true;
+	s.sortable = true;
+
+	// 后端已按保存的规则行顺序排列; 这里按该顺序生成 tab, 仅过滤出可见项。
+	var visibleFiles = ruleFiles.filter(function (f) { return !!f.visible; });
+
+	visibleFiles.forEach(function (f) {
+		var file = f.name;
+		var rule = {
+			name: 'rule_' + sanitizeId(file),
+			// Tab 名称取用户在显示管理里自定义的值(未填则后端已回退为去后缀文件名)
+			title: f.tabName || ruleTitle(file),
+			file: '/etc/mosdns/rule/' + file,
+			desc: ruleDesc(file),
+			learnDates: isLearnFile(file)
+		};
+
+		s.tab(rule.name, rule.title);
+
+		var o = s.taboption(
+			rule.name,
+			form.TextValue,
+			'_' + rule.name,
+			null,
+			rule.desc
+		);
+		o.rows = 25;
+
+		// 读取: 文件不存在或不可读时显示空内容, 不让整页报错。
+		// 自动学习 tab 把 v2 的 domain|first|last|hits 转成可读日期, 且只读。
+		o.cfgvalue = function () {
+			return fs.trimmed(rule.file).then(function (content) {
+				if (!rule.learnDates || !content)
+					return content;
+				return content.split('\n').map(function (line) {
+					var t = line.trim();
+					if (!t || t.charAt(0) === '#')
+						return line;
+					var parts = t.split('|');
+					if (parts.length !== 3 && parts.length !== 4)
+						return line;
+					var text = parts[0] + '  [' + _('First') + ' ' + formatLearnDate(parts[1]) +
+						' / ' + _('Last') + ' ' + formatLearnDate(parts[2]);
+					if (parts.length === 4)
+						text += ' / ' + _('Hits') + ' ' + parts[3];
+					return text + ']';
+				}).join('\n');
+			}).catch(function () {
+				return '';
+			});
+		};
+
+		if (rule.learnDates)
+			o.readonly = true;
+
+		// 保存: 内容没变化就不写盘; 有内容则统一 Unix 换行并以单个换行结尾。
+		o.write = function (section_id, formvalue) {
+			if (rule.learnDates)
+				return;
+			return this.cfgvalue(section_id).then(function (value) {
+				if (value === formvalue)
+					return;
+
+				var content = (formvalue && formvalue.trim())
+					? formvalue.trim().replace(/\r\n/g, '\n') + '\n'
+					: '';
+
+				return fs.write(rule.file, content).catch(handleSaveError);
+			});
+		};
+
+		o.remove = function () {
+			return fs.write(rule.file, '').catch(handleSaveError);
+		};
+	});
+
+	// 全部文件都隐藏时, 给一个说明 tab, 避免空的 TabSection 无内容可点。
+	if (visibleFiles.length === 0) {
+		s.tab('_none', _('无显示的规则文件'));
+		var hint = s.taboption('_none', form.DummyValue, '_none_hint');
+		hint.cfgvalue = function () {
+			return _('请点击上方的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。');
+		};
+	}
+
+	var visibilityBtn = buildVisibilityButton();
+
+	return m.render().then(function (node) {
+		return E('div', {}, [visibilityBtn, node]);
+	});
+}
+
+// 显示设置保存成功后: 重新拉清单并局部重建标签页, 不重载整个浏览器页面。
+// LuCI 的 view.handleSave 按 DOM 里的 .cbi-map 节点找 map 实例, 局部重建后仍可正常保存。
+function refreshRulesPage() {
+	return L.resolveDefault(callRuleFiles(), { files: [] }).then(function (res) {
+		ruleFiles = (res && res.files) || [];
+		return buildRulesPage();
+	}).then(function (node) {
+		if (pageRoot)
+			dom.content(pageRoot, node);
+	});
+}
+
 return view.extend({
 	// 先向后端取规则目录清单(含可见性), 再交给 render 构建标签页。
 	load: function () {
@@ -314,103 +447,9 @@ return view.extend({
 	},
 
 	render: function () {
-		var m = new form.Map(
-			'mosdns',
-			_('Rule Settings'),
-			_('可通过管理页对规则文件进行排序展示/隐藏')
-		);
-
-		// 匿名 TypedSection: 借用 UCI section 容器, 实际编辑的是规则文件。
-		var s = m.section(form.TypedSection, 'mosdns');
-		s.anonymous = true;
-		s.sortable = true;
-
-		// 后端已按保存的规则行顺序排列; 这里按该顺序生成 tab, 仅过滤出可见项。
-		var visibleFiles = ruleFiles.filter(function (f) { return !!f.visible; });
-
-		visibleFiles.forEach(function (f) {
-			var file = f.name;
-			var rule = {
-				name: 'rule_' + sanitizeId(file),
-				// Tab 名称取用户在显示管理里自定义的值(未填则后端已回退为去后缀文件名)
-				title: f.tabName || ruleTitle(file),
-				file: '/etc/mosdns/rule/' + file,
-				desc: ruleDesc(file),
-				learnDates: isLearnFile(file)
-			};
-
-			s.tab(rule.name, rule.title);
-
-			var o = s.taboption(
-				rule.name,
-				form.TextValue,
-				'_' + rule.name,
-				null,
-				rule.desc
-			);
-			o.rows = 25;
-
-			// 读取: 文件不存在或不可读时显示空内容, 不让整页报错。
-			// 自动学习 tab 把 v2 的 domain|first|last|hits 转成可读日期, 且只读。
-			o.cfgvalue = function () {
-				return fs.trimmed(rule.file).then(function (content) {
-					if (!rule.learnDates || !content)
-						return content;
-					return content.split('\n').map(function (line) {
-						var t = line.trim();
-						if (!t || t.charAt(0) === '#')
-							return line;
-						var parts = t.split('|');
-						if (parts.length !== 3 && parts.length !== 4)
-							return line;
-						var text = parts[0] + '  [' + _('First') + ' ' + formatLearnDate(parts[1]) +
-							' / ' + _('Last') + ' ' + formatLearnDate(parts[2]);
-						if (parts.length === 4)
-							text += ' / ' + _('Hits') + ' ' + parts[3];
-						return text + ']';
-					}).join('\n');
-				}).catch(function () {
-					return '';
-				});
-			};
-
-			if (rule.learnDates)
-				o.readonly = true;
-
-			// 保存: 内容没变化就不写盘; 有内容则统一 Unix 换行并以单个换行结尾。
-			o.write = function (section_id, formvalue) {
-				if (rule.learnDates)
-					return;
-				return this.cfgvalue(section_id).then(function (value) {
-					if (value === formvalue)
-						return;
-
-					var content = (formvalue && formvalue.trim())
-						? formvalue.trim().replace(/\r\n/g, '\n') + '\n'
-						: '';
-
-					return fs.write(rule.file, content).catch(handleSaveError);
-				});
-			};
-
-			o.remove = function () {
-				return fs.write(rule.file, '').catch(handleSaveError);
-			};
-		});
-
-		// 全部文件都隐藏时, 给一个说明 tab, 避免空的 TabSection 无内容可点。
-		if (visibleFiles.length === 0) {
-			s.tab('_none', _('无显示的规则文件'));
-			var hint = s.taboption('_none', form.DummyValue, '_none_hint');
-			hint.cfgvalue = function () {
-				return _('请点击上方的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。');
-			};
-		}
-
-		var visibilityBtn = buildVisibilityButton();
-
-		return m.render().then(function (node) {
-			return E('div', {}, [visibilityBtn, node]);
+		return buildRulesPage().then(function (node) {
+			pageRoot = node;
+			return node;
 		});
 	},
 

@@ -1939,7 +1939,32 @@ const methods = {
 				}
 
 				let c = uci_cursor_mosdns();
-				// 删除所有旧 rule_tab section, 再按传入顺序重建
+
+				// 读取现有 rule_tab section, 与传入 tabs 逐项比对。
+				// 完全一致时跳过删除重建与 save/commit, 避免无谓的 UCI 写盘。
+				let old = [];
+				c.foreach('mosdns', RULE_TAB_SECTION, function(s) {
+					push(old, {
+						file: s.file || '',
+						name: s.name || '',
+						visible: (s.visible === '1' || s.visible === true) ? '1' : '0'
+					});
+				});
+				let unchanged = (length(old) == length(arr));
+				if (unchanged) {
+					for (let i = 0; i < length(arr); i++) {
+						let t = arr[i];
+						let vis = (t.visible === true || t.visible == '1') ? '1' : '0';
+						if (old[i].file != t.name || old[i].name != (t.tabName || '') || old[i].visible != vis) {
+							unchanged = false;
+							break;
+						}
+					}
+				}
+				if (unchanged)
+					return { success: true, count: length(arr), unchanged: true };
+
+				// 有变化才删除所有旧 rule_tab section, 再按传入顺序重建
 				let sids = [];
 				c.foreach('mosdns', RULE_TAB_SECTION, function(s) {
 					push(sids, s['.name']);
