@@ -382,10 +382,6 @@ msgstr "数据统计"
 msgid "Target file: %s (supports domain matching rules)"
 msgstr "目标文件: %s (支持域名匹配规则)"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:25
-msgid "The list of rules only apply to 'Default Config' profiles."
-msgstr "规则列表仅适用于 “内置预设” 配置文件。"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:801
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:953
 msgid "Time"
@@ -448,10 +444,6 @@ msgstr "● 实时"
 msgid "● Live Auto-refresh"
 msgstr "● 实时刷新"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:109
-msgid "● 有 %d 项未保存的更改, 请点页面底部\"保存并应用\""
-msgstr "● 有 %d 项未保存的更改, 请点页面底部\"保存并应用\""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:237
 msgid "❚❚ Paused (Page %d)"
 msgstr "❚❚ 暂停 (第 %d 页)"
@@ -459,10 +451,6 @@ msgstr "❚❚ 暂停 (第 %d 页)"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:641
 msgid "删除"
 msgstr "删除"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:626
-msgid "删除记录并删除订阅文件(即使仍被 mosdns 配置引用, config 引用行不会改动); 点保存并应用后生效"
-msgstr "删除记录并删除订阅文件(即使仍被 mosdns 配置引用, config 引用行不会改动); 点保存并应用后生效"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
 msgid "刷新缓存"
@@ -488,29 +476,9 @@ msgstr "名称(文件名)只能包含字母数字 . _ - 且以 .txt 结尾"
 msgid "定时更新"
 msgstr "定时更新"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:159
-msgid "已保存 %d 项更改"
-msgstr "已保存 %d 项更改"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:174
-msgid "已开始下载 %d 条新增订阅规则"
-msgstr "已开始下载 %d 条新增订阅规则"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:423
-msgid "已开始后台更新 %d 条规则..."
-msgstr "已开始后台更新 %d 条规则..."
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:81
-msgid "已开始后台检查更新, 可点「更新日志」查看进度"
-msgstr "已开始后台检查更新, 可点「更新日志」查看进度"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:537
 msgid "已生效"
 msgstr "已生效"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:479
-msgid "所有更改需点页面底部\"保存并应用\"后生效; 删除规则会一并删除对应订阅文件(即使该文件仍被 mosdns 配置引用; config 引用行不会改动)"
-msgstr "所有更改需点页面底部\"保存并应用\"后生效; 删除规则会一并删除对应订阅文件(即使该文件仍被 mosdns 配置引用; config 引用行不会改动)"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:167
 msgid "插件版本"
@@ -524,10 +492,6 @@ msgstr "插件配置"
 msgid "撤销"
 msgstr "撤销"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:625
-msgid "撤销删除"
-msgstr "撤销删除"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:68
 msgid "操作失败: %s"
 msgstr "操作失败: %s"
@@ -535,10 +499,6 @@ msgstr "操作失败: %s"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:495
 msgid "文件名"
 msgstr "文件名"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:167
-msgid "新增规则自动下载失败: %s"
-msgstr "新增规则自动下载失败: %s"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:332
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:465
@@ -548,18 +508,6 @@ msgstr "新增订阅规则"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:278
 msgid "无法从 URL 解析文件名, 请填写名称"
 msgstr "无法从 URL 解析文件名, 请填写名称"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:95
-msgid "暂无更新日志"
-msgstr "暂无更新日志"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:157
-msgid "更改保存失败: %s"
-msgstr "更改保存失败: %s"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:309
-msgid "更改已暂存, 点页面底部\"保存并应用\"后生效"
-msgstr "更改已暂存, 点页面底部\"保存并应用\"后生效"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:354
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:601
@@ -616,18 +564,6 @@ msgstr "核心版本"
 msgid "核心状态"
 msgstr "核心状态"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:196
-msgid "检查更新"
-msgstr "检查更新"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:78
-msgid "检查更新失败"
-msgstr "检查更新失败"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:85
-msgid "检查更新失败: %s"
-msgstr "检查更新失败: %s"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:164
 msgid "状态"
 msgstr "状态"
@@ -676,10 +612,6 @@ msgstr "规则文件晚于 mosdns 启动时间, 需重启 mosdns 加载"
 msgid "规则状态"
 msgstr "规则状态"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:98
-msgid "读取更新日志失败: %s"
-msgstr "读取更新日志失败: %s"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:49
 msgid "运行中"
 msgstr "运行中"
@@ -695,10 +627,6 @@ msgstr "重启服务"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:187
 msgid "重载"
 msgstr "重载"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:186
-msgid "重载服务"
-msgstr "重载服务"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:401
 msgid "MosDNS 内核"
@@ -772,10 +700,6 @@ msgstr "开始从备份恢复内核"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:330
 msgid "恢复备份"
 msgstr "恢复备份"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:371
-msgid "恢复失败: %s"
-msgstr "恢复失败: %s"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:119
 msgid "内核大小"
@@ -932,10 +856,6 @@ msgid "Cache Name"
 msgstr "缓存名称"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
-msgid "Total Requests"
-msgstr "总请求数"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js
 msgid "Cache Hits"
 msgstr "缓存命中"
 
@@ -1038,18 +958,6 @@ msgstr "规则文件显示管理"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
 msgid "可通过管理页对规则文件进行排序展示/隐藏"
 msgstr "可通过管理页对规则文件进行排序展示/隐藏"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
-msgid "勾选要在此页面显示的规则文件；取消勾选后该文件不再显示为标签页（文件本身不会被删除）。"
-msgstr "勾选要在此页面显示的规则文件；取消勾选后该文件不再显示为标签页（文件本身不会被删除）。"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
-msgid "选择在本页显示的规则文件标签"
-msgstr "选择在本页显示的规则文件标签"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
-msgid "%s 行"
-msgstr "%s 行"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
 msgid "无显示的规则文件"

@@ -5,24 +5,6 @@
 import { popen, stat, readfile, writefile, open } from 'fs';
 import { cursor } from 'uci';
 
-function to_array(val) {
-	let res =[];
-	if (type(val) == 'array') {
-		for (let i = 0; i < length(val); i++) {
-			if (type(val[i]) == 'string') {
-				let s = replace(val[i], /^\s+|\s+$/g, '');
-				if (s != "") push(res, s);
-			}
-		}
-	} else if (type(val) == 'string') {
-		let parts = split(val, /[ \t\n]+/);
-		for (let i = 0; i < length(parts); i++) {
-			if (parts[i] != "") push(res, parts[i]);
-		}
-	}
-	return res;
-}
-
 function exec_sys(cmd) {
 	let p = popen(cmd + " 2>&1", "r");
 	if (!p) return { code: -1, stdout: "" };
@@ -273,8 +255,6 @@ const CORE_LOCK = '/var/lock/mosdns_core.lock';
 // `rm -rf /tmp/log/mosdns*`。日志文件名绝不能以 "mosdns" 开头, 否则服务启动时会
 // 被这条清理命令删掉, 导致安装日志只剩 start 之后的两行。故用 luci_core_ 前缀。
 const CORE_LOG = '/var/log/luci_core_op.log';
-// 单块上传上限(字节)。ubus 单条消息有长度限制, 分块上传避免超限; 前端按此值切片。
-const CORE_CHUNK_MAX = 49152;
 
 function core_log_append(msg) {
 	try {
@@ -1537,27 +1517,6 @@ function get_client_leases() {
 	return leases;
 }
 
-// 规则文件是否被 config_custom.yaml 引用(注释行不算)。
-// 注意: 当前 rule_delete 不再用此判断拦截删除——删订阅规则时无条件删文件,
-// 且不会改动 config 中的引用行; 此函数保留供后续需要判断引用状态时使用。
-function config_uses_rule_file(file) {
-	if (!file)
-		return false;
-	let cfg = readfile('/etc/mosdns/config_custom.yaml');
-	if (type(cfg) != 'string')
-		return false;
-	let lines = split(cfg, /\n/);
-	let needle = '/etc/mosdns/rule/' + file;
-	for (let i = 0; i < length(lines); i++) {
-		let line = replace(lines[i], /^\s+|\s+$/g, '');
-		if (line == '' || substr(line, 0, 1) == '#')
-			continue;
-		if (index(line, needle) >= 0)
-			return true;
-	}
-	return false;
-}
-
 const methods = {
 	get_stats: {
 		call: function() {
@@ -1703,13 +1662,6 @@ const methods = {
 		}
 	},
 
-	// 自动学习页: 读取全部 query_set 自定义标题, 返回 { titles: { tag: name } }。
-	autolearn_titles: {
-		call: function() {
-			return { titles: load_autolearn_titles() };
-		}
-	},
-
 	// 自动学习页: 保存 query_set 自定义标题。
 	// titles: [{ tag: 插件tag, name: 自定义标题 }, ...]，全量覆盖。
 	// tag 必须命中配置扫描出的 query_set 白名单；name 长度上限 128 字符，
@@ -1764,12 +1716,6 @@ const methods = {
 			} catch (e) {
 				return { success: false, error: sprintf('%s', e) };
 			}
-		}
-	},
-
-	get_leases: {
-		call: function() {
-			return { leases: get_client_leases() };
 		}
 	},
 
@@ -2258,45 +2204,13 @@ rule_delete: {
 	},
 
 	// ============ 内核管理(前后端分离) ============
-	// 前端只做展示/选文件/分块上传, 所有磁盘操作、校验、替换、回滚都在这里。
+	// 前端只做展示/选文件, 所有磁盘操作、校验、替换、回滚都在这里。
 
 	// 查询当前内核状态: 首屏与操作完成后轮询刷新
 	core_info: {
 		call: function() {
 			try {
-				return { success: true, core: core_read_info(), chunk_max: CORE_CHUNK_MAX };
-			} catch (e) {
-				return { success: false, error: sprintf('%s', e) };
-			}
-		}
-	},
-
-	// 分块上传: 第一块(offset=0)以 'w' 覆盖建文件, 后续以 'a' 追加。
-	// data 为 base64; 后端 b64dec 后写二进制。单块大小受 CORE_CHUNK_MAX 限制。
-	core_upload_chunk: {
-		args: { data: '', offset: 0, final: false, name: '' },
-		call: function(request) {
-			try {
-				if (stat(CORE_LOCK))
-					return { success: false, error: '内核正在安装中, 请稍后重试' };
-				let data = request?.args?.data;
-				let offset = int(request?.args?.offset) || 0;
-				if (!data || data == '')
-					return { success: false, error: '空数据块' };
-				// base64 解码后长度不应超过限制(解码后 <= CORE_CHUNK_MAX)
-				let raw = b64dec(data);
-				if (type(raw) != 'string' || length(raw) == 0)
-					return { success: false, error: 'base64 解码失败' };
-				if (length(raw) > CORE_CHUNK_MAX)
-					return { success: false, error: '数据块超过大小限制' };
-				let mode = (offset == 0) ? 'w' : 'a';
-				let f = open(CORE_TMP, mode);
-				if (!f)
-					return { success: false, error: '无法打开临时文件' };
-				f.write(raw);
-				f.close();
-				let st = stat(CORE_TMP);
-				return { success: true, size: st ? st.size : 0 };
+				return { success: true, core: core_read_info() };
 			} catch (e) {
 				return { success: false, error: sprintf('%s', e) };
 			}

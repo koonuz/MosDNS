@@ -9,9 +9,9 @@
  *   5. 从日志详情弹窗直接把域名加入白名单或黑名单
  *
  * 数据来源：luci.mosdns RPC（get_stats / get_history / get_top / get_logs /
- *          get_leases / clear_query_logs）；缓存统计由 get_stats 附带返回
- * 刷新机制：poll.add(pollScheduler) 定时轮询；仅当处于第 1 页、无搜索词且
- *          未暂停时才自动刷新日志，避免干扰用户正在浏览的分页/搜索结果。
+ *          clear_query_logs）；租约映射由 get_top 附带返回，缓存统计由 get_stats 附带返回
+ * 刷新机制：poll.add(pollScheduler) 定时轮询；仅当处于第 1 页且无搜索词时
+ *          才自动刷新日志，避免干扰用户正在浏览的分页/搜索结果。
  */
 'use strict';
 'require dom';
@@ -61,13 +61,6 @@ const callClearQueryLogs = rpc.declare({
 	expect: { '': {} }
 });
 
-// 获取 DHCP 租约表（IP → 主机名），用于把日志里的客户端 IP 显示为主机名
-const callGetLeases = rpc.declare({
-	object: 'luci.mosdns',
-	method: 'get_leases',
-	expect: { '': {} }
-});
-
 // 刷新缓存：传入 tag 只刷新指定缓存，不传则刷新全部缓存
 const callFlushCache = rpc.declare({
 	object: 'luci.mosdns',
@@ -83,7 +76,6 @@ let pageIdx = 0;
 const PAGE_SIZE = 20;
 const WHITELIST_FILE = '/etc/mosdns/rule/whitelist.txt';
 const BLOCKLIST_FILE = '/etc/mosdns/rule/blocklist.txt';
-let isUserPaused = false;       // 预留开关：标记用户是否手动暂停了自动刷新
 
 // 日志请求序号：定时轮询与筛选/搜索/翻页会并发拉取日志，慢请求晚返回时
 // 必须丢弃，否则会把旧筛选条件的结果盖到新结果上（表现为筛选状态来回跳）。
@@ -283,11 +275,11 @@ const getLatencyClass = elapsedMs => {
 	return 'dns-latency-timeout';
 };
 
-// 更新「自动刷新状态」徽章：仅在第 1 页、无搜索、未暂停时显示 Live 动画，
-// 其余（翻页/搜索/暂停）显示 Paused 并带上当前页码
+// 更新「自动刷新状态」徽章：仅在第 1 页、无搜索时显示 Live 动画，
+// 其余（翻页/搜索）显示 Paused 并带上当前页码
 const updateLiveStatusBadge = () => {
 	if (!autoStatusBadge) return;
-	const isLive = (pageIdx === 0 && !searchVal && !isUserPaused);
+	const isLive = (pageIdx === 0 && !searchVal);
 	const targetState = isLive ? 'live' : ('paused:' + pageIdx);
 
 	if (currentBadgeState === targetState)
@@ -1295,7 +1287,7 @@ const renderLogsTable = logsData => {
 
 /* ===== 定时轮询与手动刷新 ===== */
 
-// 轮询任务：并发拉取汇总/排行榜/历史，日志仅在「第 1 页 + 无搜索 + 未暂停」时一并拉取，
+// 轮询任务：并发拉取汇总/排行榜/历史，日志仅在「第 1 页 + 无搜索」时一并拉取，
 // 避免用户翻页或搜索时被自动刷新打断。日志内容无变化时不重绘 DOM。
 const pollScheduler = async () => {
 	try {
@@ -1305,7 +1297,7 @@ const pollScheduler = async () => {
 			callGetHistory(24)
 		];
 
-		const shouldRefreshLogs = (pageIdx === 0 && !searchVal && !isUserPaused);
+		const shouldRefreshLogs = (pageIdx === 0 && !searchVal);
 		let logSeq = 0;
 		if (shouldRefreshLogs) {
 			logSeq = ++logsReqSeq;
