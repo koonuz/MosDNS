@@ -551,7 +551,7 @@ return view.extend({
 		refresh();
 
 		return E('div', { class: 'cbi-map' }, [
-			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('Auto Learn'))),
+			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('域名学习'))),
 			E('p', { style: 'opacity:0.7;margin-bottom:0.5rem;' },
 				_('Domains learned by query_set plugins. Expired entries are removed by the kernel API; remaining TTL and expiring-soon status are shown here.')),
 			nodeControls,

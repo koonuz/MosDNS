@@ -51,7 +51,7 @@
 		}
 	},
 	"admin/services/mosdns/autolearn": {
-		"title": "自动学习",
+		"title": "域名学习",
 		"order": 55,
 		"action": {
 			"type": "view",
