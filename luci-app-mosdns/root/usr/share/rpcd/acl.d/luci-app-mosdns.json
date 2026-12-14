@@ -19,7 +19,6 @@
 				"file": [ "read" ],
 				"service": [ "list" ],
 				"luci.mosdns": [
-					"clean_log",
 					"core_info",
 					"core_log",
 					"flush_cache",
@@ -53,6 +52,7 @@
 				"file": [ "write" ],
 				"luci.mosdns": [
 					"autolearn_titles_save",
+					"clean_log",
 					"clear_query_logs",
 					"core_backup",
 					"core_delete",
