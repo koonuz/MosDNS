@@ -1,16 +1,33 @@
 #!/bin/sh
 
+# Lay this fork's customizations onto a freshly downloaded upstream
+# sbwml/luci-app-mosdns tree.
+#
+# Model:
+#   upstream tree ──┬─ remove upstream-only dirs (manifest)
+#                   └─ restore fork-owned paths (manifest, verbatim)
+#
+# The LuCI app is vendored wholesale instead of patched: the fork rewrote it
+# (extra views, ~2.5k-line rpcd backend, trimmed init script), so a patch stack
+# against upstream would be unmaintainable. maint/patches/ is therefore empty;
+# see maint/patches/README.md.
+#
+# After restoring, the result is validated so a silent upstream rename (e.g.
+# geodata dependencies coming back, or the v2dat dump call reappearing) fails
+# loudly instead of shipping a half-customized tree.
+#
+# Usage: sh maint/scripts/apply-customizations.sh <target-dir>
+
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
-PATCH_DIR="$REPO_ROOT/maint/patches"
 REMOVE_MANIFEST="$REPO_ROOT/maint/manifests/remove-paths.txt"
 RESTORE_MANIFEST="$REPO_ROOT/maint/manifests/restore-paths.txt"
 RESTORE_SKIP_PATHS="${RESTORE_SKIP_PATHS:-}"
 
 # Single source of truth for the LUCI_DEPENDS contract: geodata deps are
-# stripped from whatever upstream declares, the rest is passed through.
+# stripped from the fork's Makefile, the rest must be present.
 # v2dat and geo2txt are both listed: upstream swapped the unpacker to geo2txt,
 # keeping the old name covers a revert without another edit here.
 GEODATA_DEPS='+v2ray-geoip +v2ray-geosite +v2dat +geo2txt'
@@ -86,45 +103,6 @@ restore_path_is_skipped() {
 	return 1
 }
 
-apply_transforms() {
-	makefile="$TARGET_DIR/luci-app-mosdns/Makefile"
-
-	[ -f "$makefile" ] || {
-		echo "Missing target file: luci-app-mosdns/Makefile" >&2
-		exit 1
-	}
-
-	printf '[transform] before: %s\n' "$(grep -E '^LUCI_DEPENDS:=' "$makefile" || echo '<none>')"
-
-	awk -v drop_list="$GEODATA_DEPS" '
-	BEGIN {
-		split(drop_list, d, " ")
-		for (i in d) drop[d[i]] = 1
-	}
-	/^LUCI_DEPENDS:=/ {
-		sub(/^LUCI_DEPENDS:=/, "")
-		n = split($0, deps, / +/)
-		kept = ""
-		for (i = 1; i <= n; i++)
-			if (deps[i] != "" && !(deps[i] in drop))
-				kept = kept (kept == "" ? "" : " ") deps[i]
-		print "LUCI_DEPENDS:=" kept
-		next
-	}
-	{ print }
-	' "$makefile" > "$makefile.tmp" && mv "$makefile.tmp" "$makefile"
-
-	printf '[transform] after : %s\n' "$(grep -E '^LUCI_DEPENDS:=' "$makefile" || echo '<none>')"
-}
-
-apply_patch_stack() {
-	find "$PATCH_DIR" -maxdepth 1 -type f -name '*.patch' | sort | while IFS= read -r patch_path; do
-		patch_name=$(basename "$patch_path")
-		printf '[apply] %s\n' "$patch_name"
-		git -C "$TARGET_DIR" apply --whitespace=nowarn "$patch_path"
-	done
-}
-
 require_single_occurrence() {
 	file="$1"
 	pattern="$2"
@@ -186,41 +164,36 @@ validate_mosdns_customizations() {
 	uc_file="$TARGET_DIR/luci-app-mosdns/root/usr/share/mosdns/mosdns.uc"
 	rpcd_file="$TARGET_DIR/luci-app-mosdns/root/usr/share/rpcd/ucode/luci.mosdns"
 
-	[ -f "$makefile" ] || {
-		echo "Missing target file: luci-app-mosdns/Makefile" >&2
-		exit 1
-	}
-	[ -f "$init_file" ] || {
-		echo "Missing target file: luci-app-mosdns/root/etc/init.d/mosdns" >&2
-		exit 1
-	}
-	[ -f "$uc_file" ] || {
-		echo "Missing target file: luci-app-mosdns/root/usr/share/mosdns/mosdns.uc" >&2
-		exit 1
-	}
-	[ -f "$rpcd_file" ] || {
-		echo "Missing target file: luci-app-mosdns/root/usr/share/rpcd/ucode/luci.mosdns" >&2
-		exit 1
-	}
+	for required in "$makefile" "$init_file" "$uc_file" "$rpcd_file"; do
+		[ -f "$required" ] || {
+			echo "Missing target file: $required" >&2
+			exit 1
+		}
+	done
 
 	validate_luci_depends "$makefile"
-	# Catches upstream renaming a geodata dep past the transform (e.g. -lite),
+	# Catches a geodata dep creeping back in with a variant name (e.g. -lite),
 	# which validate_luci_depends alone would let through.
 	for dep in $GEODATA_DEPS; do
 		require_absent "$makefile" "${dep#+}" "${dep#+} dependency"
 	done
 
+	# Init script: no top-level uci call (ImageBuilder installs run it without a
+	# uci context) and no geodata dump on startup; runtime config path comes from
+	# the YAML file, not from upstream's JSON mode default.
 	require_absent "$init_file" 'CONF=$(uci -q get mosdns.config.configfile)' "top-level CONF uci call"
 	require_absent "$init_file" 'v2dat_dump' "v2dat_dump startup call"
-	# Match the call sites only: the '();' suffix keeps the still-present
-	# 'function update_geodat() {' / 'function v2dat_dump() {' definitions
-	# from tripping this, so a call re-added anywhere in mosdns.uc is caught.
+	require_single_occurrence "$init_file" 'config_get CONF $1 configfile "/etc/mosdns/config_custom.yaml"' "runtime CONF config_get"
+
+	# geodata handling is stripped from mosdns.uc entirely; the helpers may stay
+	# defined but must never be called.
 	require_absent "$uc_file" 'update_geodat();' "update_geodat call"
 	require_absent "$uc_file" 'v2dat_dump();' "v2dat_dump call"
-	require_single_occurrence "$init_file" 'config_get CONF $1 configfile "/var/etc/mosdns.json"' "runtime CONF config_get"
-	require_absent "$rpcd_file" "parse_hosts_file('/tmp/hosts/dhcp');" "hardcoded /tmp/hosts/dhcp lookup"
-	require_single_occurrence "$rpcd_file" "glob('/tmp/hosts/*')" "dynamic /tmp/hosts/* glob"
-	require_single_occurrence "$rpcd_file" "uci_dhcp.foreach('dhcp', 'host'" "UCI dhcp host lookup"
+
+	# Client lease resolution must cover odhcpd and dnsmasq host files, and the
+	# static host lookup must not fall back to upstream's single hardcoded path.
+	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/odhcpd');" "odhcpd host file lookup"
+	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/dhcp');" "dnsmasq host file lookup"
 
 	for pkg_dir in $GEODATA_PKG_DIRS; do
 		[ ! -e "$TARGET_DIR/$pkg_dir" ] || {
@@ -229,8 +202,9 @@ validate_mosdns_customizations() {
 		}
 	done
 
-	[ -f "$TARGET_DIR/mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch" ] || {
-		echo "Missing target file: mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch" >&2
+	# Fork-owned kernel patches must have landed (see restore manifest).
+	ls "$TARGET_DIR"/mosdns/patches/*-custom-*.patch >/dev/null 2>&1 || {
+		echo "Missing fork-owned kernel patches in mosdns/patches/" >&2
 		exit 1
 	}
 }
@@ -271,11 +245,6 @@ fi
 
 remove_upstream_paths
 echo "[apply] cleanup removed paths"
-
-apply_transforms
-echo "[apply] transform upstream sources"
-
-apply_patch_stack
 
 restore_custom_paths
 echo "[apply] restore custom paths"

@@ -4,9 +4,9 @@
 
 ### 🖇️ 自定义修改
 
-1. 同步上游代码后应用 MosDNS 自定义内容
-   > **Custom patches**: `maint/patches/`  
-   > **Maintenance scripts**: `maint/scripts/`
+1. 同步上游代码后应用 MosDNS 自定义内容（`luci-app-mosdns` 整包接管，不再用补丁）
+   > **Customized paths**: `maint/manifests/restore-paths.txt`  
+   > **Maintenance scripts**: `maint/scripts/`（原 `maint/patches/` 已停用，见该目录 README）
 2. 去掉 `v2ray-geoip` / `v2ray-geosite` / `v2dat` / `geo2txt` 依赖与打包
 3. 启动时不再执行 `v2dat_dump`
 4. 修复 ImageBuilder 安装阶段 init 顶层调用 `uci` 的问题
@@ -22,8 +22,8 @@
    > **Patch**: `mosdns/patches/903-custom-fix-cache-dump-stored-time.patch`
 10. 修复 DoT/TCP 管道半开死连接超时长于查询超时及并发读超时覆盖竞态导致的 5 秒报错与 10-60 秒卡顿，实现 2.5 秒内自动断链重拨自愈
    > **Patch**: `mosdns/patches/904-custom-fix-transport-pipeline-dead-conn.patch`
-11. 修复统计页漏读 `/tmp/hosts/dhcp.<cfgid>` 及 UCI 静态主机导致设备名称缺失的问题
-   > **Patch**: `maint/patches/0003-fix-client-lease-resolution.patch`
+11. 修复统计页漏读 `/tmp/hosts/odhcpd`、`/tmp/hosts/dhcp.<cfgid>` 及 UCI 静态主机导致设备名称缺失的问题
+   > **Location**: `luci-app-mosdns/root/usr/share/rpcd/ucode/luci.mosdns` 的 `get_client_leases()`（由 restore 清单铺设，非补丁）
 
 ### 🙏 致谢
 

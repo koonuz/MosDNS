@@ -1,10 +1,24 @@
+# Paths owned outright by this fork; laid down verbatim on top of the upstream
+# tree by maint/scripts/apply-customizations.sh.
+#
+# luci-app-mosdns/ is restored as a whole: the app has been rewritten (extra
+# views, ~2.5k-line rpcd backend, trimmed init script, own menu/acl/po), so it is
+# vendored rather than expressed as a patch against upstream. See
+# maint/patches/README.md for why the old 000x patch stack was retired.
 README.md
 .github
 maint
+luci-app-mosdns
+
+# Kernel side: upstream ships the mosdns package plus its 1xx/2xx patch stack,
+# the fork only adds its own custom patches on top (6xx / 9xxx / 91xx).
+mosdns/patches/601-custom-add-forward-winner-total-metric.patch
 mosdns/patches/900-custom-add-query_set-domain-set-plugin.patch
 mosdns/patches/901-custom-fix-negative-response-soa.patch
 mosdns/patches/902-custom-fix-transport-keep-early-reply.patch
 mosdns/patches/903-custom-fix-cache-dump-stored-time.patch
 mosdns/patches/904-custom-fix-transport-pipeline-dead-conn.patch
-luci-app-mosdns/root/etc/mosdns/rule/cloudflare-cidr.txt
-luci-app-mosdns/root/etc/mosdns/rule/local-ptr.txt
+mosdns/patches/9101-custom-query-set-ttl-expiry.patch
+mosdns/patches/9102-custom-query-set-http-api.patch
+mosdns/patches/9103-custom-query-set-persist-hits-on-shutdown.patch
+mosdns/patches/9104-custom-query-set-flush-interval.patch
