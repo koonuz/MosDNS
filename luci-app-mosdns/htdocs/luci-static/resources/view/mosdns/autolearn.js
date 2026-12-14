@@ -203,6 +203,8 @@ const injectStyles = () => {
 		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
 		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; background:#d9534f none !important; color:#fff !important; border-color:#d43f3a !important; }',
 		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
+		'.mosdns-al-confirm-btn { background:#d9534f none !important; color:#fff !important; border-color:#d43f3a !important; }',
+		'.mosdns-al-confirm-btn:hover, .mosdns-al-confirm-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
 		'.mosdns-al-title-btn { font-size: 0.78rem; padding: 0.15rem 0.5rem; line-height: 1.4; }',
 		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
 		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.8rem 0.9rem; min-width: 0; overflow: hidden; }',
@@ -303,7 +305,7 @@ const clearPluginDomains = (tag) => {
 			}, _('Cancel')),
 			' ',
 			E('button', {
-				class: 'btn cbi-button cbi-button-remove',
+				class: 'btn cbi-button cbi-button-remove mosdns-al-confirm-btn',
 				click: async () => {
 					ui.hideModal();
 					try {
@@ -319,7 +321,7 @@ const clearPluginDomains = (tag) => {
 						ui.addNotification(null, E('p', e.message), 'error');
 					}
 				}
-			}, '确认清空')
+			}, '确认')
 		])
 	]);
 };
