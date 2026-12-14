@@ -11,6 +11,13 @@
 # /etc/mosdns/config_custom.yaml，由 mosdns 内核直接读取，不再经过 UCI。
 # 规则订阅 / 标签页 / 学习标题等 section（rule、rule_tab、autolearn_title）由
 # LuCI 在首次使用时自动创建，无需预置。
+#
+# 例外：下面这个空的匿名 status 段必须保留。basic.js 的状态区是
+# form.TableSection('status')，表格行来自这个 section；没有它 LuCI 只会显示
+# 空表提示「尚无任何配置」，插件版本/核心版本/核心状态/各按钮都不会出现。
+# 它通过 section 类型名动态绑定，静态搜索字符串找不到引用，切勿当作死配置删除。
+
+config status
 
 config mosdns 'config'
 	option enabled '0'

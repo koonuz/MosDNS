@@ -163,8 +163,10 @@ validate_mosdns_customizations() {
 	init_file="$TARGET_DIR/luci-app-mosdns/root/etc/init.d/mosdns"
 	uc_file="$TARGET_DIR/luci-app-mosdns/root/usr/share/mosdns/mosdns.uc"
 	rpcd_file="$TARGET_DIR/luci-app-mosdns/root/usr/share/rpcd/ucode/luci.mosdns"
+	config_file="$TARGET_DIR/luci-app-mosdns/root/etc/config/mosdns"
+	basic_file="$TARGET_DIR/luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js"
 
-	for required in "$makefile" "$init_file" "$uc_file" "$rpcd_file"; do
+	for required in "$makefile" "$init_file" "$uc_file" "$rpcd_file" "$config_file" "$basic_file"; do
 		[ -f "$required" ] || {
 			echo "Missing target file: $required" >&2
 			exit 1
@@ -194,6 +196,13 @@ validate_mosdns_customizations() {
 	# static host lookup must not fall back to upstream's single hardcoded path.
 	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/odhcpd');" "odhcpd host file lookup"
 	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/dhcp');" "dnsmasq host file lookup"
+
+	# The anonymous 'config status' section is the row source for basic.js's
+	# form.TableSection('status'). It looks like dead config to a static grep
+	# (bound by section type name, not by a string), but removing it makes the
+	# whole status table render as an empty placeholder.
+	require_single_occurrence "$basic_file" "form.TableSection, 'status'" "status TableSection binding"
+	require_single_occurrence "$config_file" 'config status' "anonymous status section in default config"
 
 	for pkg_dir in $GEODATA_PKG_DIRS; do
 		[ ! -e "$TARGET_DIR/$pkg_dir" ] || {
