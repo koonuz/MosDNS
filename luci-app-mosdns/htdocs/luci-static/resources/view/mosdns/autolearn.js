@@ -205,6 +205,8 @@ const injectStyles = () => {
 		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
 		'.mosdns-al-confirm-btn { background:#d9534f none !important; color:#fff !important; border-color:#d43f3a !important; }',
 		'.mosdns-al-confirm-btn:hover, .mosdns-al-confirm-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
+		'.mosdns-al-save-btn { background:#5cb85c none !important; color:#fff !important; border-color:#4cae4c !important; }',
+		'.mosdns-al-save-btn:hover, .mosdns-al-save-btn:focus { background:#449d44 none !important; color:#fff !important; border-color:#398439 !important; }',
 		'.mosdns-al-title-btn { font-size: 0.78rem; padding: 0.15rem 0.5rem; line-height: 1.4; }',
 		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
 		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.8rem 0.9rem; min-width: 0; overflow: hidden; }',
@@ -357,7 +359,7 @@ const editPluginTitle = (p) => {
 			}, _('Cancel')),
 			' ',
 			E('button', {
-				class: 'btn cbi-button cbi-button-apply',
+				class: 'btn cbi-button cbi-button-apply mosdns-al-save-btn',
 				click: () => {
 					const name = String(input.value || '').trim();
 					const oldName = current;
