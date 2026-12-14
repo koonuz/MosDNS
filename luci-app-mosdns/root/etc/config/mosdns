@@ -1,33 +1,20 @@
+# /etc/config/mosdns —— luci-app-mosdns 的包默认配置（列在 Makefile conffiles 中，
+# 只在文件不存在时安装；已安装系统升级时保留用户自己的文件）。
+#
+# 本文件只保留代码里真正会读取的选项：
+#   enabled / configfile / redirect / listen_port  → /etc/init.d/mosdns
+#   configfile                                    → rpcd（解析日志路径）+ basic.js（配置模式）
+#   log_file                                      → rpcd，仅在 configfile 指向 JSON 配置
+#                                                   (/var/etc/mosdns.json) 时作为日志路径
+#
+# DNS 行为参数（监听地址、缓存、TTL、prefetch、ECS、日志级别、统计等）已全部迁到
+# /etc/mosdns/config_custom.yaml，由 mosdns 内核直接读取，不再经过 UCI。
+# 规则订阅 / 标签页 / 学习标题等 section（rule、rule_tab、autolearn_title）由
+# LuCI 在首次使用时自动创建，无需预置。
 
 config mosdns 'config'
 	option enabled '0'
-	option listen_port '5335'
-	option listen_address '0.0.0.0'
 	option configfile '/etc/mosdns/config_custom.yaml'
-	option log_level 'error'
-	option log_file '/var/log/mosdns.log'
-	option log_size '1'
-	option cache '1'
-	option concurrent '2'
-	option idle_timeout '30'
-	option minimal_ttl '0'
-	option maximum_ttl '0'
-	option enable_pipeline '1'
-	option insecure_skip_verify '0'
-	option dns_leak '0'
-	option cloudflare '0'
-	option bootstrap_dns '119.29.29.29'
-	list remote_dns 'tls://8.8.8.8'
 	option redirect '1'
-	option prefer_ipv4 '1'
-	option enable_ecs_remote '0'
-	option cache_size '8000'
-	option lazy_cache_ttl '86400'
-	option dump_file '0'
-	option reject_type65 '1'
-	option stats_collector '1'
-	option stats_capacity '2000'
-	option stats_dump_file '0'
-	option stats_dump_interval '600'
-
-
+	option listen_port '5335'
+	option log_file '/var/log/mosdns.log'
