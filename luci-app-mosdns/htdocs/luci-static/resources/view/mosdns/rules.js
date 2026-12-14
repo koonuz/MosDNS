@@ -1,5 +1,6 @@
 'use strict';
 
+'require dom';
 'require form';
 'require fs';
 'require rpc';
