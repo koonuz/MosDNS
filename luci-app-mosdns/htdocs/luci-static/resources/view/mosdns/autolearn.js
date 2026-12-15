@@ -277,8 +277,8 @@ const fmtTime = (sec) => {
 
 // 剩余秒数 → "X天 Y小时 Z分"；-1 表示 ttl<=0（永不过期）
 const fmtRemain = (sec) => {
-	if (sec == null || sec < 0) return { text: _('Never expires'), cls: 'badge-neutral', sort: -1 };
-	if (sec === 0) return { text: _('Expired'), cls: 'badge-warn', sort: 0 };
+	if (sec == null || sec < 0) return { text: '永不过期', cls: 'badge-neutral', sort: -1 };
+	if (sec === 0) return { text: '已过期', cls: 'badge-warn', sort: 0 };
 	const days = Math.floor(sec / 86400);
 	const hours = Math.floor((sec % 86400) / 3600);
 	const mins = Math.floor((sec % 3600) / 60);
@@ -441,7 +441,7 @@ const renderPlugin = (p) => {
 				E('td', { class: 'mosdns-mono' }, fmtTime(e.last)),
 				E('td', {}, String(e.hits != null ? e.hits : 0)),
 				E('td', { class: 'mosdns-mono' }, remain.text),
-				E('td', {}, E('span', { class: 'mosdns-badge ' + remain.cls }, remain.text === _('Never expires') ? '活跃' : (remain.sort < 86400 && remain.sort >= 0 ? _('Expiring soon') : (remain.sort < 0 ? _('No TTL') : '活跃'))))
+				E('td', {}, E('span', { class: 'mosdns-badge ' + remain.cls }, remain.text === '永不过期' ? '活跃' : (remain.sort < 86400 && remain.sort >= 0 ? '即将过期' : (remain.sort < 0 ? '无 TTL' : '活跃'))))
 			]);
 		});
 		tableWrap = E('div', {}, [
