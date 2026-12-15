@@ -93,6 +93,7 @@ let lastCacheJson = '';         // 上次缓存统计数据的 JSON，用于跳�
 let lastUpstreamJson = '';      // 上次上游统计数据的 JSON，用于跳过无变化重绘
 let lastTopJson = '';           // 上次排行榜数据的 JSON，用于跳过无变化重绘
 let lastLogsJson = '';          // 上次日志数据的 JSON，用于跳过无变化重绘
+let lastLogsTotal = null;       // 上次成功拉取日志时的 total_queries 基准；无新查询时跳过日志 RPC
 let clientLeases = {};          // IP → 主机名映射
 
 /* ===== 工具函数 ===== */
@@ -1291,33 +1292,39 @@ const renderLogsTable = logsData => {
 // 避免用户翻页或搜索时被自动刷新打断。日志内容无变化时不重绘 DOM。
 const pollScheduler = async () => {
 	try {
-		const promises = [
+		// 汇总/排行榜/历史三者并发。日志必须先用 get_stats 的 total_queries 做前置判断，
+		// 因此放在拿到 stats 之后再决定是否发起，避免无新查询时白跑一次 QueryLogs。
+		const results = await Promise.all([
 			callGetStats(),
 			callGetTop(10),
 			callGetHistory(24)
-		];
-
-		const shouldRefreshLogs = (pageIdx === 0 && !searchVal);
-		let logSeq = 0;
-		if (shouldRefreshLogs) {
-			logSeq = ++logsReqSeq;
-			promises.push(callGetLogs(PAGE_SIZE, 0, '', filterVal));
-		}
-
-		const results = await Promise.all(promises);
+		]);
 
 		updateOverviewStats(results[0], results[2]);
 		updateCacheStats(results[0]?.cache_stats || []);
 		updateUpstreamStats(results[0]?.upstream_stats || []);
 		updateTopRankings(results[1]);
 
-		// 只接受最新发出的日志请求；用户切换筛选后，旧的轮询结果可能晚到，
-		// 若不过滤会把 "all" 的旧结果盖到 "blocked/cached" 新结果上。
-		if (shouldRefreshLogs && results[3] && logSeq === logsReqSeq) {
-			const json = JSON.stringify(results[3]);
-			if (json !== lastLogsJson) {
-				lastLogsJson = json;
-				dom.content(nodeLogs, renderLogsTable(results[3]));
+		const shouldRefreshLogs = (pageIdx === 0 && !searchVal);
+		if (shouldRefreshLogs) {
+			const total = Number(results[0]?.total_queries ?? 0);
+			// 前置判断：累计查询数未变化说明没有新日志，直接跳过 callGetLogs，
+			// 省掉后端 QueryLogs 的 JSON 构造与内存分配。lastLogsTotal 为 null
+			// （首屏 / 清空后）时强制拉一次，确保显示与后端同步。
+			if (lastLogsTotal === null || total !== lastLogsTotal) {
+				const logSeq = ++logsReqSeq;
+				const logs = await callGetLogs(PAGE_SIZE, 0, '', filterVal);
+				// 只接受最新发出的日志请求；用户切换筛选后，旧的轮询结果可能晚到，
+				// 若不过滤会把 "all" 的旧结果盖到 "blocked/cached" 新结果上。
+				// 基准只在日志成功返回且未被更新的请求覆盖时才推进，失败则下轮重试。
+				if (logs && logSeq === logsReqSeq) {
+					lastLogsTotal = total;
+					const json = JSON.stringify(logs);
+					if (json !== lastLogsJson) {
+						lastLogsJson = json;
+						dom.content(nodeLogs, renderLogsTable(logs));
+					}
+				}
 			}
 		}
 		updateLiveStatusBadge();
@@ -1362,6 +1369,7 @@ return view.extend({
 		lastUpstreamJson = '';
 		lastTopJson = '';
 		lastLogsJson = '';
+		lastLogsTotal = null;   // 首屏强制拉一次日志，与后端 total_queries 对齐基准
 		clientLeases = {};
 
 		if (data[4]?.leases) {
@@ -1447,6 +1455,8 @@ return view.extend({
 								if (res?.success) {
 									ui.addNotification(null, E('p', _('Query logs cleared successfully.')), 'info');
 									pageIdx = 0;
+									// 清空后累计查询数可能被清零，重置基准确保无论后端是否重置 total 都重新拉取
+									lastLogsTotal = null;
 									await pollScheduler();
 									await refreshLogs();
 								} else {
