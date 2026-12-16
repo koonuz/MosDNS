@@ -924,6 +924,11 @@ function spawn_rule_update(targets, restart_after) {
 	script += 'dl() {\n';
 	script += '  curl -kfsSL --connect-timeout 8 --max-time 180 -o "$1" "$2" 2>/dev/null\n';
 	script += '}\n';
+	// 统计有效规则行数: 与页面 count_rule_lines 同口径(排除空行/注释,
+	// 且文件末尾无换行的最后一行也计入)。旧版日志用 wc -l, 末行无换行时少算一条。
+	script += 'count_lines() {\n';
+	script += "  awk '/^[[:space:]]*($|#)/{next} {n++} END{print n+0}' \"$1\"\n";
+	script += '}\n';
 	script += 'echo "=== 规则更新开始 $(date +%Y-%m-%d\\ %H:%M:%S) ===" > ' + RULE_LOG + '\n';
 	script += 'OK=0\n';
 	script += 'FAIL=0\n';
@@ -954,7 +959,7 @@ function spawn_rule_update(targets, restart_after) {
 		script += `      if mv ${tmp2} ${dst}; then\n`;
 		script += `        chmod 644 ${dst}\n`;
 		script += `        rm -f ${dst}.bak\n`;
-		script += `        echo "  [成功] ${r.name}: 规则更新完成，$(wc -l < ${dst}) 条规则" >> ${RULE_LOG}\n`;
+		script += `        echo "  [成功] ${r.name}: 规则更新完成，$(count_lines ${dst}) 条规则" >> ${RULE_LOG}\n`;
 		script += '        OK=$((OK+1))\n';
 		script += `      else\n`;
 		script += `        [ "$BAK" = 1 ] && mv ${dst}.bak ${dst}\n`;
