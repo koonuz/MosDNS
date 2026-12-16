@@ -219,7 +219,7 @@ const injectStyles = () => {
 		'.mosdns-al-table { width: 100%; min-width: 1100px; border-collapse: collapse; table-layout: fixed; }',
 		'.mosdns-al-table th, .mosdns-al-table td { padding: 0.5rem 0.65rem; border-bottom: 1px solid rgba(125,125,125,0.12); text-align: left; white-space: nowrap; font-family: inherit; overflow: hidden; text-overflow: ellipsis; }',
 		'.mosdns-al-table th:nth-child(n+4), .mosdns-al-table td:nth-child(n+4) { text-align: center; }',
-		'.mosdns-al-table th:nth-child(5), .mosdns-al-table td:nth-child(5) { text-align: center; padding-right: 1.5em; }',
+		'.mosdns-al-table th:nth-child(4), .mosdns-al-table td:nth-child(4), .mosdns-al-table th:nth-child(5), .mosdns-al-table td:nth-child(5) { text-align: center; padding-right: 1.5em; }',
 		'.mosdns-al-table th { font-size: 0.78rem; opacity: 0.7; font-weight: 600; }',
 		'.mosdns-al-table th.mosdns-al-sorted-column { opacity: 1; white-space: nowrap; position: relative; padding-right: 1.5em !important; }',
 		'.mosdns-al-th-label { vertical-align: middle; }',
@@ -439,7 +439,7 @@ const renderPlugin = (p) => {
 				E('td', { class: 'mosdns-mono', title: e.domain || '-' }, e.domain || '-'),
 				E('td', { class: 'mosdns-mono' }, fmtTime(e.first)),
 				E('td', { class: 'mosdns-mono' }, fmtTime(e.last)),
-				E('td', {}, String(e.hits != null ? e.hits : 0)),
+				E('td', { class: 'mosdns-mono' }, String(e.hits != null ? e.hits : 0)),
 				E('td', { class: 'mosdns-mono' }, remain.text),
 				E('td', {}, E('span', { class: 'mosdns-badge ' + remain.cls }, remain.text === '永不过期' ? '活跃' : (remain.sort < 86400 && remain.sort >= 0 ? '即将过期' : (remain.sort < 0 ? '无 TTL' : '活跃'))))
 			]);
