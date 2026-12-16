@@ -220,7 +220,7 @@ const injectStyles = () => {
 		'.mosdns-al-table th, .mosdns-al-table td { padding: 0.5rem 0.65rem; border-bottom: 1px solid rgba(125,125,125,0.12); text-align: left; white-space: nowrap; font-family: inherit; overflow: hidden; text-overflow: ellipsis; }',
 		'.mosdns-al-table th:nth-child(n+4), .mosdns-al-table td:nth-child(n+4) { text-align: center; }',
 		'.mosdns-al-table th:nth-child(4), .mosdns-al-table td:nth-child(4), .mosdns-al-table th:nth-child(5), .mosdns-al-table td:nth-child(5) { text-align: center; padding-right: 1.5em; }',
-		'.mosdns-al-table th { font-size: 0.78rem; opacity: 0.7; font-weight: 600; }',
+		'.mosdns-al-table th { font-size: 0.78rem; opacity: 1; font-weight: 600; }',
 		'.mosdns-al-table th.mosdns-al-sorted-column { opacity: 1; white-space: nowrap; position: relative; padding-right: 1.5em !important; }',
 		'.mosdns-al-th-label { vertical-align: middle; }',
 		'.mosdns-al-arrows { position: absolute; right: 0.55em; top: 50%; transform: translateY(-50%); display: inline-flex; flex-direction: column; align-items: center; gap: 0.18em; }',
