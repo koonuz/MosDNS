@@ -547,7 +547,7 @@ return view.extend({
 		});
 
 		nodeControls = E('div', {
-			style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:1rem;'
+			style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-top:0.75rem;margin-bottom:1rem;'
 		}, [ autoBtn, refreshBtn ]);
 
 		poll.add(pollScheduler);
