@@ -528,15 +528,25 @@ function buildRulesPage() {
 	}, _('保存当前内容'));
 	var saveBar = E('div', {
 		'class': 'cbi-section mosdns-save-bar',
-		style: 'padding:6px 0 12px;text-align:right'
+		style: 'padding:2px 0 8px;text-align:right'
 	}, [
 		E('span', { style: 'margin-right:8px;color:#888;font-size:12px;vertical-align:middle' },
 			_('仅保存当前编辑页的内容')),
 		saveBtn
 	]);
 
+	// 收紧规则说明与底部保存栏之间的空隙: LuCI 默认给 .cbi-value / .cbi-section /
+	// .cbi-map 都留了下边距, 叠加后说明文字离保存按钮很远。仅在本页作用域内压缩。
+	var tightStyle = E('style', {}, [
+		'.mosdns-rules-page > .cbi-map{margin-bottom:0 !important}',
+		'.mosdns-rules-page .cbi-value{margin-bottom:0 !important}',
+		'.mosdns-rules-page fieldset{margin-bottom:0 !important}',
+		'.mosdns-rules-page .cbi-section-node-tabbed{padding-bottom:0 !important}',
+		'.mosdns-rules-page .cbi-value-description{margin-top:6px !important}'
+	].join('\n'));
+
 	return m.render().then(function (node) {
-		var container = E('div', {}, [visibilityBtn, node, saveBar]);
+		var container = E('div', { 'class': 'mosdns-rules-page' }, [tightStyle, visibilityBtn, node, saveBar]);
 		// 每个 pane 挂 cbi-tab-active 监听, 切换 Tab 时按该 Tab 是否只读显隐保存栏。
 		var panes = node.querySelectorAll('[data-tab][data-tab-title]');
 		for (var i = 0; i < panes.length; i++)
