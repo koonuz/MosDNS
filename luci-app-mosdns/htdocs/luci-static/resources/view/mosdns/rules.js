@@ -17,7 +17,7 @@
  * 这样新增/移除规则文件无需改前端代码, 用户可在页面顶部的显示管理区自行勾选。
  *
  * 交互模型: 去掉 LuCI 底部的「保存并应用/保存/重置」按钮栏(与订阅管理页一致),
- * 底部只留一个「保存当前标签」按钮 —— 点击时定位当前激活的 Tab, 只读取并上传
+ * 底部右侧只留一个「保存当前内容」按钮 —— 点击时定位当前激活的 Tab, 只读取并上传
  * 该 Tab 对应的单个规则文件, 即时提示结果, 不整页 reload。自动学习 Tab 只读。
  */
 const callRuleFiles = rpc.declare({ object: 'luci.mosdns', method: 'rule_files', expect: { '': {} } });
@@ -345,7 +345,7 @@ function buildVisibilityButton() {
 
 // 页面根容器引用, 供显示设置保存后局部重建使用(避免整页 reload)。
 let pageRoot = null;
-// Tab 名(rule.name) -> rule 的映射, 供「保存当前标签」按当前 pane 的 data-tab 定位文件。
+// Tab 名(rule.name) -> rule 的映射, 供「保存当前内容」按当前 pane 的 data-tab 定位文件。
 let ruleByName = {};
 
 // 只保存当前激活标签对应的文件: 定位当前 pane, 取其 textarea 当前值,
@@ -391,7 +391,7 @@ function saveCurrentTab(btn) {
 			: '';
 		return uploadContent(rule.file, content).then(function () {
 			btn.disabled = false;
-			ui.addTimeLimitedNotification(null, E('p', _('已保存当前标签: %s').format(tabName)), 4000, 'info');
+			ui.addTimeLimitedNotification(null, E('p', _('已保存当前内容: %s').format(tabName)), 4000, 'info');
 		});
 	}).catch(function (e) {
 		btn.disabled = false;
@@ -502,16 +502,20 @@ function buildRulesPage() {
 
 	var visibilityBtn = buildVisibilityButton();
 
-	// 底部只保留一个「保存当前标签」按钮, 取代 LuCI 默认的保存栏。
+	// 底部右侧只保留一个「保存当前内容」按钮, 取代 LuCI 默认的保存栏。
+	// 说明文字紧贴按钮左侧, 整体右对齐, 不占用过多垂直空间。
 	var saveBtn = E('button', {
 		'class': 'cbi-button cbi-button-action',
 		style: 'background:#5cb85c none !important;color:#fff !important;border-color:#4cae4c !important',
 		'click': function (ev) { return saveCurrentTab(ev.target); }
-	}, _('保存当前标签'));
-	var saveBar = E('div', { 'class': 'cbi-section', style: 'padding:6px 0 12px' }, [
-		saveBtn,
-		E('span', { style: 'margin-left:10px;color:#888;font-size:12px' },
-			_('仅保存当前正在编辑的标签页，其它标签不受影响'))
+	}, _('保存当前内容'));
+	var saveBar = E('div', {
+		'class': 'cbi-section',
+		style: 'padding:6px 0 12px;text-align:right'
+	}, [
+		E('span', { style: 'margin-right:8px;color:#888;font-size:12px;vertical-align:middle' },
+			_('仅保存当前编辑页的内容')),
+		saveBtn
 	]);
 
 	return m.render().then(function (node) {
@@ -520,7 +524,7 @@ function buildRulesPage() {
 }
 
 // 显示设置保存成功后: 重新拉清单并局部重建标签页, 不重载整个浏览器页面。
-// 重建会重新填充 ruleByName 并挂接新的「保存当前标签」按钮, 保存逻辑不受影响。
+// 重建会重新填充 ruleByName 并挂接新的「保存当前内容」按钮, 保存逻辑不受影响。
 function refreshRulesPage() {
 	return L.resolveDefault(callRuleFiles(), { files: [] }).then(function (res) {
 		ruleFiles = (res && res.files) || [];
@@ -548,7 +552,7 @@ return view.extend({
 	},
 
 	// 与订阅管理页一致: 禁用 LuCI 底部默认的「保存并应用 / 保存 / 重置」按钮栏。
-	// 保存由页面底部的「保存当前标签」按钮驱动, 只写当前编辑的文件。
+	// 保存由页面底部的「保存当前内容」按钮驱动, 只写当前编辑的文件。
 	handleSave: null,
 	handleSaveApply: null,
 	handleReset: null
