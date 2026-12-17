@@ -532,7 +532,7 @@ return view.extend({
 			E('div', { class: 'mosdns-al-empty' }, _('Loading...')));
 
 		const autoStateEl = E('span', {
-			style: 'color:var(--error-color-high);font-weight:bold'
+			style: 'color:var(--error-color-high)'
 		}, autoRefresh ? '开' : '关');
 		const autoBtn = E('button', {
 			class: 'btn cbi-button cbi-button-apply'
