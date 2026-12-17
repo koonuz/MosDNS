@@ -531,12 +531,15 @@ return view.extend({
 		nodeRoot = E('div', { id: 'autolearn-root' },
 			E('div', { class: 'mosdns-al-empty' }, _('Loading...')));
 
+		const autoStateEl = E('span', {
+			style: 'color:var(--error-color-high)'
+		}, autoRefresh ? _('on') : _('off'));
 		const autoBtn = E('button', {
 			class: 'btn cbi-button cbi-button-apply'
-		}, autoRefresh ? _('Auto refresh: on') : _('Auto refresh: off'));
+		}, [ _('Auto refresh: '), autoStateEl ]);
 		autoBtn.addEventListener('click', () => {
 			autoRefresh = !autoRefresh;
-			autoBtn.textContent = autoRefresh ? _('Auto refresh: on') : _('Auto refresh: off');
+			autoStateEl.textContent = autoRefresh ? _('on') : _('off');
 			if (autoRefresh) refresh();
 		});
 
