@@ -168,13 +168,13 @@ function ruleMgrEditModal(rule, onSaved) {
 		type: 'text',
 		class: 'cbi-input-text',
 		value: rule ? rule.url : '',
-		placeholder: 'https://.../gfw.txt (仅支持 .txt; 留空表示手动维护)'
+		placeholder: 'https://..................'
 	});
 	const nameIn = E('input', {
 		type: 'text',
 		class: 'cbi-input-text',
 		value: rule ? rule.file : '',
-		placeholder: '留空自动取 URL 文件名; 填 ABC 自动补全为 ABC.txt'
+		placeholder: '可自定义文件名，无需填写文件格式后缀，系统会自动补全 .txt 后缀'
 	});
 	// URL 变化且名称为空时, 自动填入 URL 路径中的原始文件名
 	const urlBasename = u => {
@@ -192,8 +192,8 @@ function ruleMgrEditModal(rule, onSaved) {
 	const timeIn = E('input', {
 		type: 'text',
 		class: 'cbi-input-text',
-		value: String(rule ? rule.update_time || '04:30' : '04:30'),
-		placeholder: '04:30 或 04:30,16:00'
+		value: String(rule ? rule.update_time || '00:00' : '00:00'),
+		placeholder: '可自定义单个时间，如 00:00 或 多个时间，如 00:00,12:00'
 	});
 	const autoCb = E('input', { type: 'checkbox' });
 	autoCb.checked = rule ? !!rule.enabled : true;
@@ -300,12 +300,12 @@ function ruleMgrEditModal(rule, onSaved) {
 	const body = E('div', { class: 'mosdns-rule-form' }, [
 		st,
 		row('类型', typeSel, '规则类型'),
-		row('URL', urlIn, '规则的下载地址; 仅支持 .txt 格式的规则文件'),
-		row('文件名', nameIn, '规则下载后保存的文件名; 留空自动取 URL 中的文件名; 填 ABC 自动补全为 ABC.txt'),
-		row('更新时间（每天）', timeIn, '每天在此时刻自动下载更新; 多个时刻用英文逗号分隔, 如 04:30,16:00'),
+		row('URL', urlIn, '填写规则文件下载的 URL 链接地址，暂时仅支持 .txt 格式的规则文件'),
+		row('文件名', nameIn, '填写规则下载后保存的文件名，留空则默认取 URL 链接中的文件名。),
+		row('更新时间（每天）', timeIn, '每天在设定的时间在后台自动更新; 如需设定多个时刻，需用英文逗号分隔, 如 00:00,12:00'),
 		row(
 			'自动更新',
-			E('div', { class: 'mosdns-rf-check' }, [autoCb, hint('勾选并保存后, 每天按上面的时刻自动下载更新')]),
+			E('div', { class: 'mosdns-rf-check' }, [autoCb, hint('勾选并保存后, 每天将按上面设定的时间自动更新')]),
 			null
 		),
 		footer
