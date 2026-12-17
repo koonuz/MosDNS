@@ -533,17 +533,17 @@ return view.extend({
 
 		const autoStateEl = E('span', {
 			style: 'color:var(--error-color-high);font-weight:bold'
-		}, autoRefresh ? _('on') : _('off'));
+		}, autoRefresh ? '开' : '关');
 		const autoBtn = E('button', {
 			class: 'btn cbi-button cbi-button-apply'
-		}, [ _('Auto refresh: '), autoStateEl ]);
+		}, [ '自动刷新：', autoStateEl ]);
 		autoBtn.addEventListener('click', () => {
 			autoRefresh = !autoRefresh;
-			autoStateEl.textContent = autoRefresh ? _('on') : _('off');
+			autoStateEl.textContent = autoRefresh ? '开' : '关';
 			if (autoRefresh) refresh();
 		});
 
-		const refreshBtn = E('button', { class: 'btn cbi-button' }, _('Refresh now'));
+		const refreshBtn = E('button', { class: 'btn cbi-button' }, '立即刷新');
 		refreshBtn.addEventListener('click', () => {
 			lastJson = '';
 			refresh();
