@@ -67,6 +67,10 @@ const PAGE_SIZE = 10;
 const pluginPage = {};
 const getPluginPage = (tag) => pluginPage[tag] || 1;
 
+// 每个插件独立的域名搜索关键字（大小写不敏感，空格分隔多个关键字需同时命中）
+const pluginSearch = {};
+const getPluginSearch = (tag) => pluginSearch[tag] || '';
+
 // 表头列 -> 排序取值字段。remaining_ttl = last + ttl - now，
 // 同一插件内 ttl 固定，故"剩余TTL"按 last 排即等价。"状态"列不参与排序。
 const SORT_COLUMNS = [
@@ -208,6 +212,9 @@ const injectStyles = () => {
 		'.mosdns-al-save-btn { background:#5cb85c none !important; color:#fff !important; border-color:#4cae4c !important; }',
 		'.mosdns-al-save-btn:hover, .mosdns-al-save-btn:focus { background:#449d44 none !important; color:#fff !important; border-color:#398439 !important; }',
 		'.mosdns-al-title-btn { font-size: 0.78rem; padding: 0.15rem 0.5rem; line-height: 1.4; }',
+		'.mosdns-al-fileline { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }',
+		'.mosdns-al-filepath { font-size: 0.8rem; opacity: 0.65; word-break: break-all; min-width: 0; flex: 1 1 auto; }',
+		'.mosdns-al-search { width: 220px; max-width: 45%; flex: 0 0 auto; font-size: 0.82rem; height: auto; padding: 0.25rem 0.5rem; box-sizing: border-box; }',
 		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
 		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.8rem 0.9rem; min-width: 0; overflow: hidden; }',
 		'.mosdns-al-meta-item .meta-label { font-size: 0.85rem; opacity: 0.6; margin-bottom: 0.3rem; font-weight: 600; }',
@@ -414,20 +421,28 @@ const renderPlugin = (p) => {
 		]))
 	);
 
-	const fileLine = E('div', {
-		style: 'font-size:0.8rem;opacity:0.65;margin-bottom:0.75rem;word-break:break-all;'
-	}, [_('File: '), p.file || '-']);
+	// 表格渲染：按当前插件的搜索关键字 + 排序 + 页码生成表体与翻页条。
+	// 单独成函数，搜索输入时只刷新这块区域，不重绘整个面板（输入框不丢焦点）。
+	const renderTable = () => {
+		if (p.error)
+			return E('div', { class: 'mosdns-al-empty' }, [ _('API error: '), p.error ]);
+		if (!p.entries || !p.entries.length)
+			return E('div', { class: 'mosdns-al-empty' }, _('No data available'));
 
-	let tableWrap;
-	if (p.error) {
-		tableWrap = E('div', { class: 'mosdns-al-empty' }, [ _('API error: '), p.error ]);
-	} else if (!p.entries || !p.entries.length) {
-		tableWrap = E('div', { class: 'mosdns-al-empty' }, _('No data available'));
-	} else {
 		const cur = getPluginSort(p.tag);
-		const allEntries = sortEntries(p.entries, cur.key, cur.dir);
-		const total = p.total || allEntries.length;
-		// 按 10 条/页分页；页码按各插件独立保存，刷新/排序后自动收敛到有效范围
+		const q = getPluginSearch(p.tag).trim().toLowerCase();
+		const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+		const filtered = tokens.length
+			? p.entries.filter((e) => {
+				const d = String(e.domain || '').toLowerCase();
+				return tokens.every((tk) => d.indexOf(tk) !== -1);
+			})
+			: p.entries;
+		const allEntries = sortEntries(filtered, cur.key, cur.dir);
+		const total = tokens.length ? allEntries.length : (p.total || allEntries.length);
+		if (!allEntries.length)
+			return E('div', { class: 'mosdns-al-empty' }, _('没有匹配的域名'));
+		// 按 10 条/页分页；页码按各插件独立保存，刷新/排序/搜索后自动收敛到有效范围
 		const totalPages = Math.max(1, Math.ceil(allEntries.length / PAGE_SIZE));
 		const page = Math.min(Math.max(getPluginPage(p.tag), 1), totalPages);
 		pluginPage[p.tag] = page;
@@ -444,7 +459,7 @@ const renderPlugin = (p) => {
 				E('td', {}, E('span', { class: 'mosdns-badge ' + remain.cls }, remain.text === '永不过期' ? '活跃' : (remain.sort < 86400 && remain.sort >= 0 ? '即将过期' : (remain.sort < 0 ? '无 TTL' : '活跃'))))
 			]);
 		});
-		tableWrap = E('div', {}, [
+		return E('div', {}, [
 			E('div', { class: 'mosdns-al-scroll' }, E('table', { class: 'mosdns-al-table' }, [
 				E('colgroup', {}, [
 					E('col', { style: 'width:33%' }),
@@ -460,7 +475,31 @@ const renderPlugin = (p) => {
 			])),
 			renderPager(p.tag, page, totalPages, total)
 		]);
+	};
+
+	const tableWrap = E('div', {}, renderTable());
+
+	// 文件路径行最右侧的域名搜索框：仅当该插件有可展示条目时出现。
+	const hasEntries = !p.error && p.entries && p.entries.length;
+	const fileLineChildren = [
+		E('span', { class: 'mosdns-al-filepath' }, [ _('File: '), p.file || '-' ])
+	];
+	if (hasEntries) {
+		const searchInput = E('input', {
+			type: 'text',
+			class: 'cbi-input-text mosdns-al-search',
+			placeholder: _('搜索域名...'),
+			title: '搜索该表格中匹配的域名（支持空格分隔多个关键字）',
+			value: getPluginSearch(p.tag)
+		});
+		searchInput.addEventListener('input', () => {
+			pluginSearch[p.tag] = searchInput.value;
+			pluginPage[p.tag] = 1;
+			dom.content(tableWrap, renderTable());
+		});
+		fileLineChildren.push(searchInput);
 	}
+	const fileLine = E('div', { class: 'mosdns-al-fileline' }, fileLineChildren);
 
 	const clearBtn = E('button', {
 		class: 'btn cbi-button cbi-button-remove mosdns-al-clear-btn',
