@@ -126,7 +126,13 @@ function ruleTitle(file) {
 	return meta ? _(meta.title) : file;
 }
 
-function ruleDesc(file) {
+// 由 query_set 插件生成的规则文件统一说明(由后端 f.learn 动态判定, 不再按文件名)。
+const LEARN_FILE_DESC = '由 MosDNS 插件（query_set）自动维护：每行显示「域名 / 域名记忆时间 / 最近查询时间 / 查询次数」。此规则文件仅只读不可编辑。';
+
+function ruleDesc(file, isLearn) {
+	// query_set 生成的文件优先用统一说明, 覆盖 RULE_META 中的历史描述。
+	if (isLearn)
+		return red(_(LEARN_FILE_DESC));
 	var meta = RULE_META[file];
 	if (meta)
 		return red(_(meta.desc));
@@ -438,7 +444,7 @@ function buildRulesPage() {
 			// Tab 名称取用户在显示管理里自定义的值(未填则后端已回退为去后缀文件名)
 			title: f.tabName || ruleTitle(file),
 			file: '/etc/mosdns/rule/' + file,
-			desc: ruleDesc(file),
+			desc: ruleDesc(file, !!f.learn),
 			// 只读标记来自后端: 该文件由 config_custom.yaml 里的 query_set 插件生成。
 			// 不再靠文件名硬编码, 新增/改名 query_set 插件都能自动生效。
 			learnDates: !!f.learn
