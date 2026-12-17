@@ -774,6 +774,20 @@ function list_rule_dir_files() {
 	let out = [];
 	let used = {};
 
+	// query_set 插件生成的文件只读: 扫描 config_custom.yaml 的 query_set 插件,
+	// 取其 file 路径的 basename 作为集合。前端据此标记这些文件为只读(日期格式化),
+	// 不再靠硬编码文件名判断。新增/改名 query_set 插件自动生效。
+	let querySetFiles = {};
+	let qsPlugins = get_query_set_plugins();
+	for (let i = 0; i < length(qsPlugins); i++) {
+		let f = qsPlugins[i].file || '';
+		let slash = split(f, '/');
+		let base = slash[length(slash) - 1];
+		base = replace(base, /^\s+|\s+$/g, '');
+		if (base != '')
+			querySetFiles[base] = true;
+	}
+
 	// 构造单行的辅助逻辑: 取行数/mtime, 决定 tabName 与 visible
 	let make_entry = function (file, name, visible) {
 		let full = RULE_DIR + '/' + file;
@@ -783,7 +797,8 @@ function list_rule_dir_files() {
 			tabName: (name && name != '') ? name : default_tab_name(file),
 			lines: count_rule_lines(full),
 			mtime: st ? st.mtime : 0,
-			visible: !!visible
+			visible: !!visible,
+			learn: !!querySetFiles[file]
 		};
 	};
 

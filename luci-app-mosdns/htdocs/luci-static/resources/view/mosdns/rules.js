@@ -133,10 +133,6 @@ function ruleDesc(file) {
 	return red(_('此文件由 MosDNS 配置引用，位于 /etc/mosdns/rule/ 目录。请在 config_custom.yaml 中确认其用途后编辑；修改后需重启 MosDNS 生效。'));
 }
 
-function isLearnFile(file) {
-	return file === 'autolearn_direct.txt' || file === 'autolearn_remote.txt';
-}
-
 // 弹出「规则文件显示管理」对话框: 表格化逐行配置显示开关/Tab 名称/顺序。
 // 每次打开从当前 ruleFiles 快照初始化, 点「取消」不改变任何设置。
 // 表格行顺序即 Tab 从左到右顺序; 支持鼠标拖放与上下图标两种方式调整。
@@ -348,6 +344,25 @@ let pageRoot = null;
 // Tab 名(rule.name) -> rule 的映射, 供「保存当前内容」按当前 pane 的 data-tab 定位文件。
 let ruleByName = {};
 
+// 按当前激活 Tab 决定底部保存栏显隐: query_set 生成的文件只读, 不显示保存按钮。
+// LuCI 切 Tab 时在 pane 上派发 cbi-tab-active(不冒泡), 故在每个 pane 上挂监听。
+// 每次都从稳定的 pageRoot 重新查询(显示管理保存后会局部重建, 旧的容器节点会失效)。
+function updateSaveBar(ev) {
+	if (!pageRoot)
+		return;
+	var saveBar = pageRoot.querySelector('.mosdns-save-bar');
+	if (!saveBar)
+		return;
+	// 切 Tab 事件带 detail.tab, 直接据此取当前 Tab, 避免两 pane 同时标记 active 的时序问题。
+	var tabName = (ev && ev.detail && ev.detail.tab) || null;
+	if (!tabName) {
+		var pane = pageRoot.querySelector('[data-tab][data-tab-active="true"][data-tab-title]');
+		tabName = pane ? pane.getAttribute('data-tab') : null;
+	}
+	var rule = tabName ? ruleByName[tabName] : null;
+	saveBar.style.display = (rule && !rule.learnDates) ? '' : 'none';
+}
+
 // 只保存当前激活标签对应的文件: 定位当前 pane, 取其 textarea 当前值,
 // 与磁盘内容对比后走 CGI 直传, 即时提示, 不整页 reload、不影响其它标签。
 function saveCurrentTab(btn) {
@@ -424,7 +439,9 @@ function buildRulesPage() {
 			title: f.tabName || ruleTitle(file),
 			file: '/etc/mosdns/rule/' + file,
 			desc: ruleDesc(file),
-			learnDates: isLearnFile(file)
+			// 只读标记来自后端: 该文件由 config_custom.yaml 里的 query_set 插件生成。
+			// 不再靠文件名硬编码, 新增/改名 query_set 插件都能自动生效。
+			learnDates: !!f.learn
 		};
 		ruleByName[rule.name] = rule;
 
@@ -510,7 +527,7 @@ function buildRulesPage() {
 		'click': function (ev) { return saveCurrentTab(ev.target); }
 	}, _('保存当前内容'));
 	var saveBar = E('div', {
-		'class': 'cbi-section',
+		'class': 'cbi-section mosdns-save-bar',
 		style: 'padding:6px 0 12px;text-align:right'
 	}, [
 		E('span', { style: 'margin-right:8px;color:#888;font-size:12px;vertical-align:middle' },
@@ -519,7 +536,14 @@ function buildRulesPage() {
 	]);
 
 	return m.render().then(function (node) {
-		return E('div', {}, [visibilityBtn, node, saveBar]);
+		var container = E('div', {}, [visibilityBtn, node, saveBar]);
+		// 每个 pane 挂 cbi-tab-active 监听, 切换 Tab 时按该 Tab 是否只读显隐保存栏。
+		var panes = node.querySelectorAll('[data-tab][data-tab-title]');
+		for (var i = 0; i < panes.length; i++)
+			panes[i].addEventListener('cbi-tab-active', updateSaveBar);
+		// 初始: LuCI 在 requestAnimationFrame 里才标记激活 pane, 延迟一帧再定显隐。
+		window.requestAnimationFrame(updateSaveBar);
+		return container;
 	});
 }
 
