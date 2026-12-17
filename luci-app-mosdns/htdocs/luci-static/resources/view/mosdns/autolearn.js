@@ -214,7 +214,10 @@ const injectStyles = () => {
 		'.mosdns-al-title-btn { font-size: 0.78rem; padding: 0.15rem 0.5rem; line-height: 1.4; }',
 		'.mosdns-al-fileline { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }',
 		'.mosdns-al-filepath { font-size: 0.8rem; opacity: 0.65; word-break: break-all; min-width: 0; flex: 1 1 auto; }',
-		'.mosdns-al-search { width: 220px; max-width: 45%; flex: 0 0 auto; font-size: 0.82rem; height: auto; padding: 0.25rem 0.5rem; box-sizing: border-box; }',
+		'.mosdns-al-search-wrap { display: flex; align-items: center; gap: 0.35rem; flex: 0 0 auto; max-width: 55%; }',
+		'.mosdns-al-search { width: 200px; max-width: 100%; min-width: 0; flex: 1 1 auto; font-size: 0.82rem; height: auto; padding: 0.25rem 0.5rem; box-sizing: border-box; }',
+		'.mosdns-al-reset-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 28px; height: 28px; padding: 0; line-height: 1; cursor: pointer; border: 1px solid rgba(125,125,125,0.3); border-radius: 4px; background: transparent; color: inherit; }',
+		'.mosdns-al-reset-btn:hover { background: rgba(125,125,125,0.1); }',
 		'.mosdns-al-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }',
 		'.mosdns-al-meta-item { background: rgba(125,125,125,0.04); border: 1px solid rgba(125,125,125,0.08); border-radius: 6px; padding: 0.8rem 0.9rem; min-width: 0; overflow: hidden; }',
 		'.mosdns-al-meta-item .meta-label { font-size: 0.85rem; opacity: 0.6; margin-bottom: 0.3rem; font-weight: 600; }',
@@ -497,7 +500,24 @@ const renderPlugin = (p) => {
 			pluginPage[p.tag] = 1;
 			dom.content(tableWrap, renderTable());
 		});
-		fileLineChildren.push(searchInput);
+
+		// 搜索框右侧的刷新图标按钮：点击清空搜索内容，恢复显示全部域名。
+		const resetBtn = E('button', {
+			type: 'button',
+			class: 'mosdns-al-reset-btn',
+			title: '清空搜索内容',
+			'aria-label': '清空搜索内容'
+		});
+		resetBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
+		resetBtn.addEventListener('click', () => {
+			searchInput.value = '';
+			pluginSearch[p.tag] = '';
+			pluginPage[p.tag] = 1;
+			dom.content(tableWrap, renderTable());
+			searchInput.focus();
+		});
+
+		fileLineChildren.push(E('div', { class: 'mosdns-al-search-wrap' }, [searchInput, resetBtn]));
 	}
 	const fileLine = E('div', { class: 'mosdns-al-fileline' }, fileLineChildren);
 
