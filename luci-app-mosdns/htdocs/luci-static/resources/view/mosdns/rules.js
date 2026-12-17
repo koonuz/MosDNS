@@ -3,6 +3,7 @@
 'require dom';
 'require form';
 'require fs';
+'require request';
 'require rpc';
 'require ui';
 'require view';
@@ -92,6 +93,23 @@ function formatCount(n) {
 // 文件读写失败时统一提示。
 function handleSaveError(e) {
 	ui.addNotification(null, E('p', _('Unable to save contents: %s').format(e.message)));
+}
+
+// 大文件写入通道: 用 LuCI 内置 cgi-upload 把浏览器内存中的文本直传后端。
+// 不走 ubus file.write(~64KB 上限), 走 HTTP multipart 流式上传, 无尺寸限制
+// (与内核上传同一通道, 18MB 内核已验证可用)。cgi-io 内部先写临时文件再原子替换目标,
+// 目标路径写 /etc/mosdns/rule/<file>(ACL 已授权该目录 write)。
+function uploadContent(path, content) {
+	var fd = new FormData();
+	fd.append('sessionid', L.env.sessionid);
+	fd.append('filename', path);
+	fd.append('filedata', new Blob([ content ], { type: 'text/plain' }), 'rule.txt');
+	return request.post(L.env.cgi_base + '/cgi-upload', fd, { timeout: 0 }).then(function (res) {
+		var reply = res.json();
+		if (L.isObject(reply) && reply.failure)
+			throw new Error(reply.message || _('Upload failed'));
+		return true;
+	});
 }
 
 // 规则说明统一用红色提示。
@@ -362,10 +380,13 @@ function buildRulesPage() {
 		);
 		o.rows = 25;
 
-		// 读取: 文件不存在或不可读时显示空内容, 不让整页报错。
+		// 读取: 走 cgi-download 直读(无 ubus ~128KB 上限), 大文件也能完整显示。
+		// 文件不存在或不可读时显示空内容, 不让整页报错。
 		// 自动学习 tab 把 v2 的 domain|first|last|hits 转成可读日期, 且只读。
 		o.cfgvalue = function () {
-			return fs.trimmed(rule.file).then(function (content) {
+			return fs.read_direct(rule.file, 'text').then(function (content) {
+				// 与旧 fs.trimmed 语义一致: 去掉首尾空白后再交给 textarea / 对比。
+				content = (content == null) ? '' : String(content).trim();
 				if (!rule.learnDates || !content)
 					return content;
 				return content.split('\n').map(function (line) {
@@ -390,6 +411,7 @@ function buildRulesPage() {
 			o.readonly = true;
 
 		// 保存: 内容没变化就不写盘; 有内容则统一 Unix 换行并以单个换行结尾。
+		// 走 cgi-upload 直传(无 ubus ~64KB 上限), 落地由 cgi-io 临时文件+原子替换完成。
 		o.write = function (section_id, formvalue) {
 			if (rule.learnDates)
 				return;
@@ -401,12 +423,12 @@ function buildRulesPage() {
 					? formvalue.trim().replace(/\r\n/g, '\n') + '\n'
 					: '';
 
-				return fs.write(rule.file, content).catch(handleSaveError);
+				return uploadContent(rule.file, content).catch(handleSaveError);
 			});
 		};
 
 		o.remove = function () {
-			return fs.write(rule.file, '').catch(handleSaveError);
+			return uploadContent(rule.file, '').catch(handleSaveError);
 		};
 	});
 
