@@ -301,7 +301,7 @@ function ruleMgrEditModal(rule, onSaved) {
 		st,
 		row('类型', typeSel, '规则类型'),
 		row('URL', urlIn, '填写规则文件下载的 URL 链接地址，暂时仅支持 .txt 格式的规则文件'),
-		row('文件名', nameIn, '填写规则下载后保存的文件名，留空则默认取 URL 链接中的文件名。),
+		row('文件名', nameIn, '填写规则下载后保存的文件名，留空则默认取 URL 链接中的文件名。'),
 		row('更新时间（每天）', timeIn, '每天在设定的时间在后台自动更新; 如需设定多个时刻，需用英文逗号分隔, 如 00:00,12:00'),
 		row(
 			'自动更新',
