@@ -15,6 +15,10 @@
  * 与旧版的差别: 标签页不再硬编码, 而是由后端扫描规则目录得到文件清单,
  * 再按 UCI 里的「可见文件列表」决定哪些文件显示为本页的标签。
  * 这样新增/移除规则文件无需改前端代码, 用户可在页面顶部的显示管理区自行勾选。
+ *
+ * 交互模型: 去掉 LuCI 底部的「保存并应用/保存/重置」按钮栏(与订阅管理页一致),
+ * 底部只留一个「保存当前标签」按钮 —— 点击时定位当前激活的 Tab, 只读取并上传
+ * 该 Tab 对应的单个规则文件, 即时提示结果, 不整页 reload。自动学习 Tab 只读。
  */
 const callRuleFiles = rpc.declare({ object: 'luci.mosdns', method: 'rule_files', expect: { '': {} } });
 const callRuleTabsSave = rpc.declare({
@@ -341,9 +345,63 @@ function buildVisibilityButton() {
 
 // 页面根容器引用, 供显示设置保存后局部重建使用(避免整页 reload)。
 let pageRoot = null;
+// Tab 名(rule.name) -> rule 的映射, 供「保存当前标签」按当前 pane 的 data-tab 定位文件。
+let ruleByName = {};
+
+// 只保存当前激活标签对应的文件: 定位当前 pane, 取其 textarea 当前值,
+// 与磁盘内容对比后走 CGI 直传, 即时提示, 不整页 reload、不影响其它标签。
+function saveCurrentTab(btn) {
+	var pane = pageRoot && pageRoot.querySelector('[data-tab][data-tab-active="true"][data-tab-title]');
+	// 兜底: 万一 LuCI 尚未标记激活 pane, 取第一个含 textarea 的规则 pane。
+	if (!pane && pageRoot) {
+		var panes = pageRoot.querySelectorAll('[data-tab][data-tab-title]');
+		for (var i = 0; i < panes.length; i++) {
+			if (panes[i].querySelector('textarea')) { pane = panes[i]; break; }
+		}
+	}
+	if (!pane) {
+		ui.addTimeLimitedNotification(null, E('p', _('未找到当前编辑的标签页')), 5000, 'error');
+		return;
+	}
+	var tabName = pane.getAttribute('data-tab');
+	var rule = ruleByName[tabName];
+	if (!rule) {
+		ui.addTimeLimitedNotification(null, E('p', _('未找到对应的规则文件')), 5000, 'error');
+		return;
+	}
+	if (rule.learnDates) {
+		ui.addTimeLimitedNotification(null, E('p', _('自动学习表为只读，无法保存')), 5000, 'info');
+		return;
+	}
+	var ta = pane.querySelector('textarea');
+	if (!ta)
+		return;
+
+	var formvalue = ta.value;
+	btn.disabled = true;
+	return fs.read_direct(rule.file, 'text').then(function (disk) {
+		disk = (disk == null) ? '' : String(disk).trim();
+		if (disk === formvalue) {
+			btn.disabled = false;
+			ui.addTimeLimitedNotification(null, E('p', _('内容未变化，无需保存')), 3000, 'info');
+			return;
+		}
+		var content = (formvalue && formvalue.trim())
+			? formvalue.trim().replace(/\r\n/g, '\n') + '\n'
+			: '';
+		return uploadContent(rule.file, content).then(function () {
+			btn.disabled = false;
+			ui.addTimeLimitedNotification(null, E('p', _('已保存当前标签: %s').format(tabName)), 4000, 'info');
+		});
+	}).catch(function (e) {
+		btn.disabled = false;
+		handleSaveError(e);
+	});
+}
 
 // 构建规则标签页内容(显示管理按钮 + form.Map)。render 与局部刷新共用。
 function buildRulesPage() {
+	ruleByName = {};
 	var m = new form.Map(
 		'mosdns',
 		_('Rule Settings'),
@@ -368,6 +426,7 @@ function buildRulesPage() {
 			desc: ruleDesc(file),
 			learnDates: isLearnFile(file)
 		};
+		ruleByName[rule.name] = rule;
 
 		s.tab(rule.name, rule.title);
 
@@ -443,13 +502,25 @@ function buildRulesPage() {
 
 	var visibilityBtn = buildVisibilityButton();
 
+	// 底部只保留一个「保存当前标签」按钮, 取代 LuCI 默认的保存栏。
+	var saveBtn = E('button', {
+		'class': 'cbi-button cbi-button-action',
+		style: 'background:#5cb85c none !important;color:#fff !important;border-color:#4cae4c !important',
+		'click': function (ev) { return saveCurrentTab(ev.target); }
+	}, _('保存当前标签'));
+	var saveBar = E('div', { 'class': 'cbi-section', style: 'padding:6px 0 12px' }, [
+		saveBtn,
+		E('span', { style: 'margin-left:10px;color:#888;font-size:12px' },
+			_('仅保存当前正在编辑的标签页，其它标签不受影响'))
+	]);
+
 	return m.render().then(function (node) {
-		return E('div', {}, [visibilityBtn, node]);
+		return E('div', {}, [visibilityBtn, node, saveBar]);
 	});
 }
 
 // 显示设置保存成功后: 重新拉清单并局部重建标签页, 不重载整个浏览器页面。
-// LuCI 的 view.handleSave 按 DOM 里的 .cbi-map 节点找 map 实例, 局部重建后仍可正常保存。
+// 重建会重新填充 ruleByName 并挂接新的「保存当前标签」按钮, 保存逻辑不受影响。
 function refreshRulesPage() {
 	return L.resolveDefault(callRuleFiles(), { files: [] }).then(function (res) {
 		ruleFiles = (res && res.files) || [];
@@ -476,13 +547,9 @@ return view.extend({
 		});
 	},
 
-	// 「保存并应用」除了保存表单, 还刷新页面, 让用户立刻看到磁盘上的最新内容。
-	handleSaveApply: function (ev) {
-		return this.handleSave(ev).then(function () {
-			window.location.reload();
-		});
-	},
-
-	// 规则页不支持「重置为默认值」, 禁用 LuCI 默认的 Reset 按钮。
+	// 与订阅管理页一致: 禁用 LuCI 底部默认的「保存并应用 / 保存 / 重置」按钮栏。
+	// 保存由页面底部的「保存当前标签」按钮驱动, 只写当前编辑的文件。
+	handleSave: null,
+	handleSaveApply: null,
 	handleReset: null
 });
