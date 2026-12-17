@@ -1844,7 +1844,23 @@ const methods = {
 					}
 				}
 
-				return { log: log };
+				// 内核日志时间用 Go 的 time.Local 格式化：路由器没装 zoneinfo 时
+				// Go 会回退 UTC（/etc/localtime 不存在），需要前端按路由器时区补偿。
+				let tz_offset = 0;
+				let log_utc = false;
+				try {
+					let now = time();
+					let lt = localtime(now);
+					let gt = gmtime(now);
+					tz_offset = (lt.hour - gt.hour) * 3600 + (lt.min - gt.min) * 60 + (lt.sec - gt.sec);
+					while (tz_offset < -43200) tz_offset += 86400;
+					while (tz_offset > 50400) tz_offset -= 86400;
+					log_utc = !stat('/etc/localtime');
+				} catch (e) {
+					log_utc = false;
+				}
+
+				return { log: log, tz_offset: tz_offset, log_utc: log_utc };
 			} catch (e) {
 				return { error: sprintf('%s', e) };
 			}
