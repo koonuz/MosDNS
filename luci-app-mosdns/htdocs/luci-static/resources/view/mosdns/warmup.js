@@ -24,6 +24,7 @@
 /* ===== RPC 接口声明 ===== */
 const callWarmupConfig = rpc.declare({
 	object: 'luci.mosdns', method: 'warmup_config',
+	params: { set: 0, enabled: false, days: 0, min_count: 0, start_datetime: '', interval_minutes: 0, qps: 0 },
 	expect: { '': {} }
 });
 const callWarmupPreview = rpc.declare({
