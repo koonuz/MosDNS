@@ -263,6 +263,9 @@ return view.extend({
 		]);
 	},
 
+	// 显式关闭 LuCI 底部默认的「保存/应用/重置」按钮栏：本页手工构建、无 form.Map，
+	// 默认按钮点了也不会生效（尤其「重置」无任何作用）。与其他页面保持一致。
 	handleSave: null,
-	handleSaveApply: null
+	handleSaveApply: null,
+	handleReset: null
 });
