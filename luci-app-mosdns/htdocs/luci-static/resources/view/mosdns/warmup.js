@@ -153,7 +153,10 @@ function confirmAndStart() {
 
 function doPreview(daysInput, minInput) {
 	nodePreview.innerHTML = _('计算中…');
-	return callWarmupPreview(daysInput, minInput).then(function (res) {
+	// input.value 是字符串，后端 args 声明为数字，必须转成 number 否则 rpcd 报 Invalid argument
+	let days = Number(daysInput) || 3;
+	let minCount = Number(minInput) || 0;
+	return callWarmupPreview(days, minCount).then(function (res) {
 		if (!res || !res.success) {
 			nodePreview.textContent = (res && res.error) || _('预览失败');
 			return;
