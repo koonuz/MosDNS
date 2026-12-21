@@ -7,7 +7,6 @@ USE_PROCD=1
 
 PROG=/usr/bin/mosdns
 CRON_FILE=/etc/crontabs/root
-MOSDNS_SCRIPT=/usr/share/mosdns/mosdns.uc
 REDIRECT_LOCK_FILE=/etc/mosdns/redirect.lock
 
 get_config() {
@@ -15,8 +14,6 @@ get_config() {
 	# (监听地址、日志、缓存、TTL、prefetch、ECS、stats 等) 已迁到
 	# /etc/mosdns/config_custom.yaml, 由内核直接读取, 这里不再重复读取。
 	config_get enabled $1 enabled 0
-	config_get adblock $1 adblock 0
-	config_get ad_source $1 ad_source ""
 	config_get redirect $1 redirect 0
 	config_get local_dns_redirect $1 local_dns_redirect 0
 	config_get CONF $1 configfile "/etc/mosdns/config_custom.yaml"
@@ -123,25 +120,6 @@ start_service() {
 		nft add rule inet mosdns prerouting "meta nfproto { ipv4, ipv6 } udp dport 53 counter redirect to :$(get_listen_port) comment \"DNS HIJACK\""
 	fi
 
-	# Update Adlist
-	update_list=0
-	if [ "$adblock" -eq 1 ]; then
-		if [ -f "/etc/mosdns/rule/.ad_source" ]; then
-			for url in $ad_source; do
-				if [ $(echo "$url" | grep -c -E "^file://") -eq 1 ]; then
-					continue
-				fi
-				if [ $(grep -c "$url" "/etc/mosdns/rule/.ad_source") -eq 0 ]; then
-					update_list=1
-					break
-				fi
-			done
-		else
-			update_list=1
-		fi
-	fi
-
-	[ "$update_list" -eq 1 ] && $MOSDNS_SCRIPT update_adlist &
 }
 
 stop_service() {
