@@ -100,14 +100,11 @@ function renderStatus(st) {
 	let table = E('table', { 'class': 'table' }, [
 		E('tr', {}, [E('td', { 'width': '35%' }, _('当前状态')), E('td', {}, running ? E('strong', phaseText) : phaseText)]),
 		E('tr', {}, [E('td', {}, _('进度')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
-		E('tr', {}, [E('td', {}, _('开始时间')), E('td', {}, fmtTime(state.started))]),
-		E('tr', {}, [E('td', {}, _('完成时间')), E('td', {}, fmtTime(state.finished))])
+		E('tr', {}, [E('td', {}, _('最近运行时间')), E('td', {}, fmtTime(state.started))]),
+		E('tr', {}, [E('td', {}, _('下次运行时间')), E('td', {}, fmtTime(state.next_run))])
 	]);
 	if (state.error)
 		table.appendChild(E('tr', {}, [E('td', {}, _('错误')), E('td', { 'style': 'color:red' }, state.error)]));
-
-	let bar = E('div', { 'class': 'progress', 'style': 'margin:6px 0 12px' },
-		E('div', { 'class': 'progress-bar', 'style': 'width:%d%%'.format(pct) }, '%d%%'.format(pct)));
 
 	let btnStart = E('button', { 'class': 'btn cbi-button-action', 'click': confirmAndStart }, _('立即预热'));
 	let actions = E('div', { 'style': 'margin-top:10px;display:flex;gap:8px' });
@@ -123,7 +120,6 @@ function renderStatus(st) {
 	nodeStatus.innerHTML = '';
 	nodeStatus.appendChild(E('h3', {}, _('运行状态')));
 	nodeStatus.appendChild(table);
-	nodeStatus.appendChild(bar);
 	nodeStatus.appendChild(actions);
 }
 

@@ -1859,9 +1859,17 @@ const methods = {
 		call: function() {
 			try {
 				let st = warmup_read_state();
-				if (!st) return { success: true, running: false, phase: 'idle' };
+				if (!st) st = { phase: 'idle' };
+				let cfg = warmup_load_config();
 				st.running = warmup_is_running();
-				st.source = warmup_load_config().start_datetime ? 'scheduled' : 'manual';
+				st.source = cfg.start_datetime ? 'scheduled' : 'manual';
+				// 下次运行时间按调度算（与 warmup_tick 同一套逻辑）；未启用定时则为 0
+				st.next_run = 0;
+				if (cfg.enabled && cfg.start_datetime && (int(cfg.interval_minutes) || 0) > 0) {
+					let startEpoch = warmup_parse_datetime(cfg.start_datetime);
+					let nowSec = int(exec_sys('date +%s').stdout) || 0;
+					st.next_run = warmup_next_run(startEpoch, cfg.interval_minutes, nowSec);
+				}
 				return { success: true, state: st };
 			} catch (e) {
 				return { success: false, error: sprintf('%s', e) };
