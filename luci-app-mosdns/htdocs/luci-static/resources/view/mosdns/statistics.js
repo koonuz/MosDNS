@@ -1379,7 +1379,7 @@ return view.extend({
 			clientLeases = Object.assign(clientLeases, data[1].leases);
 		}
 
-		nodeStats = E('div', { id: 'overview-stats' });
+		nodeStats = E('div', { id: 'overview-stats', style: 'margin-top: 0.75rem;' });
 		nodeCache = E('div', { id: 'cache-stats' });
 		nodeUpstream = E('div', { id: 'upstream-stats' });
 		nodeTop = E('div', { id: 'top-rankings' });
