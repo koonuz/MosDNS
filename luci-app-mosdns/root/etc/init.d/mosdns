@@ -17,12 +17,17 @@ get_config() {
 	config_get enabled $1 enabled 0
 	config_get adblock $1 adblock 0
 	config_get ad_source $1 ad_source ""
-	config_get listen_port $1 listen_port 5335
 	config_get redirect $1 redirect 0
 	config_get local_dns_redirect $1 local_dns_redirect 0
 	config_get CONF $1 configfile "/etc/mosdns/config_custom.yaml"
 }
 
+# 监听端口只从当前生效的 YAML 配置读取, 不再使用 UCI listen_port。
+get_listen_port() {
+	local port
+	port=$(awk -F'[:" ]+' '/^[[:space:]]+listen:/{for(i=1;i<=NF;i++){if($i~/^[0-9]+$/){print $i;exit}}}' "$CONF" 2>/dev/null)
+	[ -n "$port" ] && echo "$port" || echo 5335
+}
 
 service_triggers() {
 	procd_add_reload_trigger "mosdns"
@@ -37,21 +42,12 @@ dhcp_setting() {
 		printf "cachesize=$(uci -q get dhcp.@dnsmasq[0].cachesize)\n"
 	} > $REDIRECT_LOCK_FILE
 
-	if [ "${CONF}" = "/var/etc/mosdns.json" ]; then
-		sed -i "/list server/d" /etc/config/dhcp
-		uci add_list dhcp.@dnsmasq[0].server="127.0.0.1#$listen_port"
-		uci set dhcp.@dnsmasq[0].rebind_protection='0'
-		uci set dhcp.@dnsmasq[0].noresolv="1"
-		uci set dhcp.@dnsmasq[0].cachesize='0'
-		uci commit dhcp
-	else
-		sed -i "/list server/d" /etc/config/dhcp
-		uci add_list dhcp.@dnsmasq[0].server="127.0.0.1#$(awk -F'[:" ]+' '/^\s+listen:/{for(i=1;i<=NF;i++){if($i~/^[0-9]+$/){print $i;exit}}}' $CONF)"
-		uci set dhcp.@dnsmasq[0].rebind_protection='0'
-		uci set dhcp.@dnsmasq[0].noresolv="1"
-		uci set dhcp.@dnsmasq[0].cachesize='0'
-		uci commit dhcp
-	fi
+	sed -i "/list server/d" /etc/config/dhcp
+	uci add_list dhcp.@dnsmasq[0].server="127.0.0.1#$(get_listen_port)"
+	uci set dhcp.@dnsmasq[0].rebind_protection='0'
+	uci set dhcp.@dnsmasq[0].noresolv="1"
+	uci set dhcp.@dnsmasq[0].cachesize='0'
+	uci commit dhcp
 }
 
 uci_set_or_del() {
@@ -124,7 +120,7 @@ start_service() {
 			nft delete table inet mosdns
 		nft add table inet mosdns
 		nft add chain inet mosdns prerouting "{ type nat hook prerouting priority -95; policy accept; }"
-		nft add rule inet mosdns prerouting "meta nfproto { ipv4, ipv6 } udp dport 53 counter redirect to :$listen_port comment \"DNS HIJACK\""
+		nft add rule inet mosdns prerouting "meta nfproto { ipv4, ipv6 } udp dport 53 counter redirect to :$(get_listen_port) comment \"DNS HIJACK\""
 	fi
 
 	# Update Adlist

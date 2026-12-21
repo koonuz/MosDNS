@@ -2,10 +2,8 @@
 # 只在文件不存在时安装；已安装系统升级时保留用户自己的文件）。
 #
 # 本文件只保留代码里真正会读取的选项：
-#   enabled / configfile / redirect / listen_port  → /etc/init.d/mosdns
-#   configfile                                    → rpcd（解析日志路径）+ basic.js（配置模式）
-#   log_file                                      → rpcd，仅在 configfile 指向 JSON 配置
-#                                                   (/var/etc/mosdns.json) 时作为日志路径
+#   enabled / configfile / redirect / local_dns_redirect → /etc/init.d/mosdns
+#   configfile                                          → rpcd（解析日志路径）+ basic.js（配置模式）
 #
 # DNS 行为参数（监听地址、缓存、TTL、prefetch、ECS、日志级别、统计等）已全部迁到
 # /etc/mosdns/config_custom.yaml，由 mosdns 内核直接读取，不再经过 UCI。
@@ -23,5 +21,3 @@ config mosdns 'config'
 	option enabled '0'
 	option configfile '/etc/mosdns/config_custom.yaml'
 	option redirect '1'
-	option listen_port '5335'
-	option log_file '/var/log/mosdns.log'

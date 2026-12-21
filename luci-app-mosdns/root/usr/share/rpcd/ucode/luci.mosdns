@@ -27,25 +27,20 @@ function mosdns_start_time() {
 function get_logfile_path_internal() {
 	let uci_cursor = cursor();
 	uci_cursor.load('mosdns');
-	let configfile = uci_cursor.get('mosdns', 'config', 'configfile');
-
-	if (configfile === '/var/etc/mosdns.json' || !configfile) {
-		return uci_cursor.get('mosdns', 'config', 'log_file');
-	} else {
-		let content = readfile(configfile);
-		if (content) {
-			let m = match(content, /file:\s*([^\r\n]+)/);
-			if (m && m[1]) {
-				let log_path = m[1];
-				log_path = replace(log_path, /^\s+|\s+$/g, '');
-				log_path = replace(log_path, /^["']|["']$/g, '');
-				if (log_path != "") {
-					return log_path;
-				}
+	let configfile = uci_cursor.get('mosdns', 'config', 'configfile') || '/etc/mosdns/config_custom.yaml';
+	let content = readfile(configfile);
+	if (content) {
+		let m = match(content, /file:\s*([^\r\n]+)/);
+		if (m && m[1]) {
+			let log_path = m[1];
+			log_path = replace(log_path, /^\s+|\s+$/g, '');
+			log_path = replace(log_path, /^["']|["']$/g, '');
+			if (log_path != "") {
+				return log_path;
 			}
 		}
-		return '/var/log/mosdns.log';
 	}
+	return '/var/log/mosdns.log';
 }
 
 // 只解析当前实际使用的 /etc/mosdns/config_custom.yaml。
