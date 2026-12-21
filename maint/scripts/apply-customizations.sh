@@ -27,11 +27,13 @@ RESTORE_MANIFEST="$REPO_ROOT/maint/manifests/restore-paths.txt"
 RESTORE_SKIP_PATHS="${RESTORE_SKIP_PATHS:-}"
 
 # Single source of truth for the LUCI_DEPENDS contract: geodata deps are
-# stripped from the fork's Makefile, the rest must be present.
+# stripped from the fork's Makefile, the rest must be present. mosdns is
+# intentionally not a hard dependency so installing this LuCI app does not
+# pull in the official feed's mosdns binary.
 # v2dat and geo2txt are both listed: upstream swapped the unpacker to geo2txt,
 # keeping the old name covers a revert without another edit here.
 GEODATA_DEPS='+v2ray-geoip +v2ray-geosite +v2dat +geo2txt'
-REQUIRED_DEPS='+mosdns +uclient-fetch'
+REQUIRED_DEPS='+uclient-fetch'
 GEODATA_PKG_DIRS='v2dat geo2txt'
 
 usage() {

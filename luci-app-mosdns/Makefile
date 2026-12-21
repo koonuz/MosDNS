@@ -12,7 +12,7 @@ PKG_PO_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
 
 LUCI_TITLE:=LuCI Support for mosdns
 LUCI_PKGARCH:=all
-LUCI_DEPENDS:=+mosdns +uclient-fetch +ucode
+LUCI_DEPENDS:=+uclient-fetch +ucode
 
 PKG_MAINTAINER:=sbwml <admin@cooluc.com>
 
