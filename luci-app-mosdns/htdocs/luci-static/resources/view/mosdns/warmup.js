@@ -92,12 +92,10 @@ function renderStatus(st) {
 	let done = Number(state.done) || 0;
 	let total = Number(state.total) || 0;
 	let pct = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0;
-	let current = state.current || '';
 
 	let table = E('table', { 'class': 'table' }, [
 		E('tr', {}, [E('td', { 'width': '35%' }, _('状态')), E('td', {}, running ? E('strong', phaseText) : phaseText)]),
 		E('tr', {}, [E('td', {}, _('进度')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
-		E('tr', {}, [E('td', {}, _('当前域名')), E('td', {}, current || '-')]),
 		E('tr', {}, [E('td', {}, _('开始时间')), E('td', {}, fmtTime(state.started))]),
 		E('tr', {}, [E('td', {}, _('完成时间')), E('td', {}, fmtTime(state.finished))])
 	]);

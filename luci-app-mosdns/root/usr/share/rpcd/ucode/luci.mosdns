@@ -1723,15 +1723,15 @@ function warmup_write_job_script(qps, port) {
 	script += 'LOG="' + WARMUP_LOG + '"\n';
 	script += 'DOMAINS="' + WARMUP_DOMAINS + '"\n';
 	script += 'echo $$ > "$PIDF"\n';
-	script += 'set_status() { printf \'{"running":%s,"phase":"%s","done":%d,"total":%d,"current":"%s","started":%d,"finished":%d,"error":"%s","cancel_requested":%s}\' "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" > "$STATE"; }\n';
+	script += 'set_status() { printf \'{"running":%s,"phase":"%s","done":%d,"total":%d,"started":%d,"finished":%d,"error":"%s","cancel_requested":%s}\' "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" > "$STATE"; }\n';
 	script += 'log() { echo "[$(date +%Y-%m-%d\\ %H:%M:%S)] $*" >> "$LOG"; }\n';
 	script += ': > "$LOG"\n';
 	script += 'START=$(date +%s)\n';
 	script += 'TOTAL=$(wc -l < "$DOMAINS")\n';
-	script += 'set_status 1 init 0 "$TOTAL" "" "$START" 0 "" false\n';
+	script += 'set_status 1 init 0 "$TOTAL" "$START" 0 "" false\n';
 	script += 'log "warmup start, $TOTAL domains, qps=' + qps + '"\n';
 	script += 'CACHE_TAGS=$(grep -B1 "^[[:space:]]*type: cache[[:space:]]*$" /etc/mosdns/config_custom.yaml | sed -n "s/.*- tag: //p" | tr -d " \\\"\047")\n';
-	script += 'set_status 1 flush 0 "$TOTAL" "" "$START" 0 "" false\n';
+	script += 'set_status 1 flush 0 "$TOTAL" "$START" 0 "" false\n';
 	script += 'for tag in $CACHE_TAGS; do\n';
 	script += '  wget -q -T 10 -O /dev/null "http://127.0.0.1:' + api_port + '/plugins/$tag/flush" && log "flushed $tag"\n';
 	script += 'done\n';
@@ -1743,14 +1743,14 @@ function warmup_write_job_script(qps, port) {
 	script += '  nslookup -type=A -timeout=2 "$d" 127.0.0.1 >/dev/null 2>&1\n';
 	script += '  nslookup -type=AAAA -timeout=2 "$d" 127.0.0.1 >/dev/null 2>&1\n';
 	script += '  DONE=$((DONE+1))\n';
-	script += '  set_status 1 requery "$DONE" "$TOTAL" "$d" "$START" 0 "" false\n';
+	script += '  set_status 1 requery "$DONE" "$TOTAL" "$START" 0 "" false\n';
 	script += '  sleep "$DELAY"\n';
 	script += 'done < "$DOMAINS"\n';
-	script += 'set_status 1 dump "$DONE" "$TOTAL" "" "$START" 0 "" false\n';
+	script += 'set_status 1 dump "$DONE" "$TOTAL" "$START" 0 "" false\n';
 	script += 'for tag in $CACHE_TAGS; do\n';
 	script += '  wget -q -T 20 -O /etc/mosdns/$tag.dump "http://127.0.0.1:' + api_port + '/plugins/$tag/dump" && log "dumped $tag"\n';
 	script += 'done\n';
-	script += 'set_status 0 done "$DONE" "$TOTAL" "" "$START" $(date +%s) "" false\n';
+	script += 'set_status 0 done "$DONE" "$TOTAL" "$START" $(date +%s) "" false\n';
 	script += 'log "warmup done: $DONE/$TOTAL"\n';
 	script += 'rm -f "$PIDF"\n';
 	return script;
@@ -1844,7 +1844,7 @@ const methods = {
 				writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
 				warmup_write_state({
 					running: true, phase: 'init', done: 0, total: res.total,
-					current: '', started: int(exec_sys('date +%s').stdout) || 0,
+					started: int(exec_sys('date +%s').stdout) || 0,
 					finished: 0, error: '', cancel_requested: false
 				});
 				exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
@@ -1914,7 +1914,7 @@ const methods = {
 				writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
 				warmup_write_state({
 					running: true, phase: 'init', done: 0, total: res.total,
-					current: '', started: nowSec, finished: 0, error: '',
+					started: nowSec, finished: 0, error: '',
 					cancel_requested: false, last_scheduled: slot
 				});
 				exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
