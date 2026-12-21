@@ -66,14 +66,14 @@ function fmtTime(sec) {
 	return new Date(sec * 1000).toLocaleString();
 }
 
-/* 构造一个表单行：左标签 + 右控件 + 说明 */
+/* 构造一个表单行：左标签 + 右控件 + 说明（无说明时不生成 help 节点，避免空的 help 间距造成标签与控件错位） */
 function settingRow(label, description, control) {
+	let field = [control];
+	if (description)
+		field.push(E('div', { 'class': 'cbi-value-help' }, description));
 	return E('div', { 'class': 'cbi-value' }, [
 		E('label', { 'class': 'cbi-value-title' }, label),
-		E('div', { 'class': 'cbi-value-field' }, [
-			control,
-			E('div', { 'class': 'cbi-value-help' }, description)
-		])
+		E('div', { 'class': 'cbi-value-field' }, field)
 	]);
 }
 
