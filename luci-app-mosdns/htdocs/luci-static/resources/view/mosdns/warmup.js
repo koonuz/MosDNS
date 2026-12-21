@@ -83,18 +83,22 @@ function renderStatus(st) {
 	let running = !!state.running;
 
 	let phase = state.phase || (running ? 'running' : 'idle');
-	let phaseText = {
-		init: _('初始化中'), flush: _('正在清空缓存'),
-		requery: _('正在重新查询域名'), dump: _('正在保存缓存'),
-		done: _('已完成'), error: _('错误'), idle: _('空闲'), running: _('运行中')
-	}[phase] || phase;
+	// 非运行态（含刚完成）统一显示「空闲」，只有出错才提示「错误」；
+	// 完成/开始时间另行显示，所以这里不再强调「已完成」。
+	let phaseText = (!running && phase !== 'error')
+		? _('空闲')
+		: ({
+			init: _('初始化中'), flush: _('正在清空缓存'),
+			requery: _('正在重新查询域名'), dump: _('正在保存缓存'),
+			error: _('错误'), idle: _('空闲'), running: _('运行中')
+		}[phase] || phase);
 
 	let done = Number(state.done) || 0;
 	let total = Number(state.total) || 0;
 	let pct = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0;
 
 	let table = E('table', { 'class': 'table' }, [
-		E('tr', {}, [E('td', { 'width': '35%' }, _('状态')), E('td', {}, running ? E('strong', phaseText) : phaseText)]),
+		E('tr', {}, [E('td', { 'width': '35%' }, _('当前状态')), E('td', {}, running ? E('strong', phaseText) : phaseText)]),
 		E('tr', {}, [E('td', {}, _('进度')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
 		E('tr', {}, [E('td', {}, _('开始时间')), E('td', {}, fmtTime(state.started))]),
 		E('tr', {}, [E('td', {}, _('完成时间')), E('td', {}, fmtTime(state.finished))])
