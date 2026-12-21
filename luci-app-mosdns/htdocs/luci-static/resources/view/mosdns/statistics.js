@@ -169,6 +169,8 @@ const injectStyles = () => {
 		'.mosdns-cache-flush:hover { background: #047857 !important; color: #fff !important; border-color: #047857 !important; }',
 		'.mosdns-confirm-flush { background: #059669 !important; color: #fff !important; border: 1px solid #059669 !important; }',
 		'.mosdns-confirm-flush:hover { background: #047857 !important; color: #fff !important; border-color: #047857 !important; }',
+		'.mosdns-confirm-danger { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
+		'.mosdns-confirm-danger:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
 		'.mosdns-badge { display: inline-block; padding: 0.15em 0.55em; font-size: 0.75rem; font-weight: 600; border-radius: 4px; line-height: 1.25; text-align: center; white-space: nowrap; box-sizing: border-box; }',
 		'.mosdns-status-badge { min-width: 68px; }',
 		'.badge-danger { background: rgba(239, 68, 68, 0.12); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.25); }',
@@ -247,6 +249,8 @@ const injectStyles = () => {
 		'	.btn-block:hover { background: #dc2626 !important; color: #fff !important; }',
 		'	.mosdns-cache-flush, .mosdns-confirm-flush { background: #059669 !important; color: #fff !important; border-color: #059669 !important; }',
 		'	.mosdns-cache-flush:hover, .mosdns-confirm-flush:hover { background: #047857 !important; color: #fff !important; border-color: #047857 !important; }',
+		'	.mosdns-confirm-danger { background: #dc2626 !important; color: #fff !important; border-color: #dc2626 !important; }',
+		'	.mosdns-confirm-danger:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
 		'	.dns-latency-fastest { color: #34d399; }',
 		'	.dns-latency-normal { color: #60a5fa; }',
 		'	.dns-latency-timeout { color: #f87171; }',
@@ -1492,7 +1496,7 @@ return view.extend({
 
 		// 标题行右侧：清空数据统计（二次确认后调用后端 clear_stats）
 		const clearStatsBtn = E('button', {
-			class: 'btn cbi-button cbi-button-remove'
+			class: 'btn cbi-button mosdns-confirm-danger'
 		}, _('清空数据统计'));
 
 		clearStatsBtn.addEventListener('click', () => {
@@ -1507,7 +1511,7 @@ return view.extend({
 					}, _('取消')),
 					' ',
 					E('button', {
-						class: 'btn cbi-button cbi-button-remove',
+						class: 'btn cbi-button mosdns-confirm-danger',
 						click: async () => {
 							ui.hideModal();
 							try {
