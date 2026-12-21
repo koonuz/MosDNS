@@ -141,8 +141,9 @@ function refreshStatus() {
 function confirmAndStart() {
 	ui.showModal(_('开始预热缓存'), [
 		E('p', {}, _('此操作会清空所有 DNS 缓存，并重新查询符合条件的活跃域名以重建缓存。执行期间 DNS 解析可能短暂变慢。点击「确认」将立即执行缓存预热操作。')),
-		E('div', { 'class': 'right' }, [
+		E('div', { 'class': 'right', 'style': 'margin-top:16px' }, [
 			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('取消')),
+			' ',
 			E('button', {
 				'class': 'btn cbi-button-positive important',
 				'click': function () {
