@@ -212,8 +212,12 @@ return view.extend({
 
 		let section = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('预热设置')),
-			settingRow(_('启用缓存预热'),
-				'', enabledInput),
+			// 勾选框行：主题 .cbi-value 是 baseline 对齐 + 标题 padding-top:6px，会让 14px 的勾选框偏高；
+			// 本行改用垂直居中对齐，标签去掉 padding-top，使「启用缓存预热」与勾选框在同一水平线。
+			E('div', { 'class': 'cbi-value', 'style': 'align-items:center' }, [
+				E('label', { 'class': 'cbi-value-title', 'style': 'padding-top:0' }, _('启用缓存预热')),
+				E('div', { 'class': 'cbi-value-field', 'style': 'display:flex;align-items:center' }, enabledInput)
+			]),
 			settingRow(_('域名最近活跃期（天）'),
 				_('筛选最近多少天内查询过的有效活跃域名'), daysInput),
 			settingRow(_('域名最少累计查询数'),
