@@ -144,7 +144,7 @@ function confirmAndStart() {
 		E('div', { 'class': 'right' }, [
 			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('取消')),
 			E('button', {
-				'class': 'btn cbi-button-action',
+				'class': 'btn cbi-button-positive important',
 				'click': function () {
 					ui.hideModal();
 					callWarmupStart().then(function (res) {
@@ -155,7 +155,7 @@ function confirmAndStart() {
 						return refreshStatus();
 					});
 				}
-			}, _('开始'))
+			}, _('确认'))
 		])
 	]);
 }
