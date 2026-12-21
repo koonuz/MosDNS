@@ -142,9 +142,9 @@ function confirmAndStart() {
 					ui.hideModal();
 					callWarmupStart().then(function (res) {
 						if (!res || !res.success)
-							ui.addNotification(null, E('p', _('启动失败：%s').format((res && res.error) || _('未知错误'))));
+							ui.addTimeLimitedNotification(null, E('p', _('启动失败：%s').format((res && res.error) || _('未知错误'))), 5000, 'error');
 						else
-							ui.addNotification(null, E('p', _('预热已启动：选中 %d 个域名。').format(res.total || 0)), 'success');
+							ui.addTimeLimitedNotification(null, E('p', _('预热已启动：选中 %d 个域名。').format(res.total || 0)), 5000, 'success');
 						return refreshStatus();
 					});
 				}
@@ -229,9 +229,9 @@ return view.extend({
 				};
 				return callWarmupConfig(payload).then(function (res) {
 					if (!res || !res.success)
-						ui.addNotification(null, E('p', _('保存失败：%s').format((res && res.error) || _('未知错误'))));
+						ui.addTimeLimitedNotification(null, E('p', _('保存失败：%s').format((res && res.error) || _('未知错误'))), 5000, 'error');
 					else
-						ui.addNotification(null, E('p', _('设置已保存。')), 'success');
+						ui.addTimeLimitedNotification(null, E('p', _('设置已保存。')), 5000, 'success');
 				});
 			}
 		}, _('保存设置'));
