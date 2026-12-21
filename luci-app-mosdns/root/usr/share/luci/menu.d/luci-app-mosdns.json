@@ -11,7 +11,7 @@
 		}
 	},
 	"admin/services/mosdns/basic": {
-		"title": "Basic Setting",
+		"title": "基本设置",
 		"order": 10,
 		"action": {
 			"type": "view",
@@ -27,7 +27,7 @@
 		}
 	},
 	"admin/services/mosdns/rules": {
-		"title": "Rules",
+		"title": "规则列表",
 		"order": 30,
 		"action": {
 			"type": "view",
@@ -58,20 +58,20 @@
 			"path": "mosdns/autolearn"
 		}
 	},
-	"admin/services/mosdns/logs": {
-		"title": "Logs",
+	"admin/services/mosdns/warmup": {
+		"title": "缓存预热",
 		"order": 60,
 		"action": {
 			"type": "view",
-			"path": "mosdns/logs"
+			"path": "mosdns/warmup"
 		}
 	},
-	"admin/services/mosdns/warmup": {
-		"title": "缓存预热",
+	"admin/services/mosdns/logs": {
+		"title": "日志",
 		"order": 70,
 		"action": {
 			"type": "view",
-			"path": "mosdns/warmup"
+			"path": "mosdns/logs"
 		}
 	}
 }
