@@ -83,9 +83,9 @@ function renderStatus(st) {
 
 	let phase = state.phase || (running ? 'running' : 'idle');
 	let phaseText = {
-		init: _('Initializing'), flush: _('Flushing caches'),
-		requery: _('Re-querying domains'), dump: _('Saving caches'),
-		done: _('Finished'), error: _('Error'), idle: _('Idle'), running: _('Running')
+		init: _('初始化中'), flush: _('正在清空缓存'),
+		requery: _('正在重新查询域名'), dump: _('正在保存缓存'),
+		done: _('已完成'), error: _('错误'), idle: _('空闲'), running: _('运行中')
 	}[phase] || phase;
 
 	let done = Number(state.done) || 0;
@@ -94,19 +94,19 @@ function renderStatus(st) {
 	let current = state.current || '';
 
 	let table = E('table', { 'class': 'table' }, [
-		E('tr', {}, [E('td', { 'width': '35%' }, _('Status')), E('td', {}, running ? E('strong', phaseText) : phaseText)]),
-		E('tr', {}, [E('td', {}, _('Progress')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
-		E('tr', {}, [E('td', {}, _('Current domain')), E('td', {}, current || '-')]),
-		E('tr', {}, [E('td', {}, _('Started')), E('td', {}, fmtTime(state.started))]),
-		E('tr', {}, [E('td', {}, _('Finished')), E('td', {}, fmtTime(state.finished))])
+		E('tr', {}, [E('td', { 'width': '35%' }, _('状态')), E('td', {}, running ? E('strong', phaseText) : phaseText)]),
+		E('tr', {}, [E('td', {}, _('进度')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
+		E('tr', {}, [E('td', {}, _('当前域名')), E('td', {}, current || '-')]),
+		E('tr', {}, [E('td', {}, _('开始时间')), E('td', {}, fmtTime(state.started))]),
+		E('tr', {}, [E('td', {}, _('完成时间')), E('td', {}, fmtTime(state.finished))])
 	]);
 	if (state.error)
-		table.appendChild(E('tr', {}, [E('td', {}, _('Error')), E('td', { 'style': 'color:red' }, state.error)]));
+		table.appendChild(E('tr', {}, [E('td', {}, _('错误')), E('td', { 'style': 'color:red' }, state.error)]));
 
 	let bar = E('div', { 'class': 'progress', 'style': 'margin:6px 0 12px' },
 		E('div', { 'class': 'progress-bar', 'style': 'width:%d%%'.format(pct) }, '%d%%'.format(pct)));
 
-	let btnStart = E('button', { 'class': 'btn cbi-button-action', 'click': confirmAndStart }, _('Warm up now'));
+	let btnStart = E('button', { 'class': 'btn cbi-button-action', 'click': confirmAndStart }, _('立即预热'));
 	let actions = E('div', { 'style': 'margin-top:10px;display:flex;gap:8px' });
 	actions.appendChild(btnStart);
 	if (running)
@@ -115,10 +115,10 @@ function renderStatus(st) {
 			'click': function () {
 				return callWarmupCancel().then(refreshStatus);
 			}
-		}, _('Cancel')));
+		}, _('取消')));
 
 	nodeStatus.innerHTML = '';
-	nodeStatus.appendChild(E('h3', {}, _('Run status')));
+	nodeStatus.appendChild(E('h3', {}, _('运行状态')));
 	nodeStatus.appendChild(table);
 	nodeStatus.appendChild(bar);
 	nodeStatus.appendChild(actions);
@@ -131,36 +131,36 @@ function refreshStatus() {
 }
 
 function confirmAndStart() {
-	ui.showModal(_('Start cache warmup?'), [
-		E('p', {}, _('This flushes all DNS caches and re-queries active domains to rebuild them. DNS resolution may be briefly slower during the run. Continue?')),
+	ui.showModal(_('开始缓存预热？'), [
+		E('p', {}, _('此操作会清空所有 DNS 缓存，并重新查询活跃域名以重建缓存。执行期间 DNS 解析可能短暂变慢。是否继续？')),
 		E('div', { 'class': 'right' }, [
-			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('取消')),
 			E('button', {
 				'class': 'btn cbi-button-action',
 				'click': function () {
 					ui.hideModal();
 					callWarmupStart().then(function (res) {
 						if (!res || !res.success)
-							ui.addNotification(null, E('p', _('Failed to start: %s').format((res && res.error) || 'unknown')));
+							ui.addNotification(null, E('p', _('启动失败：%s').format((res && res.error) || _('未知错误'))));
 						else
-							ui.addNotification(null, E('p', _('Warmup started: %d domains selected.').format(res.total || 0)), 'success');
+							ui.addNotification(null, E('p', _('预热已启动：选中 %d 个域名。').format(res.total || 0)), 'success');
 						return refreshStatus();
 					});
 				}
-			}, _('Start'))
+			}, _('开始'))
 		])
 	]);
 }
 
 function doPreview(daysInput, minInput) {
-	nodePreview.innerHTML = _('Calculating...');
+	nodePreview.innerHTML = _('计算中…');
 	return callWarmupPreview(daysInput, minInput).then(function (res) {
 		if (!res || !res.success) {
-			nodePreview.textContent = (res && res.error) || _('Preview failed');
+			nodePreview.textContent = (res && res.error) || _('预览失败');
 			return;
 		}
-		let src = res.kernel_last_date ? _('kernel last_date') : _('logs fallback (2000 records)');
-		let txt = _('Matched %d domains (source: %s, last %d days, count >= %d)').format(res.total, src, res.days, res.min_count);
+		let src = res.kernel_last_date ? _('内核 last_date') : _('查询日志回退（2000 条）');
+		let txt = _('匹配到 %d 个域名（来源：%s，最近 %d 天，次数 >= %d）').format(res.total, src, res.days, res.min_count);
 		let list = (res.preview || []).map(function (it) {
 			return '%s  (%d)'.format(it.domain, it.count);
 		});
@@ -168,11 +168,11 @@ function doPreview(daysInput, minInput) {
 		nodePreview.appendChild(E('p', { 'style': 'font-weight:500' }, txt));
 		if (!res.kernel_last_date)
 			nodePreview.appendChild(E('p', { 'class': 'cbi-value-help' },
-				_('Precise last-query time needs the kernel last_date patch. Current estimate uses the 2000-entry query log.')));
+				_('精确的最后查询时间需要内核 last_date 补丁；当前使用 2000 条查询日志估算。')));
 		if (list.length)
 			nodePreview.appendChild(E('pre', { 'style': 'white-space:pre-wrap;font-size:12px' }, list.join('\n')));
 	}).catch(function (e) {
-		nodePreview.textContent = _('Preview failed: %s').format(e);
+		nodePreview.textContent = _('预览失败：%s').format(e);
 	});
 }
 
@@ -199,19 +199,19 @@ return view.extend({
 		let qpsInput = E('input', { 'type': 'number', 'min': '1', 'value': String(cfg.qps) });
 
 		let section = E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, _('Warmup settings')),
-			settingRow(_('Enable scheduled warmup'),
-				_('Run warmup automatically on a fixed interval.'), enabledInput),
-			settingRow(_('Active window (days)'),
-				_('Only domains queried within the last N days are considered active.'), daysInput),
-			settingRow(_('Minimum query count'),
-				_('Only domains with at least this many total queries are included.'), minInput),
-			settingRow(_('First run time'),
-				_('Absolute start time. Scheduling uses this as the anchor.'), startInput),
-			settingRow(_('Interval (minutes)'),
-				_('Run every N minutes after the first run time. Must be greater than 0 when enabled.'), intervalInput),
-			settingRow(_('Query rate (QPS)'),
-				_('Domains to re-query per second. Lower is gentler on upstream DNS.'), qpsInput)
+			E('h3', {}, _('预热设置')),
+			settingRow(_('启用定时预热'),
+				_('按固定间隔自动执行缓存预热。'), enabledInput),
+			settingRow(_('活跃窗口（天）'),
+				_('仅最近 N 天内查询过的域名才算活跃。'), daysInput),
+			settingRow(_('最小查询次数'),
+				_('仅包含累计查询次数达到该值的域名。'), minInput),
+			settingRow(_('首次执行时间'),
+				_('绝对起始时间，调度以此为基准。'), startInput),
+			settingRow(_('执行间隔（分钟）'),
+				_('首次执行后每 N 分钟执行一次；启用时必须大于 0。'), intervalInput),
+			settingRow(_('查询速率（QPS）'),
+				_('每秒重新查询的域名数；数值越小对上游 DNS 越温和。'), qpsInput)
 		]);
 
 		let btnSave = E('button', {
@@ -228,32 +228,32 @@ return view.extend({
 				};
 				return callWarmupConfig(payload).then(function (res) {
 					if (!res || !res.success)
-						ui.addNotification(null, E('p', _('Save failed: %s').format((res && res.error) || 'unknown')));
+						ui.addNotification(null, E('p', _('保存失败：%s').format((res && res.error) || _('未知错误'))));
 					else
-						ui.addNotification(null, E('p', _('Settings saved.')), 'success');
+						ui.addNotification(null, E('p', _('设置已保存。')), 'success');
 				});
 			}
-		}, _('Save settings'));
+		}, _('保存设置'));
 
 		let statusSection = E('div', { 'class': 'cbi-section' });
 		nodeStatus = E('div');
 		statusSection.appendChild(nodeStatus);
 
-		let previewSection = E('div', { 'class': 'cbi-section' }, [E('h3', {}, _('Active domain preview'))]);
-		nodePreview = E('div', { 'class': 'cbi-value-help' }, _('Click preview to see which domains match the current threshold.'));
+		let previewSection = E('div', { 'class': 'cbi-section' }, [E('h3', {}, _('活跃域名预览'))]);
+		nodePreview = E('div', { 'class': 'cbi-value-help' }, _('点击预览，查看当前门槛命中哪些域名。'));
 		previewSection.appendChild(nodePreview);
 		previewSection.appendChild(E('button', {
 			'class': 'btn', 'style': 'margin-top:8px',
 			'click': function () { return doPreview(daysInput.value, minInput.value); }
-		}, _('Preview active domains')));
+		}, _('预览活跃域名')));
 
 		renderStatus(data[1]);
 		pollHandle = poll.add(refreshStatus, 3);
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, _('Cache Warmup')),
+			E('h2', {}, _('缓存预热')),
 			E('p', { 'class': 'cbi-value-help' },
-				_('Rebuild the DNS cache by re-querying recently active domains. Supports manual and scheduled runs.')),
+				_('通过重新查询近期活跃的域名重建 DNS 缓存，支持手动执行与定时执行。')),
 			section,
 			E('div', { 'style': 'margin:10px 0' }, btnSave),
 			statusSection,
