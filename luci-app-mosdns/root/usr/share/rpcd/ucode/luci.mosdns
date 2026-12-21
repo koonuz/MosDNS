@@ -2151,6 +2151,21 @@ const methods = {
 		}
 	},
 
+	// 清空全部数据统计（累计计数/延迟/QPS/排行榜/历史/查询日志）。
+	// 内核补丁 9106 新增 /api/v1/stats/clear，并会同步重写落盘文件；
+	// 旧内核没有该端点时降级为 /api/v1/logs/clear（仅日志+排行榜）。
+	clear_stats: {
+		call: function() {
+			let res = call_mosdns_api('/api/v1/stats/clear', 'POST');
+			if (res && !res.error && res.success)
+				return { success: true, full: true };
+			let fallback = call_mosdns_api('/api/v1/logs/clear', 'POST');
+			if (fallback && !fallback.error && fallback.success)
+				return { success: true, full: false, message: '当前内核不支持重置累计统计，仅清空了查询日志与排行榜。' };
+			return { success: false, error: (res && res.error) || (fallback && fallback.error) || 'clear failed' };
+		}
+	},
+
 	flush_cache: {
 		args: { tag: '' },
 		call: function(request) {

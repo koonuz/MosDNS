@@ -59,6 +59,7 @@
 					"autolearn_titles_save",
 					"clean_log",
 					"clear_query_logs",
+					"clear_stats",
 					"core_backup",
 					"core_delete",
 					"core_delete_backup",

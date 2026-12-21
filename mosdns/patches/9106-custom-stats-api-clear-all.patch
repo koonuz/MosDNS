@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Custom <custom@local>
+Date: Mon, 21 Dec 2026 16:40:00 +0800
+Subject: [PATCH] custom: stats_api add clear-all endpoint
+
+Add POST /api/v1/stats/clear (and the relative /stats/clear route) to
+reset all statistics: query counters, latency, QPS, top domains/clients/
+blocked (including last_seen from 9105), history buckets and query logs.
+Also rewrites the dump file immediately when persistence is enabled, so
+cleared stats do not come back after a restart.
+
+---
+ plugin/executable/stats_api/stats_api.go | 32 ++++++++++++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+--- a/plugin/executable/stats_api/stats_api.go
++++ b/plugin/executable/stats_api/stats_api.go
+@@ -577,6 +577,13 @@
+ 			h.points[k] = bucket
+ 		}
+ 	}
++}
++
++func (h *HistoryStats) Clear() {
++	h.mu.Lock()
++	defer h.mu.Unlock()
++
++	h.points = make(map[int64]*HistoryBucket)
+ }
+ 
+ type StatsDumpData struct {
+@@ -727,6 +734,7 @@
+ 	r.Post("/api/v1/load_dump", s.handleLoadDump)
+ 	r.Post("/api/v1/logs/clear", s.handleClearLogs)
+ 	r.Post("/api/v1/cache/clear", s.handleClearCache)
++	r.Post("/api/v1/stats/clear", s.handleClearStats)
+ 
+ 	// Relative endpoints when mounted under a prefix (e.g. /plugins/<tag>/stats)
+ 	r.Get("/stats", s.handleStats)
+@@ -737,6 +745,7 @@
+ 	r.Post("/load_dump", s.handleLoadDump)
+ 	r.Post("/logs/clear", s.handleClearLogs)
+ 	r.Post("/cache/clear", s.handleClearCache)
++	r.Post("/stats/clear", s.handleClearStats)
+ 
+ 	return r
+ }
+@@ -901,6 +910,30 @@
+ 	})
+ }
+ 
++func (s *StatsAPI) handleClearStats(w http.ResponseWriter, req *http.Request) {
++	s.totalQueries.Store(0)
++	s.blockedQueries.Store(0)
++	s.cachedQueries.Store(0)
++	s.hostsQueries.Store(0)
++	s.arbitraryQueries.Store(0)
++	s.timeoutQueries.Store(0)
++	s.totalLatencyUs.Store(0)
++	s.latencyQueries.Store(0)
++	s.currentQPS.Store(0)
++
++	s.ringBuffer.Clear()
++	s.topStats.Clear()
++	s.historyStats.Clear()
++	s.updatedCount.Add(1)
++	_ = s.dumpStats()
++
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(map[string]any{
++		"success": true,
++		"message": "Stats cleared successfully",
++	})
++}
++
+ func (s *StatsAPI) handleClearCache(w http.ResponseWriter, req *http.Request) {
+ 	if s.m != nil {
+ 		s.m.FlushAllCaches()

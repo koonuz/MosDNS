@@ -61,6 +61,13 @@ const callClearQueryLogs = rpc.declare({
 	expect: { '': {} }
 });
 
+// 清空全部数据统计（累计计数 / 排行榜 / 历史 / 查询日志）
+const callClearStats = rpc.declare({
+	object: 'luci.mosdns',
+	method: 'clear_stats',
+	expect: { '': {} }
+});
+
 // 刷新缓存：传入 tag 只刷新指定缓存，不传则刷新全部缓存
 const callFlushCache = rpc.declare({
 	object: 'luci.mosdns',
@@ -1483,8 +1490,53 @@ return view.extend({
 		// 首屏立即异步拉一次真实数据（不阻塞页面渲染），随后交给 poll 定时刷新。
 		pollScheduler();
 
+		// 标题行右侧：清空数据统计（二次确认后调用后端 clear_stats）
+		const clearStatsBtn = E('button', {
+			class: 'btn cbi-button cbi-button-remove'
+		}, _('清空数据统计'));
+
+		clearStatsBtn.addEventListener('click', () => {
+			ui.showModal(_('清空数据统计'), [
+				E('p', {}, _('确定要清空全部数据统计吗？')),
+				E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
+					_('该操作会清零累计查询计数、延迟、QPS、热门排行榜、历史趋势和实时查询日志，不可撤销。若 stats_api 已启用落盘，持久化文件会被同步清空。')),
+				E('div', { class: 'right', style: 'margin-top:1rem;' }, [
+					E('button', {
+						class: 'btn cbi-button cbi-button-neutral',
+						click: ui.hideModal
+					}, _('取消')),
+					' ',
+					E('button', {
+						class: 'btn cbi-button cbi-button-remove',
+						click: async () => {
+							ui.hideModal();
+							try {
+								const res = await callClearStats();
+								if (res && res.success) {
+									ui.addTimeLimitedNotification(null, E('p', res.message || _('统计数据已清空。')), 5000, 'info');
+									pageIdx = 0;
+									lastLogsTotal = null;
+									lastLogsJson = '';
+									lastTopJson = '';
+									await pollScheduler();
+									await refreshLogs();
+								} else {
+									ui.addTimeLimitedNotification(null, E('p', [_('清空数据统计失败：'), (res && res.error) || _('未知错误')]), 5000, 'error');
+								}
+							} catch (e) {
+								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
+							}
+						}
+					}, _('确认'))
+				])
+			]);
+		});
+
 		return E('div', { class: 'cbi-map' }, [
-			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('Statistics'))),
+			E('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;' }, [
+				E('h2', { name: 'content', style: 'margin:0;' }, '%s - %s'.format(_('MosDNS'), _('Statistics'))),
+				clearStatsBtn
+			]),
 			nodeStats,
 			nodeCache,
 			nodeUpstream,

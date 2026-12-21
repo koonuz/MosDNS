@@ -28,6 +28,9 @@
    > **Patch**: `mosdns/patches/9105-custom-stats-api-last-date.patch`
    > **LuCI**: `luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js`（缓存预热页，参照 atomdns 的「首次时间 + 间隔分钟」调度 + 立即预热/取消）
    > 未重编译内核时预热页自动降级：从 `/api/v1/logs` 推断域名最后查询时间（受 2000 条环形缓冲限制）
+13. stats_api 新增清空全部统计端点 `POST /api/v1/stats/clear`：清零累计计数/延迟/QPS，清空排行榜（含 last_seen）、历史趋势与查询日志，并立即重写落盘文件；供数据统计页「清空数据统计」按钮调用
+   > **Patch**: `mosdns/patches/9106-custom-stats-api-clear-all.patch`
+   > **LuCI**: `luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js`（标题行右侧按钮 + 二次确认弹窗）
 
 ### 🙏 致谢
 
