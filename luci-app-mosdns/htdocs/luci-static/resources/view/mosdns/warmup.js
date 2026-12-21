@@ -212,17 +212,17 @@ return view.extend({
 
 		let section = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('预热设置')),
-			settingRow(_('启用定时预热'),
+			settingRow(_('启用缓存预热'),
 				_('按固定间隔自动执行缓存预热。'), enabledInput),
-			settingRow(_('活跃窗口（天）'),
+			settingRow(_('域名最近活跃期（天）'),
 				_('仅最近 N 天内查询过的域名才算活跃。'), daysInput),
-			settingRow(_('最小查询次数'),
+			settingRow(_('域名最少累计查询数'),
 				_('仅包含累计查询次数达到该值的域名。'), minInput),
-			settingRow(_('首次执行时间'),
+			settingRow(_('首次预热执行时间'),
 				_('绝对起始时间，调度以此为基准。'), startInput),
-			settingRow(_('执行间隔（分钟）'),
+			settingRow(_('缓存预热间隔（分钟）'),
 				_('首次执行后每 N 分钟执行一次；启用时必须大于 0。'), intervalInput),
-			settingRow(_('查询速率（QPS）'),
+			settingRow(_('域名查询速率（QPS）'),
 				_('每秒重新查询的域名数；数值越小对上游 DNS 越温和。'), qpsInput)
 		]);
 
