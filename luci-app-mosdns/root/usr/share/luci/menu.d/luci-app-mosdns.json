@@ -65,5 +65,13 @@
 			"type": "view",
 			"path": "mosdns/logs"
 		}
+	},
+	"admin/services/mosdns/warmup": {
+		"title": "缓存预热",
+		"order": 70,
+		"action": {
+			"type": "view",
+			"path": "mosdns/warmup"
+		}
 	}
 }

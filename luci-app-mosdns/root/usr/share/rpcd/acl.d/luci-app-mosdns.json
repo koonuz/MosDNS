@@ -33,7 +33,12 @@
 					"rule_files",
 					"rule_list",
 					"rule_update_log",
-					"start_update"
+					"start_update",
+					"warmup_config",
+					"warmup_preview",
+					"warmup_status",
+					"warmup_start",
+					"warmup_cancel"
 				]
 			},
 			"uci": [ "mosdns" ]
@@ -65,7 +70,10 @@
 					"rule_delete",
 					"rule_save",
 					"rule_update",
-					"rule_tabs_save"
+					"rule_tabs_save",
+					"warmup_config",
+					"warmup_start",
+					"warmup_cancel"
 				]
 			},
 			"uci": [ "mosdns" ]

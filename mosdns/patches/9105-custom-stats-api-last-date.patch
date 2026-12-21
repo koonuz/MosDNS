@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Custom <custom@local>
+Date: Mon, 21 Dec 2026 12:00:00 +0800
+Subject: [PATCH] custom: stats_api add last_date to top domains
+
+Record the last query timestamp (Unix seconds) for each domain and expose
+it as `last_date` in /api/v1/top top_domains. Persisted across restarts via
+a `last_seen` map in the stats dump. Used by the cache warmup feature to
+select recently active domains.
+
+---
+ plugin/executable/stats_api/stats_api.go | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+
+--- a/plugin/executable/stats_api/stats_api.go
++++ b/plugin/executable/stats_api/stats_api.go
+@@ -248,6 +248,7 @@
+ 	Domain   string `json:"domain,omitempty"`
+ 	ClientIP string `json:"client_ip,omitempty"`
+ 	Count    uint64 `json:"count"`
++	LastDate int64  `json:"last_date,omitempty"`
+ }
+ 
+ type TopStats struct {
+@@ -255,6 +256,7 @@
+ 	topDomains map[string]uint64
+ 	topClients map[string]uint64
+ 	topBlocked map[string]uint64
++	lastSeen   map[string]int64
+ }
+ 
+ func NewTopStats() *TopStats {
+@@ -262,6 +264,7 @@
+ 		topDomains: make(map[string]uint64),
+ 		topClients: make(map[string]uint64),
+ 		topBlocked: make(map[string]uint64),
++		lastSeen:   make(map[string]int64),
+ 	}
+ }
+ 
+@@ -291,6 +294,7 @@
+ 
+ 	if domain != "" {
+ 		domainLower := strings.ToLower(domain)
++		t.lastSeen[domainLower] = time.Now().Unix()
+ 		if isBlocked {
+ 			t.topBlocked[domainLower]++
+ 			if len(t.topBlocked) > maxTopEntries {
+@@ -318,6 +322,7 @@
+ 	t.topDomains = make(map[string]uint64)
+ 	t.topClients = make(map[string]uint64)
+ 	t.topBlocked = make(map[string]uint64)
++	t.lastSeen = make(map[string]int64)
+ }
+ 
+ func (t *TopStats) Export() (map[string]uint64, map[string]uint64, map[string]uint64) {
+@@ -354,6 +359,31 @@
+ 	t.topBlocked = make(map[string]uint64, len(blocked))
+ 	for k, v := range blocked {
+ 		t.topBlocked[k] = v
++	}
++}
++
++func (t *TopStats) ExportLastSeen() map[string]int64 {
++	t.mu.RLock()
++	defer t.mu.RUnlock()
++
++	m := make(map[string]int64, len(t.lastSeen))
++	for k, v := range t.lastSeen {
++		if _, ok := t.topDomains[k]; ok {
++			m[k] = v
++		} else if _, ok := t.topBlocked[k]; ok {
++			m[k] = v
++		}
++	}
++	return m
++}
++
++func (t *TopStats) ImportLastSeen(m map[string]int64) {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++
++	t.lastSeen = make(map[string]int64, len(m))
++	for k, v := range m {
++		t.lastSeen[k] = v
+ 	}
+ }
+ 
+@@ -389,6 +419,7 @@
+ 				item.ClientIP = pairs[i].key
+ 			} else {
+ 				item.Domain = pairs[i].key
++				item.LastDate = t.lastSeen[pairs[i].key]
+ 			}
+ 			res = append(res, item)
+ 		}
+@@ -562,6 +593,7 @@
+ 	TopDomains       map[string]uint64           `json:"top_domains,omitempty"`
+ 	TopClients       map[string]uint64           `json:"top_clients,omitempty"`
+ 	TopBlocked       map[string]uint64           `json:"top_blocked,omitempty"`
++	LastSeen         map[string]int64            `json:"last_seen,omitempty"`
+ 	History          map[int64]HistoryBucketData `json:"history,omitempty"`
+ 	Logs             []LogEntry                  `json:"logs,omitempty"`
+ 	SeqID            uint64                      `json:"seq_id,omitempty"`
+@@ -901,6 +933,7 @@
+ 	}
+ 
+ 	data.TopDomains, data.TopClients, data.TopBlocked = s.topStats.Export()
++	data.LastSeen = s.topStats.ExportLastSeen()
+ 	data.History = s.historyStats.Export()
+ 	data.Logs, data.SeqID = s.ringBuffer.Export()
+ 
+@@ -942,6 +975,7 @@
+ 	s.latencyQueries.Store(latQueries)
+ 
+ 	s.topStats.Import(data.TopDomains, data.TopClients, data.TopBlocked)
++	s.topStats.ImportLastSeen(data.LastSeen)
+ 	s.historyStats.Import(data.History)
+ 	s.ringBuffer.Import(data.Logs, data.SeqID)
+ 

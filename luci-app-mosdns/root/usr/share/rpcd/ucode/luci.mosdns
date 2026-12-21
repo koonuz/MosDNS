@@ -1537,7 +1537,394 @@ function get_client_leases() {
 	return leases;
 }
 
+
+// ============ 缓存预热 (cache warmup) 相关 ============
+const WARMUP_STATE = '/var/run/mosdns_warmup.state';
+const WARMUP_PID = '/var/run/mosdns_warmup.pid';
+const WARMUP_SH = '/usr/share/mosdns/warmup_job.sh';
+const WARMUP_LOG = '/var/log/mosdns_warmup.log';
+const WARMUP_DOMAINS = '/tmp/mosdns_warmup_domains.txt';
+const WARMUP_CRON_MARK = '# luci-app-mosdns warmup tick';
+const WARMUP_CRON_LINE = '*/1 * * * * /usr/bin/ubus call luci.mosdns warmup_tick >/dev/null 2>&1 ';
+
+function warmup_join(arr, sep) {
+	let out = '';
+	for (let i = 0; i < length(arr); i++) {
+		if (i) out += sep;
+		out += arr[i];
+	}
+	return out;
+}
+
+function trim(s) {
+	return replace(s || '', /^\s+|\s+$/g, '');
+}
+
+function warmup_defaults() {
+	return {
+		enabled: false, days: 3, min_count: 5,
+		start_datetime: '', interval_minutes: 1440, qps: 20
+	};
+}
+
+function warmup_load_config() {
+	let c = uci_cursor_mosdns();
+	let cfg = warmup_defaults();
+	c.foreach('mosdns', 'warmup', function(s) {
+		cfg.enabled = (s.enabled == '1' || s.enabled === true);
+		cfg.days = int(s.days) || 3;
+		cfg.min_count = int(s.min_count) || 0;
+		cfg.start_datetime = s.start_datetime || '';
+		cfg.interval_minutes = int(s.interval_minutes) || 1440;
+		cfg.qps = int(s.qps) || 20;
+	});
+	return cfg;
+}
+
+// 按 atomdns 式调度: 启用且 interval>0 时写入每分钟 tick 的 cron 行; 否则移除。
+function warmup_sync_cron(cfg) {
+	let cronFile = '/etc/crontabs/root';
+	let lines = [];
+	try {
+		if (stat(cronFile)) {
+			let orig = split(readfile(cronFile), /\n/);
+			for (let i = 0; i < length(orig); i++) {
+				let l = orig[i];
+				if (index(l, WARMUP_CRON_MARK) >= 0) continue;
+				if (l != '') push(lines, l);
+			}
+		}
+	} catch (e) {}
+	if (cfg.enabled && (int(cfg.interval_minutes) || 0) > 0)
+		push(lines, WARMUP_CRON_LINE + WARMUP_CRON_MARK);
+	try {
+		writefile(cronFile, warmup_join(lines, '\n') + '\n');
+		exec_sys('/etc/init.d/cron restart >/dev/null 2>&1');
+	} catch (e) {}
+}
+
+function warmup_save_config(cfg) {
+	let c = uci_cursor_mosdns();
+	let sids = [];
+	c.foreach('mosdns', 'warmup', function(s) { push(sids, s['.name']); });
+	for (let i = 0; i < length(sids); i++)
+		c.delete('mosdns', sids[i]);
+	let sid = c.add('mosdns', 'warmup');
+	c.set('mosdns', sid, 'enabled', cfg.enabled ? '1' : '0');
+	c.set('mosdns', sid, 'days', sprintf('%d', int(cfg.days) || 3));
+	c.set('mosdns', sid, 'min_count', sprintf('%d', int(cfg.min_count) || 0));
+	c.set('mosdns', sid, 'start_datetime', cfg.start_datetime || '');
+	c.set('mosdns', sid, 'interval_minutes', sprintf('%d', int(cfg.interval_minutes) || 1440));
+	c.set('mosdns', sid, 'qps', sprintf('%d', int(cfg.qps) || 20));
+	c.save('mosdns');
+	c.commit('mosdns');
+	warmup_sync_cron(cfg);
+	return true;
+}
+
+function warmup_write_state(obj) {
+	try { writefile(WARMUP_STATE, sprintf('%J', obj)); } catch (e) {}
+}
+
+function warmup_read_state() {
+	try {
+		if (stat(WARMUP_STATE))
+			return parse_json_safe(readfile(WARMUP_STATE));
+	} catch (e) {}
+	return null;
+}
+
+function warmup_is_running() {
+	try {
+		if (!stat(WARMUP_PID)) return false;
+		let pid = int(trim(readfile(WARMUP_PID))) || 0;
+		if (pid <= 0) return false;
+		return stat(sprintf('/proc/%d', pid)) ? true : false;
+	} catch (e) {}
+	return false;
+}
+
+// 计算符合活跃门槛的域名。优先用内核 top 的 last_date; 无该字段时降级从 logs 推断最后查询秒。
+// 返回 { domains:[{domain,count,last_date}], total, source, error }
+function warmup_select_domains(days, min_count) {
+	let api = parse_mosdns_api();
+	if (!api.port)
+		return { domains: [], total: 0, source: '', error: api.error || 'API not configured' };
+
+	let daysN = int(days) || 3;
+	let minN = int(min_count) || 0;
+	let nowSec = int(exec_sys('date +%s').stdout) || 0;
+	let cutoff = nowSec - daysN * 86400;
+
+	let topRes = call_mosdns_api('/api/v1/top?limit=20000', 'GET');
+	if (type(topRes) != 'object' || topRes.error)
+		return { domains: [], total: 0, source: '', error: topRes.error || 'top API failed' };
+
+	let topDomains = (type(topRes.top_domains) == 'array') ? topRes.top_domains : [];
+	let kernelHasLast = false;
+	for (let i = 0; i < length(topDomains); i++) {
+		if (topDomains[i].last_date != null) { kernelHasLast = true; break; }
+	}
+
+	let lastMap = {};
+	if (!kernelHasLast) {
+		let offset = 0;
+		let logsRes = call_mosdns_api('/api/v1/logs?limit=500&offset=0', 'GET');
+		let totalLogs = (type(logsRes) == 'object' && logsRes.total) ? int(logsRes.total) : 0;
+		while (type(logsRes) == 'object' && type(logsRes.items) == 'array') {
+			for (let i = 0; i < length(logsRes.items); i++) {
+				let it = logsRes.items[i];
+				if (!it.domain || it.is_blocked) continue;
+				let ts = 0;
+				let parts = split(it.id || '', /-/);
+				if (length(parts) > 0) ts = int(parts[0]) || 0;
+				if (ts > (lastMap[it.domain] || 0)) lastMap[it.domain] = ts;
+			}
+			offset += 500;
+			if (offset >= totalLogs || offset >= 2000) break;
+			logsRes = call_mosdns_api(sprintf('/api/v1/logs?limit=500&offset=%d', offset), 'GET');
+			if (type(logsRes) != 'object' || type(logsRes.items) != 'array') break;
+		}
+	} else {
+		for (let i = 0; i < length(topDomains); i++)
+			lastMap[topDomains[i].domain] = int(topDomains[i].last_date) || 0;
+	}
+
+	let selected = [];
+	for (let i = 0; i < length(topDomains); i++) {
+		let d = topDomains[i];
+		let cnt = int(d.count) || 0;
+		if (cnt < minN) continue;
+		let last = lastMap[d.domain] || 0;
+		if (last > 0 && last < cutoff) continue;
+		push(selected, { domain: d.domain, count: cnt, last_date: last });
+	}
+	return {
+		domains: selected, total: length(selected),
+		source: kernelHasLast ? 'kernel_last_date' : 'logs_fallback',
+		api_port: api.port
+	};
+}
+
+// 把域名列表写入文件(每行一个域名), 供 shell 脚本读取
+function warmup_write_domains_file(domains) {
+	let lines = [];
+	for (let i = 0; i < length(domains); i++)
+		push(lines, domains[i].domain);
+	writefile(WARMUP_DOMAINS, warmup_join(lines, '\n') + (length(lines) ? '\n' : ''));
+}
+
+// 生成执行脚本: 只读预处理好的域名文件, 做 flush -> 重查 -> dump。无 python3/awk JSON 依赖。
+function warmup_write_job_script(qps, port) {
+	let api_port = int(port) || 9091;
+	let script = '#!/bin/sh\n';
+	script += 'STATE="' + WARMUP_STATE + '"\n';
+	script += 'PIDF="' + WARMUP_PID + '"\n';
+	script += 'LOG="' + WARMUP_LOG + '"\n';
+	script += 'DOMAINS="' + WARMUP_DOMAINS + '"\n';
+	script += 'echo $$ > "$PIDF"\n';
+	script += 'set_status() { printf \'{"running":%s,"phase":"%s","done":%d,"total":%d,"current":"%s","started":%d,"finished":%d,"error":"%s","cancel_requested":%s}\' "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" > "$STATE"; }\n';
+	script += 'log() { echo "[$(date +%Y-%m-%d\\ %H:%M:%S)] $*" >> "$LOG"; }\n';
+	script += ': > "$LOG"\n';
+	script += 'START=$(date +%s)\n';
+	script += 'TOTAL=$(wc -l < "$DOMAINS")\n';
+	script += 'set_status 1 init 0 "$TOTAL" "" "$START" 0 "" false\n';
+	script += 'log "warmup start, $TOTAL domains, qps=' + qps + '"\n';
+	script += 'CACHE_TAGS=$(grep -B1 "^[[:space:]]*type: cache[[:space:]]*$" /etc/mosdns/config_custom.yaml | sed -n "s/.*- tag: //p" | tr -d " \\\"\047")\n';
+	script += 'set_status 1 flush 0 "$TOTAL" "" "$START" 0 "" false\n';
+	script += 'for tag in $CACHE_TAGS; do\n';
+	script += '  wget -q -T 10 -O /dev/null "http://127.0.0.1:' + api_port + '/plugins/$tag/flush" && log "flushed $tag"\n';
+	script += 'done\n';
+	script += 'DONE=0\n';
+	script += 'DELAY=$(awk "BEGIN{printf \\"%.3f\\", 1/" + qps + "}")\n';
+	script += 'while IFS= read -r d; do\n';
+	script += '  [ -z "$d" ] && continue\n';
+	script += '  grep -q \'"cancel_requested":true\' "$STATE" 2>/dev/null && { log "cancel requested"; break; }\n';
+	script += '  nslookup -type=A -timeout=2 "$d" 127.0.0.1 >/dev/null 2>&1\n';
+	script += '  nslookup -type=AAAA -timeout=2 "$d" 127.0.0.1 >/dev/null 2>&1\n';
+	script += '  DONE=$((DONE+1))\n';
+	script += '  set_status 1 requery "$DONE" "$TOTAL" "$d" "$START" 0 "" false\n';
+	script += '  sleep "$DELAY"\n';
+	script += 'done < "$DOMAINS"\n';
+	script += 'set_status 1 dump "$DONE" "$TOTAL" "" "$START" 0 "" false\n';
+	script += 'for tag in $CACHE_TAGS; do\n';
+	script += '  wget -q -T 20 -O /etc/mosdns/$tag.dump "http://127.0.0.1:' + api_port + '/plugins/$tag/dump" && log "dumped $tag"\n';
+	script += 'done\n';
+	script += 'set_status 0 done "$DONE" "$TOTAL" "" "$START" $(date +%s) "" false\n';
+	script += 'log "warmup done: $DONE/$TOTAL"\n';
+	script += 'rm -f "$PIDF"\n';
+	return script;
+}
+
+// atomdns 式 next_run: 返回严格晚于 now 的下一次执行时间(供 UI 显示)。
+function warmup_next_run(startEpoch, intervalMin, nowSec) {
+	if (!(intervalMin > 0) || !(startEpoch > 0)) return 0;
+	if (startEpoch > nowSec) return startEpoch;
+	let interval = intervalMin * 60;
+	let cycles = int((nowSec - startEpoch) / interval);
+	return startEpoch + (cycles + 1) * interval;
+}
+
+// 当前所处的计划槽(<= now 的最近一个计划点)。cron 每分钟 tick, 落在槽后 60 秒内即触发。
+function warmup_current_slot(startEpoch, intervalMin, nowSec) {
+	if (!(intervalMin > 0) || !(startEpoch > 0) || nowSec < startEpoch) return 0;
+	let interval = intervalMin * 60;
+	let cycles = int((nowSec - startEpoch) / interval);
+	return startEpoch + cycles * interval;
+}
+
+// RFC3339(可能带时区/本地时间) -> epoch 秒。busybox date 支持 -d, 做多格式尝试。
+function warmup_parse_datetime(s) {
+	if (!s || s == '') return 0;
+	let q = shell_quote(s);
+	let r = exec_sys(sprintf('date -d %s +%%s 2>/dev/null', q));
+	return int(r.stdout) || 0;
+}
+
+
 const methods = {
+	warmup_config: {
+		args: { set: 0, enabled: false, days: 0, min_count: 0, start_datetime: '', interval_minutes: 0, qps: 0 },
+		call: function(request) {
+			try {
+				if (request?.args?.set) {
+					let cfg = warmup_load_config();
+					let a = request.args;
+					if (a.enabled != null) cfg.enabled = (a.enabled === true || a.enabled === 1 || a.enabled == '1');
+					if (a.days != null) cfg.days = int(a.days);
+					if (a.min_count != null) cfg.min_count = int(a.min_count);
+					if (a.start_datetime != null) cfg.start_datetime = trim(sprintf('%s', a.start_datetime));
+					if (a.interval_minutes != null) cfg.interval_minutes = int(a.interval_minutes);
+					if (a.qps != null) cfg.qps = int(a.qps);
+					warmup_save_config(cfg);
+					return { success: true, config: cfg };
+				}
+				let cfg = warmup_load_config();
+				cfg.running = warmup_is_running();
+				return { success: true, config: cfg };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	warmup_preview: {
+		args: { days: 0, min_count: 0 },
+		call: function(request) {
+			try {
+				let cfg = warmup_load_config();
+				let days = request?.args?.days != null ? int(request.args.days) : cfg.days;
+				let min_count = request?.args?.min_count != null ? int(request.args.min_count) : cfg.min_count;
+				let res = warmup_select_domains(days, min_count);
+				if (res.error) return { success: false, error: res.error };
+				let preview = [];
+				let n = length(res.domains);
+				let cap = n > 20 ? 20 : n;
+				for (let i = 0; i < cap; i++) push(preview, res.domains[i]);
+				return {
+					success: true, total: res.total, source: res.source,
+					days: days, min_count: min_count, preview: preview,
+					kernel_last_date: (res.source == 'kernel_last_date')
+				};
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	warmup_start: {
+		call: function() {
+			try {
+				if (warmup_is_running())
+					return { success: false, error: 'A warmup task is already running.' };
+				let cfg = warmup_load_config();
+				let res = warmup_select_domains(cfg.days, cfg.min_count);
+				if (res.error) return { success: false, error: res.error };
+				warmup_write_domains_file(res.domains);
+				writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
+				warmup_write_state({
+					running: true, phase: 'init', done: 0, total: res.total,
+					current: '', started: int(exec_sys('date +%s').stdout) || 0,
+					finished: 0, error: '', cancel_requested: false
+				});
+				exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
+				return { success: true, total: res.total, source: res.source };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	warmup_status: {
+		call: function() {
+			try {
+				let st = warmup_read_state();
+				if (!st) return { success: true, running: false, phase: 'idle' };
+				st.running = warmup_is_running();
+				st.source = warmup_load_config().start_datetime ? 'scheduled' : 'manual';
+				return { success: true, state: st };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	warmup_cancel: {
+		call: function() {
+			try {
+				let st = warmup_read_state();
+				if (st) { st.cancel_requested = true; warmup_write_state(st); }
+				if (stat(WARMUP_PID)) {
+					let pid = int(trim(readfile(WARMUP_PID))) || 0;
+					if (pid > 0) exec_sys(sprintf('kill %d >/dev/null 2>&1', pid));
+				}
+				return { success: true };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
+	warmup_tick: {
+		call: function() {
+			try {
+				let cfg = warmup_load_config();
+				if (!cfg.enabled || !(int(cfg.interval_minutes) > 0) || !cfg.start_datetime)
+					return { success: true, skipped: 'disabled' };
+				let startEpoch = warmup_parse_datetime(cfg.start_datetime);
+				if (!(startEpoch > 0)) return { success: true, skipped: 'bad_start' };
+				let nowSec = int(exec_sys('date +%s').stdout) || 0;
+				let slot = warmup_current_slot(startEpoch, cfg.interval_minutes, nowSec);
+				let next = warmup_next_run(startEpoch, cfg.interval_minutes, nowSec);
+				if (!(slot > 0) || (nowSec - slot) >= 60)
+					return { success: true, skipped: 'not_due', next: next };
+				let st = warmup_read_state();
+				if (st && st.last_scheduled == slot)
+					return { success: true, skipped: 'already_run', next: next };
+				if (warmup_is_running())
+					return { success: true, skipped: 'running' };
+				// 标记本次计划点已触发
+				let mark = st || {};
+				mark.last_scheduled = slot;
+				warmup_write_state(mark);
+				// 复用 start 的执行体
+				let res = warmup_select_domains(cfg.days, cfg.min_count);
+				if (res.error) return { success: false, error: res.error };
+				warmup_write_domains_file(res.domains);
+				writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
+				warmup_write_state({
+					running: true, phase: 'init', done: 0, total: res.total,
+					current: '', started: nowSec, finished: 0, error: '',
+					cancel_requested: false, last_scheduled: slot
+				});
+				exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
+				return { success: true, triggered: true, total: res.total, next: next };
+			} catch (e) {
+				return { success: false, error: sprintf('%s', e) };
+			}
+		}
+	},
+
 	get_stats: {
 		call: function() {
 		// 原来串行做 3 次内核请求：/stats + /metrics(cache 解析) + /metrics(upstream 解析)，

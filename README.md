@@ -24,6 +24,10 @@
    > **Patch**: `mosdns/patches/904-custom-fix-transport-pipeline-dead-conn.patch`
 11. 修复统计页漏读 `/tmp/hosts/odhcpd`、`/tmp/hosts/dhcp.<cfgid>` 及 UCI 静态主机导致设备名称缺失的问题
    > **Location**: `luci-app-mosdns/root/usr/share/rpcd/ucode/luci.mosdns` 的 `get_client_leases()`（由 restore 清单铺设，非补丁）
+12. stats_api 的 top_domains 增加 `last_date`（每个域名最后查询的 Unix 秒），随 stats dump 的 `last_seen` 字段持久化；供缓存预热筛选「最近活跃的域名」
+   > **Patch**: `mosdns/patches/9105-custom-stats-api-last-date.patch`
+   > **LuCI**: `luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js`（缓存预热页，参照 atomdns 的「首次时间 + 间隔分钟」调度 + 立即预热/取消）
+   > 未重编译内核时预热页自动降级：从 `/api/v1/logs` 推断域名最后查询时间（受 2000 条环形缓冲限制）
 
 ### 🙏 致谢
 
