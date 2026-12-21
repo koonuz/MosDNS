@@ -15,9 +15,9 @@
 
 | 文件 | 上游 + 原补丁 | 本仓库 |
 |---|---|---|
-| `root/etc/init.d/mosdns` | 891 行 | 159 行 |
-| `root/usr/share/mosdns/mosdns.uc` | 349 行 | 201 行 |
-| `root/usr/share/rpcd/ucode/luci.mosdns` | 359 行 | 2493 行 |
+| `root/etc/init.d/mosdns` | 891 行 | 133 行 |
+| `root/usr/share/mosdns/mosdns.uc` | 349 行 | 9 行（空壳） |
+| `root/usr/share/rpcd/ucode/luci.mosdns` | 359 行 | 2906 行 |
 
 用补丁表达 2000+ 行的差异既不可维护，也会在上游每次改动时全部冲突。所以改成
 **整包接管**：`maint/manifests/restore-paths.txt` 里的 `luci-app-mosdns` 会把仓库版本

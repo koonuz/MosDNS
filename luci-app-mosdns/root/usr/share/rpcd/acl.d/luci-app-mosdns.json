@@ -11,9 +11,7 @@
 				"/tmp/hosts/*": [ "read" ],
 				"/tmp/odhcpd.leases": [ "read" ],
 				"/usr/bin/mosdns": [ "exec" ],
-				"/usr/share/mosdns/mosdns.uc": [ "exec" ],
-				"/var/log/*": [ "read" ],
-				"/var/mosdns/*": [ "read" ]
+				"/var/log/*": [ "read" ]
 			},
 			"ubus": {
 				"file": [ "read" ],
@@ -48,8 +46,7 @@
 				"/etc/mosdns/rule/*": [ "write" ],
 				"/tmp/mosdns_core_upload.bin": [ "write" ],
 				"/usr/share/mosdns/*": [ "write" ],
-				"/var/log/*": [ "write" ],
-				"/var/mosdns/*": [ "write" ]
+				"/var/log/*": [ "write" ]
 			},
 			"ubus": {
 				"file": [ "write" ],
