@@ -135,7 +135,7 @@ return view.extend({
 		const running = isServiceRunning(data[1] || {});
 		m = new form.Map(
 			'mosdns',
-			_('MosDNS') + ' ' + version,
+			_('MosDNS'),
 			_('MosDNS is a plugin-based DNS forwarder/traffic splitter.')
 		);
 
