@@ -526,7 +526,7 @@ const renderPlugin = (p) => {
 		style: 'margin-left:auto;',
 		title: '清空该 query_set 已学到的全部域名',
 		click: () => clearPluginDomains(p.tag)
-	}, '清空全部已学域名');
+	}, '清空已学域名');
 
 	const titleBtn = E('button', {
 		class: 'btn cbi-button mosdns-al-title-btn',
