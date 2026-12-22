@@ -205,8 +205,8 @@ const injectStyles = () => {
 	const css = [
 		'.mosdns-autolearn-panel { background: var(--cbi-section-bg, #fff); border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 1.25rem; }',
 		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
-		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; background:#d9534f none !important; color:#fff !important; border-color:#d43f3a !important; }',
-		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
+		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; background: #d9534f !important; color: #fff !important; border: 1px solid #d43f3a !important; }',
+		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background: #c9302c !important; color: #fff !important; border-color: #c9302c !important; }',
 		'.mosdns-al-confirm-btn { background:#d9534f none !important; color:#fff !important; border-color:#d43f3a !important; }',
 		'.mosdns-al-confirm-btn:hover, .mosdns-al-confirm-btn:focus { background:#c9302c none !important; color:#fff !important; border-color:#ac2925 !important; }',
 		'.mosdns-al-save-btn { background:#5cb85c none !important; color:#fff !important; border-color:#4cae4c !important; }',
