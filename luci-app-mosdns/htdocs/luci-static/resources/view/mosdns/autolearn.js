@@ -323,14 +323,14 @@ const clearPluginDomains = (tag) => {
 					try {
 						const res = await callQuerySetFlush(tag);
 						if (res && res.success) {
-							ui.addNotification(null, E('p', '已清空 query_set %s 的 %d 个域名。'.format(tag, res.removed || 0)), 'info');
+							ui.addTimeLimitedNotification(null, E('p', '已清空 query_set %s 的 %d 个域名。'.format(tag, res.removed || 0)), 5000, 'info');
 							lastJson = '';
 							await refresh();
 						} else {
-							ui.addNotification(null, E('p', ['清空失败：', (res && res.error) || '未知错误']), 'error');
+							ui.addTimeLimitedNotification(null, E('p', ['清空失败：', (res && res.error) || '未知错误']), 5000, 'error');
 						}
 					} catch (e) {
-						ui.addNotification(null, E('p', e.message), 'error');
+						ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 					}
 				}
 			}, '确认')
@@ -382,12 +382,12 @@ const editPluginTitle = (p) => {
 						if (!res || !res.success) {
 							localTitles[p.tag] = oldName;
 							dom.content(nodeRoot, renderPage(lastData));
-							ui.addNotification(null, E('p', [ '保存失败：', (res && res.error) || '未知错误' ]), 'error');
+							ui.addTimeLimitedNotification(null, E('p', [ '保存失败：', (res && res.error) || '未知错误' ]), 5000, 'error');
 						}
 					}).catch((e) => {
 						localTitles[p.tag] = oldName;
 						dom.content(nodeRoot, renderPage(lastData));
-						ui.addNotification(null, E('p', e.message), 'error');
+						ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 					});
 				}
 			}, _('Save'))

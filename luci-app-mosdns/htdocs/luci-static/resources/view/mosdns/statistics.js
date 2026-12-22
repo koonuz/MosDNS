@@ -931,7 +931,7 @@ const updateTopRankings = topData => {
 const promptAddRule = (rawDomain, actionType) => {
 	const cleanDomain = (rawDomain || '').replace(/\.+$/, '').trim().toLowerCase();
 	if (!cleanDomain) {
-		ui.addNotification(null, E('p', _('Domain name cannot be empty.')), 'warning');
+		ui.addTimeLimitedNotification(null, E('p', _('Domain name cannot be empty.')), 5000, 'warning');
 		return;
 	}
 
@@ -961,7 +961,7 @@ const promptAddRule = (rawDomain, actionType) => {
 	const executeAddRule = () => {
 		const domainToAdd = inputDomain.value.replace(/\.+$/, '').trim().toLowerCase();
 		if (!domainToAdd) {
-			ui.addNotification(null, E('p', _('Domain name cannot be empty.')), 'warning');
+			ui.addTimeLimitedNotification(null, E('p', _('Domain name cannot be empty.')), 5000, 'warning');
 			return;
 		}
 
@@ -1005,7 +1005,7 @@ const promptAddRule = (rawDomain, actionType) => {
 				});
 			});
 		}).catch(err => {
-			ui.addNotification(null, E('p', _('Failed to update rule file: %s').format(err.message)), 'error');
+			ui.addTimeLimitedNotification(null, E('p', _('Failed to update rule file: %s').format(err.message)), 5000, 'error');
 		});
 	};
 
@@ -1356,7 +1356,7 @@ const refreshLogs = async () => {
 	} catch (e) {
 		if (seq !== logsReqSeq)
 			return;
-		ui.addNotification(null, E('p', [_('Failed to update query logs: '), e.message]), 'error');
+		ui.addTimeLimitedNotification(null, E('p', [_('Failed to update query logs: '), e.message]), 5000, 'error');
 	}
 };
 
@@ -1464,17 +1464,17 @@ return view.extend({
 							try {
 								const res = await callClearQueryLogs();
 								if (res?.success) {
-									ui.addNotification(null, E('p', _('Query logs cleared successfully.')), 'info');
+									ui.addTimeLimitedNotification(null, E('p', _('Query logs cleared successfully.')), 5000, 'info');
 									pageIdx = 0;
 									// 清空后累计查询数可能被清零，重置基准确保无论后端是否重置 total 都重新拉取
 									lastLogsTotal = null;
 									await pollScheduler();
 									await refreshLogs();
 								} else {
-									ui.addNotification(null, E('p', [_('Failed to clear query logs: '), res?.error || '']), 'error');
+									ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear query logs: '), res?.error || '']), 5000, 'error');
 								}
 							} catch (e) {
-								ui.addNotification(null, E('p', e.message), 'error');
+								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 							}
 						}
 					}, _('Clear'))

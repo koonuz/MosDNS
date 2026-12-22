@@ -96,7 +96,7 @@ function formatCount(n) {
 
 // 文件读写失败时统一提示。
 function handleSaveError(e) {
-	ui.addNotification(null, E('p', _('Unable to save contents: %s').format(e.message)));
+	ui.addTimeLimitedNotification(null, E('p', _('Unable to save contents: %s').format(e.message)), 5000, 'error');
 }
 
 // 大文件写入通道: 用 LuCI 内置 cgi-upload 把浏览器内存中的文本直传后端。
@@ -291,7 +291,7 @@ function showVisibilityDialog() {
 		return callRuleTabsSave(tabs).then(function (res) {
 			okBtn.disabled = false;
 			if (res && res.error) {
-				ui.addNotification(null, E('p', res.error), 'error');
+				ui.addTimeLimitedNotification(null, E('p', res.error), 5000, 'error');
 				return;
 			}
 			ui.hideModal();
@@ -299,7 +299,7 @@ function showVisibilityDialog() {
 			return refreshRulesPage();
 		}).catch(function (e) {
 			okBtn.disabled = false;
-			ui.addNotification(null, E('p', e.message), 'error');
+			ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 		});
 	});
 	var cancelBtn = E('button', {
