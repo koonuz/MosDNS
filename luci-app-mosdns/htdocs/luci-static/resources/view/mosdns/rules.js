@@ -337,8 +337,8 @@ function showVisibilityDialog() {
 // 标题行右侧的入口按钮: 点击打开显示管理弹窗, 不再常驻占页面空间。
 function buildVisibilityButton() {
 	return E('button', {
-		'class': 'cbi-button cbi-button-action',
-		style: 'background:#d9534f none !important;color:#fff !important;border-color:#d43f3a !important;padding:0.25rem 0.7rem;line-height:1.4;white-space:nowrap',
+		'class': 'cbi-button cbi-button-action mosdns-visibility-btn',
+		style: 'padding:0.25rem 0.7rem;line-height:1.4;white-space:nowrap',
 		'click': function () { showVisibilityDialog(); }
 	}, _('规则文件显示管理'));
 }
@@ -544,7 +544,9 @@ function buildRulesPage() {
 		'.mosdns-rules-page .cbi-value{margin-bottom:0 !important}',
 		'.mosdns-rules-page fieldset{margin-bottom:0 !important}',
 		'.mosdns-rules-page .cbi-section-node-tabbed{padding-bottom:0 !important}',
-		'.mosdns-rules-page .cbi-value-description{margin-top:6px !important}'
+		'.mosdns-rules-page .cbi-value-description{margin-top:6px !important}',
+		'.mosdns-visibility-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
+		'.mosdns-visibility-btn:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }'
 	].join('\n'));
 
 	return m.render().then(function (node) {
