@@ -217,7 +217,7 @@ function ruleMgrEditModal(rule, onSaved) {
 			E('label', { class: 'mosdns-rf-label' }, _(label)),
 			E('div', { class: 'mosdns-rf-field' }, desc ? [input, hint(desc)] : [input])
 		]);
-	const saveBtn = E('button', { class: 'btn cbi-button-positive important' }, _('确定'));
+	const saveBtn = E('button', { class: 'btn cbi-button-positive important' }, _('确认'));
 	const save = () => {
 		const u = urlIn.value.trim();
 		// URL 仅限 .txt 格式的规则文件; 存量规则的 URL 保持不变时豁免
