@@ -20,7 +20,9 @@ function exec_sys(cmd) {
 // 返回 0 表示未在运行。前端据此判断规则文件 mtime 是否晚于最近一次启动(未生效)。
 function mosdns_start_time() {
 	let btime = int(exec_sys("awk '/^btime/{print $2}' /proc/stat").stdout) || 0;
-	let ticks = int(exec_sys('for p in /proc/[0-9]*; do grep -qw mosdns "$p/comm" 2>/dev/null && cut -d" " -f22 "$p/stat" 2>/dev/null && break; done').stdout) || 0;
+	// 精确匹配 comm == "mosdns", 避免把 mosdns-rule-aut 等辅助进程误判为内核进程
+	// (grep -w 把连字符当词边界, 会误匹配每分钟的 cron 辅助进程, 导致 mosdns_start 抖动)
+	let ticks = int(exec_sys('for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = "mosdns" ] && cut -d" " -f22 "$p/stat" 2>/dev/null && break; done').stdout) || 0;
 	return (btime > 0 && ticks > 0) ? btime + int(ticks / 100) : 0;
 }
 
