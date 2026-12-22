@@ -153,8 +153,8 @@ return view.extend({
 
 		const statusSection = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('概况')),
-		E('div', { 'class': 'cbi-tblsection', 'style': 'overflow-x:auto' },
-			E('table', { 'class': 'table cbi-section-table' }, [
+			E('div', { 'class': 'cbi-tblsection', 'style': 'overflow-x:auto' },
+				E('table', { 'class': 'table cbi-section-table' }, [
 					E('thead', { 'class': 'thead cbi-section-thead' },
 						E('tr', { 'class': 'tr cbi-section-table-titles' },
 							defs.map(d => E('th', {
