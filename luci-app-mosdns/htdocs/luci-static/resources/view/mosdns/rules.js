@@ -334,15 +334,13 @@ function showVisibilityDialog() {
 	], 'rv-dialog');
 }
 
-// 页面顶部的入口按钮: 点击打开显示管理弹窗, 不再常驻占页面空间。
+// 标题行右侧的入口按钮: 点击打开显示管理弹窗, 不再常驻占页面空间。
 function buildVisibilityButton() {
-	return E('div', { 'class': 'cbi-section', style: 'padding:6px 0 12px' }, [
-		E('button', {
-			'class': 'cbi-button cbi-button-action',
-			style: 'background:#d9534f none !important;color:#fff !important;border-color:#d43f3a !important',
-			'click': function () { showVisibilityDialog(); }
-		}, _('规则文件显示管理'))
-	]);
+	return E('button', {
+		'class': 'cbi-button cbi-button-action',
+		style: 'background:#d9534f none !important;color:#fff !important;border-color:#d43f3a !important;padding:0.25rem 0.7rem;line-height:1.4;white-space:nowrap',
+		'click': function () { showVisibilityDialog(); }
+	}, _('规则文件显示管理'));
 }
 
 // 页面根容器引用, 供显示设置保存后局部重建使用(避免整页 reload)。
@@ -519,11 +517,9 @@ function buildRulesPage() {
 		s.tab('_none', _('无显示的规则文件'));
 		var hint = s.taboption('_none', form.DummyValue, '_none_hint');
 		hint.cfgvalue = function () {
-			return _('请点击上方的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。');
+			return _('请点击标题右侧的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。');
 		};
 	}
-
-	var visibilityBtn = buildVisibilityButton();
 
 	// 底部右侧只保留一个「保存当前内容」按钮, 取代 LuCI 默认的保存栏。
 	// 说明文字紧贴按钮左侧, 整体右对齐, 不占用过多垂直空间。
@@ -552,7 +548,18 @@ function buildRulesPage() {
 	].join('\n'));
 
 	return m.render().then(function (node) {
-		var container = E('div', { 'class': 'mosdns-rules-page' }, [tightStyle, visibilityBtn, node, saveBar]);
+		// 把「规则文件显示管理」按钮放到标题「自定义规则列表」这一行的最右侧。
+		var title = node.querySelector('h2[name="content"]');
+		if (title && title.parentNode) {
+			title.style.margin = '0';
+			var titleRow = E('div', {
+				style: 'display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.35rem'
+			});
+			title.parentNode.insertBefore(titleRow, title);
+			titleRow.appendChild(title);
+			titleRow.appendChild(buildVisibilityButton());
+		}
+		var container = E('div', { 'class': 'mosdns-rules-page' }, [tightStyle, node, saveBar]);
 		// 每个 pane 挂 cbi-tab-active 监听, 切换 Tab 时按该 Tab 是否只读显隐保存栏。
 		var panes = node.querySelectorAll('[data-tab][data-tab-title]');
 		for (var i = 0; i < panes.length; i++)

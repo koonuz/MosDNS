@@ -950,7 +950,7 @@ msgid "无显示的规则文件"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
-msgid "请点击上方的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。"
+msgid "请点击标题右侧的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js
