@@ -122,10 +122,12 @@ return view.extend({
 		// 本页没有 corestatus 类型的 UCI 段, 于是 tbody 只会渲染一个几乎不可见的
 		// 占位行, 页面表现为「只有标题、没有任何数据」。这里直接建表, 不依赖 UCI。
 		const cellEls = {};
-		// 三个二元状态用主题色区分: 正常绿字, 异常红字。
+		// 三个二元状态区分: 正常绿字, 异常红字。
+		// 与 basic.js 核心状态保持一致, 使用 CSS 关键字而非主题变量,
+		// 避免 Argon 等主题未定义 --success-color-high / --error-color-high 时颜色失效。
 		const statusKeys = ['_installed', '_running', '_backup'];
-		const OK_COLOR = 'var(--success-color-high)';
-		const BAD_COLOR = 'var(--error-color-high)';
+		const OK_COLOR = 'green';
+		const BAD_COLOR = 'red';
 		const cellInput = (key, value, ok) => {
 			const el = E('input', {
 				'type': 'text',
