@@ -1805,30 +1805,6 @@ const methods = {
 		}
 	},
 
-	warmup_preview: {
-		args: { days: 0, min_count: 0 },
-		call: function(request) {
-			try {
-				let cfg = warmup_load_config();
-				let days = request?.args?.days != null ? int(request.args.days) : cfg.days;
-				let min_count = request?.args?.min_count != null ? int(request.args.min_count) : cfg.min_count;
-				let res = warmup_select_domains(days, min_count);
-				if (res.error) return { success: false, error: res.error };
-				let preview = [];
-				let n = length(res.domains);
-				let cap = n > 20 ? 20 : n;
-				for (let i = 0; i < cap; i++) push(preview, res.domains[i]);
-				return {
-					success: true, total: res.total, source: res.source,
-					days: days, min_count: min_count, preview: preview,
-					kernel_last_date: (res.source == 'kernel_last_date')
-				};
-			} catch (e) {
-				return { success: false, error: sprintf('%s', e) };
-			}
-		}
-	},
-
 	warmup_start: {
 		call: function() {
 			try {

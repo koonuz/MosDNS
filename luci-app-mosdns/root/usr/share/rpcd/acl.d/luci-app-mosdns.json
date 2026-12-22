@@ -31,7 +31,6 @@
 					"rule_list",
 					"rule_update_log",
 					"warmup_config",
-					"warmup_preview",
 					"warmup_status",
 					"warmup_start",
 					"warmup_cancel"

@@ -11,7 +11,7 @@
  * 数据源：优先用内核 stats_api top 的 last_date 字段（需打 9105 补丁并重编译内核）；
  *         未重编译时降级从 /api/v1/logs 推断每个域名最后查询时间（环形缓冲 2000 条）。
  *
- * 后端 RPC：luci.mosdns 的 warmup_config / warmup_preview / warmup_start /
+ * 后端 RPC：luci.mosdns 的 warmup_config / warmup_start /
  *          warmup_status / warmup_cancel
  */
 'use strict';
@@ -27,10 +27,6 @@ const callWarmupConfig = rpc.declare({
 	params: { set: 0, enabled: false, days: 0, min_count: 0, start_datetime: '', interval_minutes: 0, qps: 0 },
 	expect: { '': {} }
 });
-const callWarmupPreview = rpc.declare({
-	object: 'luci.mosdns', method: 'warmup_preview',
-	params: ['days', 'min_count'], expect: { '': {} }
-});
 const callWarmupStart = rpc.declare({
 	object: 'luci.mosdns', method: 'warmup_start', expect: { '': {} }
 });
@@ -43,7 +39,6 @@ const callWarmupCancel = rpc.declare({
 
 /* ===== DOM 节点引用 ===== */
 let nodeStatus;
-let nodePreview;
 let pollHandle;
 
 /* datetime-local 值(2026-12-21T03:00) -> busybox date 可解析的 'YYYY-MM-DD HH:MM:SS' */
@@ -161,33 +156,6 @@ function confirmAndStart() {
 	]);
 }
 
-function doPreview(daysInput, minInput) {
-	nodePreview.innerHTML = _('计算中…');
-	// input.value 是字符串，后端 args 声明为数字，必须转成 number 否则 rpcd 报 Invalid argument
-	let days = Number(daysInput) || 3;
-	let minCount = Number(minInput) || 0;
-	return callWarmupPreview(days, minCount).then(function (res) {
-		if (!res || !res.success) {
-			nodePreview.textContent = (res && res.error) || _('预览失败');
-			return;
-		}
-		let src = res.kernel_last_date ? _('内核 last_date') : _('查询日志回退（2000 条）');
-		let txt = _('匹配到 %d 个域名（来源：%s，最近 %d 天，次数 >= %d）').format(res.total, src, res.days, res.min_count);
-		let list = (res.preview || []).map(function (it) {
-			return '%s  (%d)'.format(it.domain, it.count);
-		});
-		nodePreview.innerHTML = '';
-		nodePreview.appendChild(E('p', { 'style': 'font-weight:500' }, txt));
-		if (!res.kernel_last_date)
-			nodePreview.appendChild(E('p', { 'class': 'cbi-value-help' },
-				_('精确的最后查询时间需要内核 last_date 补丁；当前使用 2000 条查询日志估算。')));
-		if (list.length)
-			nodePreview.appendChild(E('pre', { 'style': 'white-space:pre-wrap;font-size:12px' }, list.join('\n')));
-	}).catch(function (e) {
-		nodePreview.textContent = _('预览失败：%s').format(e);
-	});
-}
-
 return view.extend({
 	load: function () {
 		return Promise.all([
@@ -255,14 +223,6 @@ return view.extend({
 		nodeStatus = E('div');
 		statusSection.appendChild(nodeStatus);
 
-		let previewSection = E('div', { 'class': 'cbi-section' }, [E('h3', {}, _('活跃域名预览'))]);
-		nodePreview = E('div', { 'class': 'cbi-value-help' }, _('点击预览，查看当前门槛命中哪些域名。'));
-		previewSection.appendChild(nodePreview);
-		previewSection.appendChild(E('button', {
-			'class': 'btn', 'style': 'margin-top:8px',
-			'click': function () { return doPreview(daysInput.value, minInput.value); }
-		}, _('预览活跃域名')));
-
 		renderStatus(data[1]);
 		pollHandle = poll.add(refreshStatus, 3);
 
@@ -272,8 +232,7 @@ return view.extend({
 				_('通过重新查询近期活跃的域名重建 DNS 缓存，支持手动执行与定时执行。')),
 			section,
 			E('div', { 'style': 'margin:10px 0' }, btnSave),
-			statusSection,
-			previewSection
+			statusSection
 		]);
 	},
 
