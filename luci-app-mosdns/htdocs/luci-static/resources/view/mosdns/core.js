@@ -165,7 +165,8 @@ return view.extend({
 						E('tr', { 'class': 'tr cbi-section-table-row' },
 							defs.map(d => E('td', {
 								'class': 'td cbi-section-table-cell',
-								'style': 'text-align:center;white-space:nowrap;min-width:90px'
+								// 架构列内容较长(aarch64_cortex-a53 / aarch64), 单独加宽避免截断
+								'style': 'text-align:center;white-space:nowrap;min-width:' + (d[0] === '_arch' ? '240px' : '90px')
 							}, cellInput(d[0], d[2], d[3])))))
 				]))
 		]);
