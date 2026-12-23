@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-mosdns
-PKG_VERSION:=2.0.0
+PKG_VERSION:=2.0.1
 PKG_RELEASE:=1
 
 # luci.mk 给 i18n 子包用的是 PKG_PO_VERSION（见 luci.mk:336 VERSION:=$(PKG_PO_VERSION)），
