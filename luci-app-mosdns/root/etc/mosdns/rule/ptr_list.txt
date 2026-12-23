@@ -1,4 +1,4 @@
-# MosDNS Rules
+# MosDNS Rules 每行填写一个条目
 0.in-addr.arpa
 10.in-addr.arpa
 127.in-addr.arpa
