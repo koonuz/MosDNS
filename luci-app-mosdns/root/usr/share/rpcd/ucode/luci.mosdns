@@ -1564,16 +1564,24 @@ function warmup_defaults() {
 	};
 }
 
+// 预热数值参数必须是正整数，非法值一律回退到默认值，防止 UCI 中遗留的 0/负数
+// 导致除零、负数 sleep 或定时任务异常。
+function warmup_positive_int(v) {
+	let s = trim(sprintf('%s', v == null ? '' : v));
+	if (!match(s, /^[1-9][0-9]*$/)) return 0;
+	return int(s) || 0;
+}
+
 function warmup_load_config() {
 	let c = uci_cursor_mosdns();
 	let cfg = warmup_defaults();
 	c.foreach('mosdns', 'warmup', function(s) {
 		cfg.enabled = (s.enabled == '1' || s.enabled === true);
-		cfg.days = int(s.days) || 3;
-		cfg.min_count = int(s.min_count) || 0;
+		cfg.days = warmup_positive_int(s.days) || 3;
+		cfg.min_count = warmup_positive_int(s.min_count) || 1;
 		cfg.start_datetime = s.start_datetime || '';
-		cfg.interval_minutes = int(s.interval_minutes) || 1440;
-		cfg.qps = int(s.qps) || 20;
+		cfg.interval_minutes = warmup_positive_int(s.interval_minutes) || 1440;
+		cfg.qps = warmup_positive_int(s.qps) || 20;
 	});
 	return cfg;
 }
@@ -1787,12 +1795,18 @@ const methods = {
 				if (request?.args?.set) {
 					let cfg = warmup_load_config();
 					let a = request.args;
+					let numFields = ['days', 'min_count', 'interval_minutes', 'qps'];
+					for (let i = 0; i < length(numFields); i++) {
+						let k = numFields[i];
+						if (a[k] != null) {
+							let n = warmup_positive_int(a[k]);
+							if (!n)
+								return { success: false, error: sprintf('%s must be a positive integer', k) };
+							cfg[k] = n;
+						}
+					}
 					if (a.enabled != null) cfg.enabled = (a.enabled === true || a.enabled === 1 || a.enabled == '1');
-					if (a.days != null) cfg.days = int(a.days);
-					if (a.min_count != null) cfg.min_count = int(a.min_count);
 					if (a.start_datetime != null) cfg.start_datetime = trim(sprintf('%s', a.start_datetime));
-					if (a.interval_minutes != null) cfg.interval_minutes = int(a.interval_minutes);
-					if (a.qps != null) cfg.qps = int(a.qps);
 					warmup_save_config(cfg);
 					return { success: true, config: cfg };
 				}

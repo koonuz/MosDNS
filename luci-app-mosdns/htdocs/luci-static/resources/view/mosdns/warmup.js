@@ -61,6 +61,14 @@ function fmtTime(sec) {
 	return new Date(sec * 1000).toLocaleString();
 }
 
+/* 预热参数必须是正整数：空、0、负数、小数一律拒绝，避免静默回退或生成非法调度 */
+function readPositiveInt(input, label) {
+	let v = String(input.value == null ? '' : input.value).trim();
+	if (!/^[1-9][0-9]*$/.test(v))
+		throw new Error(_('%s 必须为大于 0 的整数').format(label));
+	return Number(v);
+}
+
 /* 构造一个表单行：左标签 + 右控件 + 说明（无说明时不生成 help 节点，避免空的 help 间距造成标签与控件错位） */
 function settingRow(label, description, control) {
 	let field = [control];
@@ -180,11 +188,11 @@ return view.extend({
 
 		let enabledInput = E('input', { 'type': 'checkbox' });
 		enabledInput.checked = !!cfg.enabled;
-		let daysInput = E('input', { 'type': 'number', 'min': '1', 'value': String(cfg.days) });
-		let minInput = E('input', { 'type': 'number', 'min': '0', 'value': String(cfg.min_count) });
+		let daysInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.days) });
+		let minInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.min_count) });
 		let startInput = E('input', { 'type': 'datetime-local', 'value': toLocalInput(cfg.start_datetime) });
-		let intervalInput = E('input', { 'type': 'number', 'min': '1', 'value': String(cfg.interval_minutes) });
-		let qpsInput = E('input', { 'type': 'number', 'min': '1', 'value': String(cfg.qps) });
+		let intervalInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.interval_minutes) });
+		let qpsInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.qps) });
 
 		let section = E('div', { 'class': 'cbi-section mosdns-warmup-card' }, [
 			E('h3', {}, _('预热设置')),
@@ -209,15 +217,21 @@ return view.extend({
 		let btnSave = E('button', {
 			'class': 'btn cbi-button-save',
 			'click': function () {
-				let payload = {
-					set: 1,
-					enabled: !!enabledInput.checked,
-					days: Number(daysInput.value) || 3,
-					min_count: Number(minInput.value) || 0,
-					start_datetime: normalizeDatetime(startInput.value),
-					interval_minutes: Number(intervalInput.value) || 0,
-					qps: Number(qpsInput.value) || 20
-				};
+				let payload;
+				try {
+					payload = {
+						set: 1,
+						enabled: !!enabledInput.checked,
+						days: readPositiveInt(daysInput, _('域名最近活跃期（天）')),
+						min_count: readPositiveInt(minInput, _('域名最少累计查询数')),
+						start_datetime: normalizeDatetime(startInput.value),
+						interval_minutes: readPositiveInt(intervalInput, _('缓存预热间隔（分钟）')),
+						qps: readPositiveInt(qpsInput, _('域名查询速率（QPS）'))
+					};
+				} catch (err) {
+					ui.addTimeLimitedNotification(null, E('p', err.message), 5000, 'error');
+					return;
+				}
 				return callWarmupConfig(payload).then(function (res) {
 					if (!res || !res.success)
 						ui.addTimeLimitedNotification(null, E('p', _('保存失败：%s').format((res && res.error) || _('未知错误'))), 5000, 'error');
