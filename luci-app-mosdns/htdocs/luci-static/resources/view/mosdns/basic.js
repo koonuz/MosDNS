@@ -122,9 +122,24 @@ async function loadCodeMirrorResources() {
 	await loadScripts();
 }
 
-return view.extend({
-	// 加载阶段: 预取核心版本 + 运行状态, 供状态区首屏同步渲染(打开即完整显示)
-	load() {
+	return view.extend({
+		// 保存并应用后显式 reload init。不能只依赖 procd 的 config.change 触发器：
+		// 全新安装时 enabled 默认 0，服务可能尚未注册到 procd，此时第一次勾选启用
+		// 没有触发器可调用。UCI 已由 form.Map.save() 提交，reload 会按新值启动或停止。
+		handleSaveApply(ev) {
+			return this.handleSave(ev)
+				.then(() => fs.exec('/etc/init.d/mosdns', ['reload']))
+				.then(() => {
+					notify(_('mosdns 配置已保存并生效'));
+					return true;
+				})
+				.catch(e => {
+					notify(_('保存并应用失败: %s').format(e.message), 'error');
+					return false;
+				});
+		},
+		// 加载阶段: 预取核心版本 + 运行状态, 供状态区首屏同步渲染(打开即完整显示)
+		load() {
 		return Promise.all([L.resolveDefault(callMosdns(), null), L.resolveDefault(callServiceList('mosdns'), {})]);
 	},
 	// 渲染阶段: Map -> 状态 section(自定义渲染) + 插件配置 section(具名绑定 config)
