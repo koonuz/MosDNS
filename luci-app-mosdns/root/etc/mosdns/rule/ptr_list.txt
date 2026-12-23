@@ -1,4 +1,5 @@
 # MosDNS Rules 每行填写一个条目
+# 支持 full:, domain: 等规则格式
 0.in-addr.arpa
 10.in-addr.arpa
 127.in-addr.arpa
