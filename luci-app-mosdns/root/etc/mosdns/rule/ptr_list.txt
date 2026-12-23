@@ -88,11 +88,3 @@
 255.255.255.255.in-addr.arpa
 18.198.in-addr.arpa
 19.198.in-addr.arpa
-ipv4only.arpa
-router.arpa
-time.arpa
-home.arpa
-ip6.arpa
-lan
-local
-invalid
