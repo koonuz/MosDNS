@@ -26,10 +26,6 @@ get_listen_port() {
 	[ -n "$port" ] && echo "$port" || echo 5335
 }
 
-service_triggers() {
-	procd_add_reload_trigger "mosdns"
-}
-
 dhcp_setting() {
 	[ ! -f "$REDIRECT_LOCK_FILE" ] && {
 		printf "rebind_protection=$(uci -q get dhcp.@dnsmasq[0].rebind_protection)\n"
@@ -76,12 +72,6 @@ restore_dhcp_setting() {
 
 reload_dnsmasq() {
 	[ "$(/etc/init.d/dnsmasq status)" = "running" ] && /etc/init.d/dnsmasq reload
-}
-
-reload_service() {
-	stop
-	sleep 1
-	start
 }
 
 delcron() {
