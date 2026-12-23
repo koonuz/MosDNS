@@ -26,6 +26,12 @@ get_listen_port() {
 	[ -n "$port" ] && echo "$port" || echo 5335
 }
 
+# UCI 变更(如基本设置里勾选/取消「启用」)靠此触发器调用 reload;
+# 下方 reload_service 直接转 restart, 保证 enabled=0 时旧实例会被真正停止。
+service_triggers() {
+	procd_add_reload_trigger "mosdns"
+}
+
 dhcp_setting() {
 	[ ! -f "$REDIRECT_LOCK_FILE" ] && {
 		printf "rebind_protection=$(uci -q get dhcp.@dnsmasq[0].rebind_protection)\n"
@@ -72,6 +78,11 @@ restore_dhcp_setting() {
 
 reload_dnsmasq() {
 	[ "$(/etc/init.d/dnsmasq status)" = "running" ] && /etc/init.d/dnsmasq reload
+}
+
+# 不做热重载, 配置变更一律走完整 restart(stop + start)
+reload_service() {
+	restart
 }
 
 delcron() {
