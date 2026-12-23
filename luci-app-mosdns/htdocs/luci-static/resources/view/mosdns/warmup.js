@@ -226,6 +226,7 @@ return view.extend({
 				});
 			}
 		}, _('保存设置'));
+		section.appendChild(E('div', { 'style': 'margin:10px 0 0' }, btnSave));
 
 		let statusSection = E('div', { 'class': 'cbi-section mosdns-warmup-card' });
 		nodeStatus = E('div');
@@ -239,8 +240,7 @@ return view.extend({
 			E('p', { 'class': 'cbi-value-help' },
 				_('通过重新查询近期活跃的域名重建 DNS 缓存，支持手动执行与定时执行。')),
 			statusSection,
-			section,
-			E('div', { 'style': 'margin:10px 0' }, btnSave)
+			section
 		]);
 	},
 
