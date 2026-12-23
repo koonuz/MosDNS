@@ -1,2 +1,1 @@
-# MosDNS Rules
-
+# MosDNS Rules 每行填写一个条目
