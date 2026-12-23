@@ -165,6 +165,14 @@ return view.extend({
 	},
 
 	render: function (data) {
+		if (!document.getElementById('mosdns-warmup-styles')) {
+			document.head.appendChild(E('style', { id: 'mosdns-warmup-styles' }, [
+				'.mosdns-warmup-card { background: var(--cbi-section-bg, transparent); border: 1px solid rgba(125,125,125,0.25); border-radius: 8px; padding: 1rem 1.2rem 1.1rem; margin-bottom: 1.5rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }',
+				'.mosdns-warmup-card h3 { margin-top: 0; }',
+				'.mosdns-warmup-card .table { margin-bottom: 0; }'
+			].join('\n')));
+		}
+
 		let cfg = (data[0] && data[0].config) || {
 			enabled: false, days: 3, min_count: 5,
 			start_datetime: '', interval_minutes: 1440, qps: 20
@@ -178,7 +186,7 @@ return view.extend({
 		let intervalInput = E('input', { 'type': 'number', 'min': '1', 'value': String(cfg.interval_minutes) });
 		let qpsInput = E('input', { 'type': 'number', 'min': '1', 'value': String(cfg.qps) });
 
-		let section = E('div', { 'class': 'cbi-section' }, [
+		let section = E('div', { 'class': 'cbi-section mosdns-warmup-card' }, [
 			E('h3', {}, _('预热设置')),
 			// 勾选框行：主题 .cbi-value 是 baseline 对齐 + 标题 padding-top:6px，会让 14px 的勾选框偏高；
 			// 本行改用垂直居中对齐，标签去掉 padding-top，使「启用缓存预热」与勾选框在同一水平线。
@@ -219,7 +227,7 @@ return view.extend({
 			}
 		}, _('保存设置'));
 
-		let statusSection = E('div', { 'class': 'cbi-section' });
+		let statusSection = E('div', { 'class': 'cbi-section mosdns-warmup-card' });
 		nodeStatus = E('div');
 		statusSection.appendChild(nodeStatus);
 
