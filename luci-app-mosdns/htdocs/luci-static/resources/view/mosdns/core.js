@@ -230,7 +230,9 @@ return view.extend({
 					? 'background:#d9534f;color:#fff;border-color:#c9302c'
 					: okClass === 'cbi-button-positive'
 						? 'background:#5cb85c;color:#fff;border-color:#449d44'
-						: '')
+						: okClass === 'cbi-button-apply'
+							? 'background:#28a745;color:#fff;border-color:#28a745'
+							: '')
 				: '';
 			return E('div', {
 				'class': 'right',
@@ -322,15 +324,15 @@ return view.extend({
 				});
 		};
 		const upgBtn = E('button', {
-			'class': 'cbi-button cbi-button-positive',
-			'style': 'background:#5cb85c;color:#fff;border-color:#449d44',
+			'class': 'cbi-button cbi-button-apply',
+			'style': 'background:#28a745;border-color:#28a745;color:#fff',
 			'click': () => {
 				upgIn.value = '';
 				ui.showModal(_('更新内核'), [
 					E('p', { 'class': 'cbi-modal-descr' },
 						_('填写 MosDNS 内核下载地址, 支持裸 ELF / apk / tar.gz，更新前自动校验架构与可执行性，失败则自动回滚。')),
 					E('div', { 'style': 'margin-top:8px' }, upgIn),
-					modalButtons(_('下载并安装'), 'cbi-button-positive', doUpgrade, null, true)
+					modalButtons(_('下载并安装'), 'cbi-button-apply', doUpgrade, null, true)
 				]);
 				upgIn.focus();
 			}
