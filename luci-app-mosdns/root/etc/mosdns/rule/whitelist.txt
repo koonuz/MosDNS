@@ -1,1 +1,2 @@
 # MosDNS Rules 每行填写一个条目
+# 支持 full:, domain:, regexp:, keyword:, 等规则格式
