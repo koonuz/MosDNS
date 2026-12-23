@@ -197,14 +197,14 @@ return view.extend({
 		let section = E('div', { 'class': 'cbi-section mosdns-warmup-card' }, [
 			E('h3', {}, _('预热设置')),
 			// 勾选框行：主题 .cbi-value 是 baseline 对齐 + 标题 padding-top:6px，会让 14px 的勾选框偏高；
-			// 本行改用垂直居中对齐，标签去掉 padding-top，使「启用缓存预热」与勾选框在同一水平线。
+			// 本行改用垂直居中对齐，标签去掉 padding-top，使「定时缓存预热」与勾选框在同一水平线。
 			E('div', { 'class': 'cbi-value', 'style': 'align-items:center' }, [
-				E('label', { 'class': 'cbi-value-title', 'style': 'padding-top:0' }, _('启用缓存预热')),
+				E('label', { 'class': 'cbi-value-title', 'style': 'padding-top:0' }, _('定时缓存预热')),
 				E('div', { 'class': 'cbi-value-field', 'style': 'display:flex;align-items:center' }, enabledInput)
 			]),
 			settingRow(_('域名最近活跃期（天）'),
 				_('筛选最近多少天内查询过的有效活跃域名'), daysInput),
-			settingRow(_('域名最少累计查询数'),
+			settingRow(_('域名至少累计查询数'),
 				_('筛选大于等于此累计查询数值的域名'), minInput),
 			settingRow(_('首次预热执行时间'),
 				_('绝对起始时间，后续间隔预热任务以此为基准'), startInput),
@@ -223,7 +223,7 @@ return view.extend({
 						set: 1,
 						enabled: !!enabledInput.checked,
 						days: readPositiveInt(daysInput, _('域名最近活跃期（天）')),
-						min_count: readPositiveInt(minInput, _('域名最少累计查询数')),
+						min_count: readPositiveInt(minInput, _('域名至少累计查询数')),
 						start_datetime: normalizeDatetime(startInput.value),
 						interval_minutes: readPositiveInt(intervalInput, _('缓存预热间隔（分钟）')),
 						qps: readPositiveInt(qpsInput, _('域名查询速率（QPS）'))
