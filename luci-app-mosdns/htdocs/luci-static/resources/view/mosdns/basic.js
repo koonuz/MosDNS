@@ -213,7 +213,7 @@ async function loadCodeMirrorResources() {
 		o.inputtitle = _('Dashboard');
 		o.onclick = () => gotoView('statistics');
 
-		loadCodeMirrorResources();
+		const cmReady = loadCodeMirrorResources();
 
 		// ===== 插件配置区: 保留原有全部配置项, 具名绑定 config section =====
 		s = m.section(form.NamedSection, 'config', 'mosdns');
@@ -251,24 +251,30 @@ async function loadCodeMirrorResources() {
 		o.value('/etc/mosdns/config_custom.yaml', _('Custom Config'));
 		o.default = '/etc/mosdns/config_custom.yaml';
 		o.rmempty = false;
-		// 延迟 600ms 后把 _custom textarea 转成 CodeMirror 编辑器(等 LuCI 渲染完 DOM)
+		// 将 _custom textarea 转成 CodeMirror 编辑器；Map 每次重绘（重置/保存）后
+		// 都会重新生成 textarea，需要重新挂载，避免退回白底原生文本框。
 		let configeditor = null;
-		setTimeout(() => {
+		const mountConfigEditor = () => {
 			const textarea = document.getElementById('widget.cbid.mosdns.config._custom');
-			if (textarea) {
-				configeditor = CodeMirror.fromTextArea(textarea, {
-					autoRefresh: true,
-					lineNumbers: true,
-					lineWrapping: true,
-					lint: true,
-					gutters: ['CodeMirror-lint-markers'],
-					matchBrackets: true,
-					mode: 'text/yaml',
-					styleActiveLine: true,
-					theme: 'dracula'
-				});
+			if (!textarea || !window.CodeMirror)
+				return;
+			const next = textarea.nextElementSibling;
+			if (next && next.classList.contains('CodeMirror')) {
+				configeditor = next.CodeMirror || configeditor;
+				return;
 			}
-		}, 600);
+			configeditor = CodeMirror.fromTextArea(textarea, {
+				autoRefresh: true,
+				lineNumbers: true,
+				lineWrapping: true,
+				lint: true,
+				gutters: ['CodeMirror-lint-markers'],
+				matchBrackets: true,
+				mode: 'text/yaml',
+				styleActiveLine: true,
+				theme: 'dracula'
+			});
+		};
 		// 【配置编辑器】直接读写 /etc/mosdns/config_custom.yaml;
 		// write 时取 CodeMirror 的当前内容, 有变化才写盘并重启 mosdns。
 		// 注意: 这里绝不能 window.location.reload() —— write 在 Map.save() 的 parse
@@ -299,7 +305,18 @@ async function loadCodeMirrorResources() {
 					});
 			}
 		};
-	return m.render().then(function (node) {
+		// LuCI 的 Map.reset()/save() 会调用 renderContents() 重绘整个表单，
+		// 重绘会替换编辑器节点；在每次重绘后重新挂载 CodeMirror。
+		const renderContents = m.renderContents.bind(m);
+		m.renderContents = function () {
+			const result = renderContents.apply(null, arguments);
+			return Promise.resolve(result).then(res => cmReady.then(() => {
+				// 首次 renderContents 返回时节点尚未挂入 document，延后到下一轮事件循环再挂载。
+				setTimeout(mountConfigEditor, 0);
+				return res;
+			}));
+		};
+		return m.render().then(function (node) {
 		// NamedSection 在当前 LuCI 版本中没有自动生成 id, 显式标记插件配置区,
 		// 确保对齐修正只作用于本页的三个胶囊开关。
 		var configNode = node.querySelector('.cbi-section:not(#cbi-mosdns-status)');
