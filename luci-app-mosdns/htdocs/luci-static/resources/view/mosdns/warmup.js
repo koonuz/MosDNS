@@ -109,8 +109,14 @@ function renderStatus(st) {
 		lastDoneText = '%s（%s）'.format(fmtTime(finished), _('本次耗时 %d 秒').format(elapsed));
 	}
 
+	let statusBadgeClass = 'badge-teal';
+	if (phase === 'error')
+		statusBadgeClass = 'badge-danger';
+	else if (running)
+		statusBadgeClass = 'badge-primary';
+
 	let table = E('table', { 'class': 'table' }, [
-		E('tr', {}, [E('td', { 'width': '35%' }, _('当前状态')), E('td', {}, running ? E('strong', phaseText) : phaseText)]),
+		E('tr', {}, [E('td', { 'width': '35%' }, _('当前状态')), E('td', {}, E('span', { 'class': 'mosdns-badge ' + statusBadgeClass }, phaseText))]),
 		E('tr', {}, [E('td', {}, _('进度')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
 		E('tr', {}, [E('td', {}, _('最近完成时间')), E('td', {}, lastDoneText)]),
 		E('tr', {}, [E('td', {}, _('下次运行时间')), E('td', {}, fmtTime(state.next_run))])
@@ -176,8 +182,20 @@ return view.extend({
 		if (!document.getElementById('mosdns-warmup-styles')) {
 			document.head.appendChild(E('style', { id: 'mosdns-warmup-styles' }, [
 				'.mosdns-warmup-card { background: var(--cbi-section-bg, transparent); border: 1px solid rgba(125,125,125,0.25); border-radius: 8px; padding: 1rem 1.2rem 1.1rem; margin-bottom: 1.5rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }',
-				'.mosdns-warmup-card h3 { margin-top: 0; }',
-				'.mosdns-warmup-card .table { margin-bottom: 0; }'
+				'.mosdns-warmup-card h3 { margin: 0 0 14px; padding: 0; font-size: 17px; font-weight: 600; color: var(--cb-text); text-transform: none; letter-spacing: normal; }',
+				'.mosdns-warmup-card .table { margin-bottom: 0; border-top: 1px solid var(--cb-sep); }',
+				'.mosdns-warmup-card .table td:first-child { padding-left: 0; }',
+				'.mosdns-warmup-card > .cbi-value:first-of-type { padding-top: 11px; }',
+				'.mosdns-warmup-card .cbi-value-help { color: #888; font-size: 11px; line-height: 1.4; margin-top: 4px; white-space: normal; }',
+				'.mosdns-badge { display: inline-block; padding: 0.15em 0.55em; font-size: 0.75rem; font-weight: 600; border-radius: 4px; line-height: 1.25; text-align: center; white-space: nowrap; box-sizing: border-box; }',
+				'.badge-teal { background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.25); }',
+				'.badge-primary { background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.25); }',
+				'.badge-danger { background: rgba(239, 68, 68, 0.12); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.25); }',
+				'@media (prefers-color-scheme: dark) {',
+				'	.badge-teal { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }',
+				'	.badge-primary { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border-color: rgba(59, 130, 246, 0.35); }',
+				'	.badge-danger { background: rgba(239, 68, 68, 0.2); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }',
+				'}'
 			].join('\n')));
 		}
 

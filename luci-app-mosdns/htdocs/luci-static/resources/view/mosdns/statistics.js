@@ -161,6 +161,7 @@ const injectStyles = () => {
 		'.mosdns-cache-scroll { overflow-x: auto; }',
 		'.mosdns-cache-table { width: 100%; border-collapse: collapse; }',
 		'.mosdns-cache-table th, .mosdns-cache-table td { padding: 0.55rem 0.65rem; border-bottom: 1px solid rgba(125,125,125,0.12); text-align: center; white-space: nowrap; font-family: inherit; }',
+		'.mosdns-cache-table th:first-child, .mosdns-cache-table td:first-child { padding-left: 0; }',
 		'.mosdns-cache-table th { font-size: 0.78rem; opacity: 0.7; font-weight: 600; }',
 		'.mosdns-cache-table td { font-size: 0.85rem; font-weight: 600; }',
 		'.mosdns-cache-table .cache-total-row { background: rgba(59,130,246,0.06); font-weight: 600; }',
