@@ -210,7 +210,7 @@ const injectStyles = () => {
 		'.mosdns-al-confirm-btn:hover, .mosdns-al-confirm-btn:focus { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
 		'.mosdns-al-save-btn { background:#28a745 none !important; color:#fff !important; border-color:#28a745 !important; }',
 		'.mosdns-al-save-btn:hover, .mosdns-al-save-btn:focus { background:#28a745 none !important; color:#fff !important; border-color:#28a745 !important; }',
-		'.mosdns-al-title-btn { font-size: 0.78rem; padding: 0.15rem 0.5rem; line-height: 1.4; }',
+		'.mosdns-al-title-btn { display: inline-flex; align-items: center; justify-content: center; height: 20.6px; min-height: 0; box-sizing: border-box; padding: 0 0.5rem; font-size: 0.78rem; line-height: 1; white-space: nowrap; border-radius: 4px; }',
 		'.mosdns-al-fileline { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }',
 		'.mosdns-al-filepath { font-size: 0.8rem; opacity: 0.65; word-break: break-all; min-width: 0; flex: 1 1 auto; }',
 		'.mosdns-al-search-wrap { display: flex; align-items: center; gap: 0.35rem; flex: 0 0 auto; max-width: 55%; }',
@@ -304,7 +304,7 @@ const fmtRemain = (sec) => {
 const clearPluginDomains = (tag) => {
 	ui.showModal(_('Clear Learned Domains'), [
 		E('p', {}, [
-			_('Clear all domains learned by query_set '), E('code', {}, tag), _('?')
+			_('Clear all domains learned by query_set'), ' ', E('code', {}, tag), _('?')
 		]),
 		E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
 			_('This clears the in-memory set and rewrites the corresponding rule file. This cannot be undone.')),
@@ -355,10 +355,10 @@ const editPluginTitle = (p) => {
 		maxlength: 128,
 		value: current,
 		style: 'width:100%;box-sizing:border-box;',
-		placeholder: _('Query set')
+		placeholder: 'Query set'
 	});
 	ui.showModal(_('Edit Display Title'), [
-		E('p', {}, [ _('Set a custom display title for query_set '), E('code', {}, p.tag), _(' (leave blank to restore the default):') ]),
+		E('p', {}, [ _('Set a custom title for'), ' ', E('code', {}, p.tag), ' ', _('(leave blank for the default: Query set)') ]),
 		input,
 		E('div', { class: 'right', style: 'margin-top:1rem;' }, [
 			E('button', {
@@ -426,7 +426,7 @@ const renderPlugin = (p) => {
 	// 单独成函数，搜索输入时只刷新这块区域，不重绘整个面板（输入框不丢焦点）。
 	const renderTable = () => {
 		if (p.error)
-			return E('div', { class: 'mosdns-al-empty' }, [ _('API error: '), p.error ]);
+			return E('div', { class: 'mosdns-al-empty' }, [ _('API error:'), ' ', p.error ]);
 		if (!p.entries || !p.entries.length)
 			return E('div', { class: 'mosdns-al-empty' }, _('No data available'));
 
@@ -483,7 +483,7 @@ const renderPlugin = (p) => {
 	// 文件路径行最右侧的域名搜索框：仅当该插件有可展示条目时出现。
 	const hasEntries = !p.error && p.entries && p.entries.length;
 	const fileLineChildren = [
-		E('span', { class: 'mosdns-al-filepath' }, [ _('File: '), p.file || '-' ])
+		E('span', { class: 'mosdns-al-filepath' }, [ _('File:'), ' ', p.file || '-' ])
 	];
 	if (hasEntries) {
 		const searchInput = E('input', {
@@ -536,7 +536,7 @@ const renderPlugin = (p) => {
 
 	return E('div', { class: 'mosdns-autolearn-panel' }, [
 		E('h3', {}, [
-			E('span', {}, title || _('Query set')),
+			E('span', {}, title || 'Query set'),
 			E('span', { class: 'mosdns-badge badge-teal' }, p.tag),
 			titleBtn,
 			clearBtn
@@ -565,7 +565,7 @@ const refresh = async () => {
 		lastData = res;
 		dom.content(nodeRoot, renderPage(res));
 	} catch (e) {
-		dom.content(nodeRoot, E('div', { class: 'mosdns-al-empty' }, [ _('Load failed: '), e.message ]));
+		dom.content(nodeRoot, E('div', { class: 'mosdns-al-empty' }, [ _('Load failed:'), ' ', e.message ]));
 	}
 };
 

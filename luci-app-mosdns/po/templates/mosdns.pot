@@ -8,7 +8,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:361
-msgid " (leave blank to restore the default):"
+msgid "(leave blank for the default: Query set)"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:68
@@ -24,7 +24,7 @@ msgid "?"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:429
-msgid "API error: "
+msgid "API error:"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:228
@@ -232,7 +232,7 @@ msgid "Clear Statistics"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:307
-msgid "Clear all domains learned by query_set "
+msgid "Clear all domains learned by query_set"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:525
@@ -576,7 +576,7 @@ msgid "Failed to clean logs."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1475
-msgid "Failed to clear query logs: "
+msgid "Failed to clear query logs:"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1529
@@ -608,7 +608,7 @@ msgid "Failed to start: %s"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1360
-msgid "Failed to update query logs: "
+msgid "Failed to update query logs:"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1009
@@ -624,7 +624,7 @@ msgid "File name to save the downloaded rule as; leave blank to use the file nam
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:486
-msgid "File: "
+msgid "File:"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:224
@@ -728,7 +728,7 @@ msgid "Latency"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:568
-msgid "Load failed: "
+msgid "Load failed:"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:584
@@ -979,9 +979,6 @@ msgstr ""
 msgid "Query logs cleared successfully."
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:358 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:539
-msgid "Query set"
-msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:95
 msgid "Re-querying domains"
@@ -1136,7 +1133,7 @@ msgid "Select the rule files to display. You can customize tab names and reorder
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:361
-msgid "Set a custom display title for query_set "
+msgid "Set a custom title for"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:257

@@ -1357,7 +1357,7 @@ const refreshLogs = async () => {
 	} catch (e) {
 		if (seq !== logsReqSeq)
 			return;
-		ui.addTimeLimitedNotification(null, E('p', [_('Failed to update query logs: '), e.message]), 5000, 'error');
+		ui.addTimeLimitedNotification(null, E('p', [_('Failed to update query logs:'), ' ', e.message]), 5000, 'error');
 	}
 };
 
@@ -1472,7 +1472,7 @@ return view.extend({
 									await pollScheduler();
 									await refreshLogs();
 								} else {
-									ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear query logs: '), res?.error || '']), 5000, 'error');
+									ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear query logs:'), ' ', res?.error || '']), 5000, 'error');
 								}
 							} catch (e) {
 								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');

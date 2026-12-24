@@ -12,8 +12,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:361
-msgid " (leave blank to restore the default):"
-msgstr " 设置自定义标题（留空恢复默认）："
+msgid "(leave blank for the default: Query set)"
+msgstr "设置自定义标题（留空默认为：Query set）"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:68
 msgid "%s must be an integer greater than 0"
@@ -28,7 +28,7 @@ msgid "?"
 msgstr " 已学到的全部域名吗？"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:429
-msgid "API error: "
+msgid "API error:"
 msgstr "API 错误："
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:228
@@ -236,8 +236,8 @@ msgid "Clear Statistics"
 msgstr "清空数据统计"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:307
-msgid "Clear all domains learned by query_set "
-msgstr "确定要清空 query_set "
+msgid "Clear all domains learned by query_set"
+msgstr "确定要清空 query_set"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:525
 msgid "Clear all domains learned by this query_set"
@@ -580,7 +580,7 @@ msgid "Failed to clean logs."
 msgstr "清理日志失败：%s"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1475
-msgid "Failed to clear query logs: "
+msgid "Failed to clear query logs:"
 msgstr "清除查询日志失败："
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1529
@@ -612,7 +612,7 @@ msgid "Failed to start: %s"
 msgstr "启动失败：%s"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1360
-msgid "Failed to update query logs: "
+msgid "Failed to update query logs:"
 msgstr "更新查询日志失败："
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1009
@@ -628,7 +628,7 @@ msgid "File name to save the downloaded rule as; leave blank to use the file nam
 msgstr "填写规则下载后保存的文件名，留空则默认取 URL 链接中的文件名。"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:486
-msgid "File: "
+msgid "File:"
 msgstr "文件："
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:224
@@ -732,7 +732,7 @@ msgid "Latency"
 msgstr "延迟"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:568
-msgid "Load failed: "
+msgid "Load failed:"
 msgstr "加载失败："
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:584
@@ -983,9 +983,6 @@ msgstr "查询日志详情"
 msgid "Query logs cleared successfully."
 msgstr "查询日志清除成功。"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:358 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:539
-msgid "Query set"
-msgstr "查询集合"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:95
 msgid "Re-querying domains"
@@ -1140,8 +1137,8 @@ msgid "Select the rule files to display. You can customize tab names and reorder
 msgstr "勾选要显示的规则文件；可自定义 Tab 名称、拖动或用上下图标调整顺序（顺序即 Tab 从左到右）。"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:361
-msgid "Set a custom display title for query_set "
-msgstr "为 query_set "
+msgid "Set a custom title for"
+msgstr "为"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:257
 msgid "Settings saved."
