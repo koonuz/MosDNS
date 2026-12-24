@@ -329,7 +329,7 @@ function showVisibilityDialog() {
 			E('div', { 'class': 'cbi-section-descr' },
 				_('勾选要显示的规则文件；可自定义 Tab 名称、拖动或用上下图标调整顺序（顺序即 Tab 从左到右）。')),
 			E('div', { style: 'max-height:55vh;overflow:auto;margin:8px 0' }, table),
-			E('div', { 'class': 'button-row' }, [ cancelBtn, ' ', okBtn ])
+			E('div', { 'class': 'button-row', style: 'display:flex;justify-content:flex-end;gap:8px;margin-top:12px' }, [ cancelBtn, okBtn ])
 		])
 	], 'rv-dialog');
 }
@@ -524,8 +524,8 @@ function buildRulesPage() {
 	// 底部右侧只保留一个「保存当前内容」按钮, 取代 LuCI 默认的保存栏。
 	// 说明文字紧贴按钮左侧, 整体右对齐, 不占用过多垂直空间。
 	var saveBtn = E('button', {
-		'class': 'cbi-button cbi-button-action',
-		style: 'background:#5cb85c none !important;color:#fff !important;border-color:#4cae4c !important',
+		'class': 'cbi-button cbi-button-apply',
+		style: 'background:#28a745;border-color:#28a745;color:#fff',
 		'click': function (ev) { return saveCurrentTab(ev.target); }
 	}, _('保存当前内容'));
 	var saveBar = E('div', {

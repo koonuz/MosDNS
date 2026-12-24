@@ -14,7 +14,7 @@
  * 阈值标注"即将过期"；累计过期数由 /status 的 expired_total 提供。
  *
  * 数据来源：luci.mosdns RPC（query_set_list）
- * 刷新机制：poll.add 定时轮询；用户暂停时不刷新。
+ * 刷新机制：poll.add 定时轮询，由 LuCI 右上角「刷新 / 已暂停」全局控制。
  */
 'use strict';
 'require dom';
@@ -46,11 +46,9 @@ const callAutolearnTitlesSave = rpc.declare({
 });
 
 /* ===== 模块级状态 ===== */
-let autoRefresh = true;
 let lastJson = '';
 let lastData = null;
 let nodeRoot;
-let nodeControls;
 
 // 自定义标题以本地为准：保存时先改这里即时重绘，写盘放到后台异步进行，
 // 自动轮询只更新数据、不覆盖标题，避免标题被回写或延迟显示。
@@ -209,8 +207,8 @@ const injectStyles = () => {
 		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
 		'.mosdns-al-confirm-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
 		'.mosdns-al-confirm-btn:hover, .mosdns-al-confirm-btn:focus { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
-		'.mosdns-al-save-btn { background:#5cb85c none !important; color:#fff !important; border-color:#4cae4c !important; }',
-		'.mosdns-al-save-btn:hover, .mosdns-al-save-btn:focus { background:#449d44 none !important; color:#fff !important; border-color:#398439 !important; }',
+		'.mosdns-al-save-btn { background:#28a745 none !important; color:#fff !important; border-color:#28a745 !important; }',
+		'.mosdns-al-save-btn:hover, .mosdns-al-save-btn:focus { background:#28a745 none !important; color:#fff !important; border-color:#28a745 !important; }',
 		'.mosdns-al-title-btn { font-size: 0.78rem; padding: 0.15rem 0.5rem; line-height: 1.4; }',
 		'.mosdns-al-fileline { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }',
 		'.mosdns-al-filepath { font-size: 0.8rem; opacity: 0.65; word-break: break-all; min-width: 0; flex: 1 1 auto; }',
@@ -571,11 +569,6 @@ const refresh = async () => {
 	}
 };
 
-const pollScheduler = () => {
-	if (!autoRefresh) return Promise.resolve();
-	return refresh();
-};
-
 return view.extend({
 	// 首屏不再等待内核 HTTP 请求：load() 立即返回空，页面骨架先渲染，
 	// 真实数据由 render() 末尾的 refresh() 异步填充，消除进页等待感。
@@ -587,36 +580,16 @@ return view.extend({
 		injectStyles();
 		lastJson = '';
 		lastData = null;
-		nodeRoot = E('div', { id: 'autolearn-root' },
+		nodeRoot = E('div', { id: 'autolearn-root', style: 'margin-top:0.75rem;' },
 			E('div', { class: 'mosdns-al-empty' }, _('Loading...')));
 
-		const autoStateEl = E('span', {}, autoRefresh ? '开' : '关');
-		const autoBtn = E('button', {
-			class: 'btn cbi-button cbi-button-apply'
-		}, [ '自动刷新：', autoStateEl ]);
-		autoBtn.addEventListener('click', () => {
-			autoRefresh = !autoRefresh;
-			autoStateEl.textContent = autoRefresh ? '开' : '关';
-			if (autoRefresh) refresh();
-		});
-
-		const refreshBtn = E('button', { class: 'btn cbi-button' }, '立即刷新');
-		refreshBtn.addEventListener('click', () => {
-			lastJson = '';
-			refresh();
-		});
-
-		nodeControls = E('div', {
-			style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-top:0.75rem;margin-bottom:1rem;'
-		}, [ autoBtn, refreshBtn ]);
-
-		poll.add(pollScheduler);
+		// 自动轮询交由 LuCI 全局 Poll 队列（右上角「刷新 / 已暂停」）控制。
+		poll.add(refresh);
 		// 首屏立即异步拉一次数据（不阻塞页面渲染），随后交给 poll 定时刷新。
 		refresh();
 
 		return E('div', { class: 'cbi-map' }, [
-			E('h2', { name: 'content' }, '%s - %s'.format(_('MosDNS'), _('域名学习'))),
-			nodeControls,
+			E('h2', { name: 'content', style: 'margin:0;' }, '%s - %s'.format(_('MosDNS'), _('域名学习'))),
 			nodeRoot
 		]);
 	},

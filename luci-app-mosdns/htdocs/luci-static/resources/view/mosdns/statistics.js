@@ -1458,7 +1458,7 @@ return view.extend({
 					}, _('Cancel')),
 					' ',
 					E('button', {
-						class: 'btn cbi-button cbi-button-remove',
+						class: 'btn cbi-button mosdns-confirm-danger',
 						click: async () => {
 							ui.hideModal();
 							try {
@@ -1477,7 +1477,7 @@ return view.extend({
 								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 							}
 						}
-					}, _('Clear'))
+					}, _('确认'))
 				])
 			]);
 		});

@@ -375,7 +375,7 @@ return view.extend({
 
 		const uplBtn = E('button', {
 			'class': 'cbi-button cbi-button-action',
-			'style': 'background:#337ab7;color:#fff;border-color:#2e6da4',
+			'style': 'background:#2563eb;color:#fff;border-color:#2563eb',
 			'click': () => {
 				if (typeof ui.uploadFile !== 'function') {
 					notify(_('当前 LuCI 版本不支持内置上传组件'), 'error');
