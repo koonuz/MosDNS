@@ -73,10 +73,10 @@ const getPluginSearch = (tag) => pluginSearch[tag] || '';
 // 同一插件内 ttl 固定，故"剩余TTL"按 last 排即等价。"状态"列不参与排序。
 const SORT_COLUMNS = [
 	{ key: 'domain', field: 'domain', label: () => _('Domain') },
-	{ key: 'first',  field: 'first',  label: () => '域名记忆时间' },
-	{ key: 'last',   field: 'last',   label: () => '最近查询时间' },
-	{ key: 'hits',   field: 'hits',   label: () => '查询次数' },
-	{ key: 'ttl',    field: 'last',   label: () => '剩余有效期' },
+	{ key: 'first',  field: 'first',  label: () => _('Domain Memory Time') },
+	{ key: 'last',   field: 'last',   label: () => _('Last Query Time') },
+	{ key: 'hits',   field: 'hits',   label: () => _('Query Count') },
+	{ key: 'ttl',    field: 'last',   label: () => _('Time Remaining') },
 	{ key: 'status', field: 'last',   label: () => _('Status'), sortable: false }
 ];
 
@@ -285,15 +285,15 @@ const fmtTime = (sec) => {
 
 // 剩余秒数 → "X天 Y小时 Z分"；-1 表示 ttl<=0（永不过期）
 const fmtRemain = (sec) => {
-	if (sec == null || sec < 0) return { text: '永不过期', cls: 'badge-neutral', sort: -1 };
-	if (sec === 0) return { text: '已过期', cls: 'badge-warn', sort: 0 };
+	if (sec == null || sec < 0) return { text: _('Never expires'), cls: 'badge-neutral', sort: -1 };
+	if (sec === 0) return { text: _('Expired'), cls: 'badge-warn', sort: 0 };
 	const days = Math.floor(sec / 86400);
 	const hours = Math.floor((sec % 86400) / 3600);
 	const mins = Math.floor((sec % 3600) / 60);
 	let text;
-	if (days > 0) text = days + '天' + hours + '小时';
-	else if (hours > 0) text = hours + '小时' + mins + '分钟';
-	else text = mins + '分钟';
+	if (days > 0) text = days + _('d') + hours + _('h');
+	else if (hours > 0) text = hours + _('h') + mins + _('min');
+	else text = mins + _('min');
 	// 少于 1 天视为即将过期
 	const cls = sec < 86400 ? 'badge-warn' : 'badge-teal';
 	return { text: text, cls: cls, sort: sec };
@@ -302,12 +302,12 @@ const fmtRemain = (sec) => {
 // 清空某个 query_set 的全部已学域名：二次确认后调用内核 /flush
 // （清空内存集合并重写空规则文件），成功后强制刷新整页数据。
 const clearPluginDomains = (tag) => {
-	ui.showModal('清空已学域名', [
+	ui.showModal(_('Clear Learned Domains'), [
 		E('p', {}, [
-			'确定要清空 query_set ', E('code', {}, tag), ' 已学到的全部域名吗？'
+			_('Clear all domains learned by query_set '), E('code', {}, tag), _('?')
 		]),
 		E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
-			'该操作会清空内存集合并重写对应的规则文件，不可撤销。'),
+			_('This clears the in-memory set and rewrites the corresponding rule file. This cannot be undone.')),
 		E('div', { class: 'right', style: 'margin-top:1rem;' }, [
 			E('button', {
 				class: 'btn cbi-button cbi-button-neutral',
@@ -321,17 +321,17 @@ const clearPluginDomains = (tag) => {
 					try {
 						const res = await callQuerySetFlush(tag);
 						if (res && res.success) {
-							ui.addTimeLimitedNotification(null, E('p', '已清空 query_set %s 的 %d 个域名。'.format(tag, res.removed || 0)), 5000, 'info');
+							ui.addTimeLimitedNotification(null, E('p', _('Cleared domains of query_set %s: %d domains removed.').format(tag, res.removed || 0)), 5000, 'info');
 							lastJson = '';
 							await refresh();
 						} else {
-							ui.addTimeLimitedNotification(null, E('p', ['清空失败：', (res && res.error) || '未知错误']), 5000, 'error');
+							ui.addTimeLimitedNotification(null, E('p', [_('Clear failed:'), (res && res.error) || _('Unknown error')]), 5000, 'error');
 						}
 					} catch (e) {
 						ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 					}
 				}
-			}, '确认')
+			}, _('Confirm'))
 		])
 	]);
 };
@@ -357,8 +357,8 @@ const editPluginTitle = (p) => {
 		style: 'width:100%;box-sizing:border-box;',
 		placeholder: _('Query set')
 	});
-	ui.showModal('编辑显示标题', [
-		E('p', {}, [ '为 query_set ', E('code', {}, p.tag), ' 设置自定义标题（留空恢复默认）：' ]),
+	ui.showModal(_('Edit Display Title'), [
+		E('p', {}, [ _('Set a custom display title for query_set '), E('code', {}, p.tag), _(' (leave blank to restore the default):') ]),
 		input,
 		E('div', { class: 'right', style: 'margin-top:1rem;' }, [
 			E('button', {
@@ -380,7 +380,7 @@ const editPluginTitle = (p) => {
 						if (!res || !res.success) {
 							localTitles[p.tag] = oldName;
 							dom.content(nodeRoot, renderPage(lastData));
-							ui.addTimeLimitedNotification(null, E('p', [ '保存失败：', (res && res.error) || '未知错误' ]), 5000, 'error');
+							ui.addTimeLimitedNotification(null, E('p', [ _('Save failed:'), (res && res.error) || _('Unknown error') ]), 5000, 'error');
 						}
 					}).catch((e) => {
 						localTitles[p.tag] = oldName;
@@ -406,11 +406,11 @@ const renderPlugin = (p) => {
 		e.remaining_ttl >= 0 && e.remaining_ttl < 86400).length;
 
 	const meta = [
-		['域名记忆总数', st.entries != null ? st.entries : (p.total || 0), '内存 set 中的域名总数，含尚未清扫的过期条目'],
-		['记忆存续周期', st.ttl != null ? (st.ttl > 0 ? st.ttl + 's' : '永不过期') : (p.ttl > 0 ? p.ttl + 's' : '永不过期'), '域名记忆的 TTL，0 表示永不过期'],
-		['活跃域名', activeTotal, '/show 返回的活动（未过期）域名总数', 'meta-green'],
-		['即将过期域名', expiringSoon, '剩余有效期少于 1 天的活动域名数', 'meta-orange'],
-		['已过期域名', expiredPending, '已过期但仍留在内存中、尚未被惰性清扫的域名数', 'meta-red']
+		[_('Total Remembered Domains'), st.entries != null ? st.entries : (p.total || 0), _('Total domains in the in-memory set, including expired entries not yet purged')],
+		[_('Memory Retention Period'), st.ttl != null ? (st.ttl > 0 ? st.ttl + 's' : _('Never expires')) : (p.ttl > 0 ? p.ttl + 's' : _('Never expires')), _('TTL of domain memory; 0 means never expires')],
+		[_('Active Domains'), activeTotal, _('Total active (unexpired) domains returned by /show'), 'meta-green'],
+		[_('Domains Expiring Soon'), expiringSoon, _('Number of active domains with less than 1 day remaining'), 'meta-orange'],
+		[_('Expired Domains'), expiredPending, _('Number of expired domains still in memory awaiting lazy cleanup'), 'meta-red']
 	];
 
 	const metaGrid = E('div', { class: 'mosdns-al-meta' },
@@ -442,7 +442,7 @@ const renderPlugin = (p) => {
 		const allEntries = sortEntries(filtered, cur.key, cur.dir);
 		const total = tokens.length ? allEntries.length : (p.total || allEntries.length);
 		if (!allEntries.length)
-			return E('div', { class: 'mosdns-al-empty' }, _('没有匹配的域名'));
+			return E('div', { class: 'mosdns-al-empty' }, _('No matching domains'));
 		// 按 10 条/页分页；页码按各插件独立保存，刷新/排序/搜索后自动收敛到有效范围
 		const totalPages = Math.max(1, Math.ceil(allEntries.length / PAGE_SIZE));
 		const page = Math.min(Math.max(getPluginPage(p.tag), 1), totalPages);
@@ -457,7 +457,7 @@ const renderPlugin = (p) => {
 				E('td', { class: 'mosdns-mono' }, fmtTime(e.last)),
 				E('td', { class: 'mosdns-mono' }, String(e.hits != null ? e.hits : 0)),
 				E('td', { class: 'mosdns-mono' }, remain.text),
-				E('td', {}, E('span', { class: 'mosdns-badge ' + remain.cls }, remain.text === '永不过期' ? '活跃' : (remain.sort < 86400 && remain.sort >= 0 ? '即将过期' : (remain.sort < 0 ? '无 TTL' : '活跃'))))
+				E('td', {}, E('span', { class: 'mosdns-badge ' + remain.cls }, remain.text === _('Never expires') ? _('Active') : (remain.sort < 86400 && remain.sort >= 0 ? _('Expiring Soon') : (remain.sort < 0 ? _('No TTL') : _('Active')))))
 			]);
 		});
 		return E('div', {}, [
@@ -489,8 +489,8 @@ const renderPlugin = (p) => {
 		const searchInput = E('input', {
 			type: 'text',
 			class: 'cbi-input-text mosdns-al-search',
-			placeholder: _('搜索域名...'),
-			title: '搜索该表格中匹配的域名（支持空格分隔多个关键字）',
+			placeholder: _('Search domains...'),
+			title: _('Search domains in this table (space-separated keywords)'),
 			value: getPluginSearch(p.tag)
 		});
 		searchInput.addEventListener('input', () => {
@@ -503,8 +503,8 @@ const renderPlugin = (p) => {
 		const resetBtn = E('button', {
 			type: 'button',
 			class: 'mosdns-al-reset-btn',
-			title: '清空搜索内容',
-			'aria-label': '清空搜索内容'
+			title: _('Clear search'),
+			'aria-label': _('Clear search')
 		});
 		resetBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
 		resetBtn.addEventListener('click', () => {
@@ -522,15 +522,15 @@ const renderPlugin = (p) => {
 	const clearBtn = E('button', {
 		class: 'btn cbi-button cbi-button-remove mosdns-al-clear-btn',
 		style: 'margin-left:auto;',
-		title: '清空该 query_set 已学到的全部域名',
+		title: _('Clear all domains learned by this query_set'),
 		click: () => clearPluginDomains(p.tag)
-	}, '清空已学域名');
+	}, _('Clear Learned Domains'));
 
 	const titleBtn = E('button', {
 		class: 'btn cbi-button mosdns-al-title-btn',
-		title: '编辑该 query_set 的显示标题',
+		title: _('Edit the display title of this query_set'),
 		click: () => editPluginTitle(p)
-	}, '✎ 编辑标题');
+	}, _('✎ Edit Title'));
 
 	const title = (p.tag in localTitles) ? localTitles[p.tag] : (p.name || '');
 
@@ -589,7 +589,7 @@ return view.extend({
 		refresh();
 
 		return E('div', { class: 'cbi-map' }, [
-			E('h2', { name: 'content', style: 'margin:0;' }, '%s - %s'.format(_('MosDNS'), _('域名学习'))),
+			E('h2', { name: 'content', style: 'margin:0;' }, '%s - %s'.format(_('MosDNS'), _('Domain Learning'))),
 			nodeRoot
 		]);
 	},

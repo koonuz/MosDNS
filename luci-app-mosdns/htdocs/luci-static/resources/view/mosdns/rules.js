@@ -33,39 +33,39 @@ const callRuleTabsSave = rpc.declare({
 const RULE_META = {
 	'whitelist.txt': {
 		title: 'White Lists',
-		desc: '此列表中的域名会始终使用 本地DNS / 国内DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；'
+		desc: _('Domains in this list are always resolved via local/domestic DNS. Supports full:, domain:, keyword:, regexp: and other rule formats;')
 	},
 	'greylist.txt': {
 		title: 'Grey Lists',
-		desc: '此列表中的域名会始终使用 远端DNS / 国外DNS 进行解析。支持 full:, domain:, keyword:, regexp: 等规则格式；'
+		desc: _('Domains in this list are always resolved via remote/foreign DNS. Supports full:, domain:, keyword:, regexp: and other rule formats;')
 	},
 	'blocklist.txt': {
 		title: 'Block Lists',
-		desc: '此列表中的域名会被DNS屏蔽解析。支持 full:, domain:, keyword:, regexp: 等规则格式。'
+		desc: _('Domains in this list are blocked by DNS. Supports full:, domain:, keyword:, regexp: and other rule formats.')
 	},
 	'hosts.txt': {
 		title: 'Hosts',
-		desc: '此列表规则仅支持：域名在前、IP在后，支持一行多个IP，支持IPv6，如：dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888'
+		desc: _('This list only supports domain first, IP second; multiple IPs per line and IPv6 are supported, e.g. dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888')
 	},
 	'ptr_list.txt': {
-		title: 'PTR 列表',
-		desc: '此列表中为PTR请求记录（反向 DNS 查询），一般是：.in-addr.arpa 、.ip6.arpa 、*.arpa ，支持 full:, domain: 等规则格式'
+		title: _('PTR List'),
+		desc: _('This list contains PTR records (reverse DNS queries), typically .in-addr.arpa, .ip6.arpa, *.arpa. Supports full:, domain: and other rule formats')
 	},
 	'autolearn_direct.txt': {
-		title: '自动学习【直连解析】',
-		desc: '由 MosDNS 自动维护（query_set）：走直连解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；写盘间隔可加 interval: 秒数（默认 300，范围 30~86400，需含对应补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'
+		title: _('Auto-Learned (Direct Resolution)'),
+		desc: _('Automatically maintained by MosDNS (query_set): domains resolved directly are recorded here by the core, each row showing "Domain / First Learned / Last Confirmed / Hit Count". This table is read-only to prevent formatted text from corrupting records. To set TTL, add ttl: <seconds> under the query_set args in config_custom.yaml (0 = never expires; requires a core with the TTL patch and a MosDNS restart); to set the write interval, add interval: <seconds> (default 300, range 30~86400; requires a core with the corresponding patch and a MosDNS restart); to clear, delete the corresponding .txt file and restart MosDNS.')
 	},
 	'autolearn_remote.txt': {
-		title: '自动学习【远端解析】',
-		desc: '由 MosDNS 自动维护（query_set）：走远端解析的域名会被核心自动记录到这里，每行显示「域名 / 首次学习 / 最后确认 / 命中次数」。此表只读（防止格式化文本写回破坏记录）。TTL 在 config_custom.yaml 该 query_set 的 args 下加 ttl: 秒数（0=永不过期；需含 TTL 补丁的内核并重启 MosDNS）；写盘间隔可加 interval: 秒数（默认 300，范围 30~86400，需含对应补丁的内核并重启 MosDNS）；清空请删除对应 .txt 文件后重启 MosDNS。'
+		title: _('Auto-Learned (Remote Resolution)'),
+		desc: _('Automatically maintained by MosDNS (query_set): domains resolved remotely are recorded here by the core, each row showing "Domain / First Learned / Last Confirmed / Hit Count". This table is read-only to prevent formatted text from corrupting records. To set TTL, add ttl: <seconds> under the query_set args in config_custom.yaml (0 = never expires; requires a core with the TTL patch and a MosDNS restart); to set the write interval, add interval: <seconds> (default 300, range 30~86400; requires a core with the corresponding patch and a MosDNS restart); to clear, delete the corresponding .txt file and restart MosDNS.')
 	},
 	'ddnslist.txt': {
 		title: 'DDNS Lists',
-		desc: '此列表中的域名适合动态域名解析场景，支持 full:, domain: 等规则格式，建议解析结果不进入缓存。'
+		desc: _('Domains in this list are suited to dynamic DNS resolution; supports full:, domain: and other rule formats. Caching results is not recommended.')
 	},
 	'redirect.txt': {
 		title: 'Redirect',
-		desc: '填写格式：< 域名 >  < IP / 域名 >。例如：example.com 1.2.3.4 或 example.com test.com。支持 full:, domain: 等规则格式'
+		desc: _('Format: <domain> <IP / domain>, e.g. example.com 1.2.3.4 or example.com test.com. Supports full:, domain: and other rule formats')
 	}
 };
 
@@ -127,7 +127,7 @@ function ruleTitle(file) {
 }
 
 // 由 query_set 插件生成的规则文件统一说明(由后端 f.learn 动态判定, 不再按文件名)。
-const LEARN_FILE_DESC = '由 MosDNS 插件（query_set）自动维护：每行显示「域名 / 域名记忆时间 / 最近查询时间 / 查询次数」。此规则文件仅只读不可编辑。';
+const LEARN_FILE_DESC = _('Automatically maintained by the MosDNS plugin (query_set): each row shows "Domain / Domain Memory Time / Last Query Time / Query Count". This rule file is read-only.');
 
 function ruleDesc(file, isLearn) {
 	// query_set 生成的文件优先用统一说明, 覆盖 RULE_META 中的历史描述。
@@ -136,7 +136,7 @@ function ruleDesc(file, isLearn) {
 	var meta = RULE_META[file];
 	if (meta)
 		return red(_(meta.desc));
-	return red(_('此文件由 MosDNS 配置引用，位于 /etc/mosdns/rule/ 目录。请在 config_custom.yaml 中确认其用途后编辑；修改后需重启 MosDNS 生效。'));
+	return red(_('This file is referenced by the MosDNS configuration and resides in /etc/mosdns/rule/. Check its usage in config_custom.yaml before editing; restart MosDNS for changes to take effect.'));
 }
 
 // 弹出「规则文件显示管理」对话框: 表格化逐行配置显示开关/Tab 名称/顺序。
@@ -190,15 +190,15 @@ function showVisibilityDialog() {
 			});
 
 			// 上/下图标按钮
-			var up = E('button', { 'class': 'rv-move-btn', type: 'button', title: _('上移') }, '▲');
+			var up = E('button', { 'class': 'rv-move-btn', type: 'button', title: _('Move Up') }, '▲');
 			up.disabled = (idx === 0);
 			up.addEventListener('click', function () { moveRow(idx, -1); });
-			var down = E('button', { 'class': 'rv-move-btn', type: 'button', title: _('下移') }, '▼');
+			var down = E('button', { 'class': 'rv-move-btn', type: 'button', title: _('Move Down') }, '▼');
 			down.disabled = (idx === rows.length - 1);
 			down.addEventListener('click', function () { moveRow(idx, 1); });
 
 			// 第一列: 拖动手柄。行本身默认不可拖，只有按住该按钮才临时开启拖动。
-			var handle = E('button', { 'class': 'rv-drag-handle', type: 'button', title: _('按住拖动排序') }, '⠿');
+			var handle = E('button', { 'class': 'rv-drag-handle', type: 'button', title: _('Hold and drag to reorder') }, '⠿');
 			handle.addEventListener('mousedown', function () { tr.draggable = true; });
 			handle.addEventListener('mouseup', function () { tr.draggable = false; });
 
@@ -253,12 +253,12 @@ function showVisibilityDialog() {
 
 	var table = E('table', { 'class': 'rv-table' }, [
 		E('thead', {}, E('tr', {}, [
-			E('th', { style: 'text-align:center' }, _('拖动')),
-			E('th', {}, _('显示')),
-			E('th', {}, _('Tab名称')),
-			E('th', { style: 'text-align:center' }, _('文件名')),
-			E('th', { style: 'text-align:center' }, _('规则数')),
-			E('th', { style: 'text-align:center' }, _('排序'))
+			E('th', { style: 'text-align:center' }, _('Drag')),
+			E('th', {}, _('Show')),
+			E('th', {}, _('Tab Name')),
+			E('th', { style: 'text-align:center' }, _('File Name')),
+			E('th', { style: 'text-align:center' }, _('Rule Count')),
+			E('th', { style: 'text-align:center' }, _('Sort'))
 		])),
 		tbody
 	]);
@@ -267,7 +267,7 @@ function showVisibilityDialog() {
 	var okBtn = E('button', {
 		'class': 'btn cbi-button cbi-button-action',
 		style: 'background:#28a745 none !important;color:#fff !important;border-color:#28a745 !important'
-	}, _('确认'));
+	}, _('Confirm'));
 	okBtn.addEventListener('click', function () {
 		// 收集当前 rows 顺序: 名称留空则用去后缀文件名, 与输入框显示一致。
 		var tabs = rows.map(function (r) {
@@ -307,7 +307,7 @@ function showVisibilityDialog() {
 		'click': function () { ui.hideModal(); }
 	}, _('Cancel'));
 
-	ui.showModal(_('规则文件显示管理'), [
+	ui.showModal(_('Rule File Display Management'), [
 		E('style', {}, [
 			'.modal.rv-dialog{max-width:1080px !important}',
 			'.rv-table{width:100%;border-collapse:collapse}',
@@ -327,7 +327,7 @@ function showVisibilityDialog() {
 		].join('\n')),
 		E('div', { 'class': 'cbi-section' }, [
 			E('div', { 'class': 'cbi-section-descr' },
-				_('勾选要显示的规则文件；可自定义 Tab 名称、拖动或用上下图标调整顺序（顺序即 Tab 从左到右）。')),
+				_('Select the rule files to display. You can customize tab names and reorder by dragging or using the up/down icons (order is left to right).')),
 			E('div', { style: 'max-height:55vh;overflow:auto;margin:8px 0' }, table),
 			E('div', { 'class': 'button-row', style: 'display:flex;justify-content:flex-end;gap:8px;margin-top:12px' }, [ cancelBtn, okBtn ])
 		])
@@ -340,7 +340,7 @@ function buildVisibilityButton() {
 		'class': 'cbi-button cbi-button-action mosdns-visibility-btn',
 		style: 'padding:0.25rem 0.7rem;line-height:1.4;white-space:nowrap',
 		'click': function () { showVisibilityDialog(); }
-	}, _('规则文件显示管理'));
+	}, _('Rule File Display Management'));
 }
 
 // 页面根容器引用, 供显示设置保存后局部重建使用(避免整页 reload)。
@@ -379,17 +379,17 @@ function saveCurrentTab(btn) {
 		}
 	}
 	if (!pane) {
-		ui.addTimeLimitedNotification(null, E('p', _('未找到当前编辑的标签页')), 5000, 'error');
+		ui.addTimeLimitedNotification(null, E('p', _('Current editing tab not found')), 5000, 'error');
 		return;
 	}
 	var tabName = pane.getAttribute('data-tab');
 	var rule = ruleByName[tabName];
 	if (!rule) {
-		ui.addTimeLimitedNotification(null, E('p', _('未找到对应的规则文件')), 5000, 'error');
+		ui.addTimeLimitedNotification(null, E('p', _('Corresponding rule file not found')), 5000, 'error');
 		return;
 	}
 	if (rule.learnDates) {
-		ui.addTimeLimitedNotification(null, E('p', _('自动学习表为只读，无法保存')), 5000, 'info');
+		ui.addTimeLimitedNotification(null, E('p', _('Auto-learned tables are read-only and cannot be saved')), 5000, 'info');
 		return;
 	}
 	var ta = pane.querySelector('textarea');
@@ -402,7 +402,7 @@ function saveCurrentTab(btn) {
 		disk = (disk == null) ? '' : String(disk).trim();
 		if (disk === formvalue) {
 			btn.disabled = false;
-			ui.addTimeLimitedNotification(null, E('p', _('内容未变化，无需保存')), 3000, 'info');
+			ui.addTimeLimitedNotification(null, E('p', _('Content unchanged, nothing to save')), 3000, 'info');
 			return;
 		}
 		var content = (formvalue && formvalue.trim())
@@ -410,7 +410,7 @@ function saveCurrentTab(btn) {
 			: '';
 		return uploadContent(rule.file, content).then(function () {
 			btn.disabled = false;
-			ui.addTimeLimitedNotification(null, E('p', _('已保存当前内容: %s').format(tabName)), 4000, 'info');
+			ui.addTimeLimitedNotification(null, E('p', _('Saved current content: %s').format(tabName)), 4000, 'info');
 		});
 	}).catch(function (e) {
 		btn.disabled = false;
@@ -424,7 +424,7 @@ function buildRulesPage() {
 	var m = new form.Map(
 		'mosdns',
 		_('Rule Settings'),
-		_('可通过管理页对规则文件进行排序展示/隐藏')
+		_('Use the management dialog to reorder, show, or hide rule files')
 	);
 
 	// 匿名 TypedSection: 借用 UCI section 容器, 实际编辑的是规则文件。
@@ -514,10 +514,10 @@ function buildRulesPage() {
 
 	// 全部文件都隐藏时, 给一个说明 tab, 避免空的 TabSection 无内容可点。
 	if (visibleFiles.length === 0) {
-		s.tab('_none', _('无显示的规则文件'));
+		s.tab('_none', _('No rule files to display'));
 		var hint = s.taboption('_none', form.DummyValue, '_none_hint');
 		hint.cfgvalue = function () {
-			return _('请点击标题右侧的「规则文件显示管理」按钮，在弹窗中勾选要显示的规则文件。');
+			return _('Click the "Rule File Display Management" button to the right of the title and select the rule files to display.');
 		};
 	}
 
@@ -527,13 +527,13 @@ function buildRulesPage() {
 		'class': 'cbi-button cbi-button-apply',
 		style: 'background:#28a745;border-color:#28a745;color:#fff',
 		'click': function (ev) { return saveCurrentTab(ev.target); }
-	}, _('保存当前内容'));
+	}, _('Save Current Content'));
 	var saveBar = E('div', {
 		'class': 'cbi-section mosdns-save-bar',
 		style: 'padding:2px 0 8px;text-align:right'
 	}, [
 		E('span', { style: 'margin-right:8px;color:#888;font-size:12px;vertical-align:middle' },
-			_('仅保存当前编辑页的内容')),
+			_('Save only the content of the current editing tab')),
 		saveBtn
 	]);
 

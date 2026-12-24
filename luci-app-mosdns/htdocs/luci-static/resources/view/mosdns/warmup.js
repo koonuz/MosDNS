@@ -65,7 +65,7 @@ function fmtTime(sec) {
 function readPositiveInt(input, label) {
 	let v = String(input.value == null ? '' : input.value).trim();
 	if (!/^[1-9][0-9]*$/.test(v))
-		throw new Error(_('%s 必须为大于 0 的整数').format(label));
+		throw new Error(_('%s must be an integer greater than 0').format(label));
 	return Number(v);
 }
 
@@ -89,11 +89,11 @@ function renderStatus(st) {
 	// 非运行态（含刚完成）统一显示「空闲」，只有出错才提示「错误」；
 	// 完成/开始时间另行显示，所以这里不再强调「已完成」。
 	let phaseText = (!running && phase !== 'error')
-		? _('空闲')
+		? _('Idle')
 		: ({
-			init: _('初始化中'), flush: _('正在清空缓存'),
-			requery: _('正在重新查询域名'), dump: _('正在保存缓存'),
-			error: _('错误'), idle: _('空闲'), running: _('运行中')
+			init: _('Initializing'), flush: _('Clearing cache'),
+			requery: _('Re-querying domains'), dump: _('Saving cache'),
+			error: _('Error'), idle: _('Idle'), running: _('Running')
 		}[phase] || phase);
 
 	let done = Number(state.done) || 0;
@@ -106,7 +106,7 @@ function renderStatus(st) {
 	let lastDoneText = '-';
 	if (finished > 0) {
 		let elapsed = finished > started ? (finished - started) : 0;
-		lastDoneText = '%s（%s）'.format(fmtTime(finished), _('本次耗时 %d 秒').format(elapsed));
+		lastDoneText = '%s（%s）'.format(fmtTime(finished), _('Took %d seconds').format(elapsed));
 	}
 
 	let statusBadgeClass = 'badge-teal';
@@ -116,15 +116,15 @@ function renderStatus(st) {
 		statusBadgeClass = 'badge-primary';
 
 	let table = E('table', { 'class': 'table' }, [
-		E('tr', {}, [E('td', { 'width': '35%' }, _('当前状态')), E('td', {}, E('span', { 'class': 'mosdns-badge ' + statusBadgeClass }, phaseText))]),
-		E('tr', {}, [E('td', {}, _('进度')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
-		E('tr', {}, [E('td', {}, _('最近完成时间')), E('td', {}, lastDoneText)]),
-		E('tr', {}, [E('td', {}, _('下次运行时间')), E('td', {}, fmtTime(state.next_run))])
+		E('tr', {}, [E('td', { 'width': '35%' }, _('Current Status')), E('td', {}, E('span', { 'class': 'mosdns-badge ' + statusBadgeClass }, phaseText))]),
+		E('tr', {}, [E('td', {}, _('Progress')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
+		E('tr', {}, [E('td', {}, _('Last Completed')), E('td', {}, lastDoneText)]),
+		E('tr', {}, [E('td', {}, _('Next Run Time')), E('td', {}, fmtTime(state.next_run))])
 	]);
 	if (state.error)
-		table.appendChild(E('tr', {}, [E('td', {}, _('错误')), E('td', { 'style': 'color:red' }, state.error)]));
+		table.appendChild(E('tr', {}, [E('td', {}, _('Error')), E('td', { 'style': 'color:red' }, state.error)]));
 
-	let btnStart = E('button', { 'class': 'btn cbi-button-action', 'click': confirmAndStart }, _('立即预热'));
+	let btnStart = E('button', { 'class': 'btn cbi-button-action', 'click': confirmAndStart }, _('Prewarm Now'));
 	let actions = E('div', { 'style': 'margin-top:10px;display:flex;gap:8px' });
 	actions.appendChild(btnStart);
 	if (running)
@@ -133,10 +133,10 @@ function renderStatus(st) {
 			'click': function () {
 				return callWarmupCancel().then(refreshStatus);
 			}
-		}, _('取消')));
+		}, _('Cancel')));
 
 	nodeStatus.innerHTML = '';
-	nodeStatus.appendChild(E('h3', {}, _('运行状态')));
+	nodeStatus.appendChild(E('h3', {}, _('Running Status')));
 	nodeStatus.appendChild(table);
 	nodeStatus.appendChild(actions);
 }
@@ -148,10 +148,10 @@ function refreshStatus() {
 }
 
 function confirmAndStart() {
-	ui.showModal(_('开始预热缓存'), [
-		E('p', {}, _('此操作会清空所有 DNS 缓存，并重新查询符合条件的活跃域名以重建缓存。执行期间 DNS 解析可能短暂变慢。点击「确认」将立即执行缓存预热操作。')),
+	ui.showModal(_('Prewarming cache'), [
+		E('p', {}, _('This clears all DNS caches and re-queries eligible active domains to rebuild the cache. DNS resolution may be briefly slower during the operation. Click "Confirm" to start prewarming now.')),
 		E('div', { 'class': 'right', 'style': 'margin-top:16px' }, [
-			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('取消')),
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
 			' ',
 			E('button', {
 				'class': 'btn cbi-button-positive important',
@@ -159,13 +159,13 @@ function confirmAndStart() {
 					ui.hideModal();
 					callWarmupStart().then(function (res) {
 						if (!res || !res.success)
-							ui.addTimeLimitedNotification(null, E('p', _('启动失败：%s').format((res && res.error) || _('未知错误'))), 5000, 'error');
+							ui.addTimeLimitedNotification(null, E('p', _('Failed to start: %s').format((res && res.error) || _('Unknown error'))), 5000, 'error');
 						else
-							ui.addTimeLimitedNotification(null, E('p', _('预热已启动：选中 %d 个域名。').format(res.total || 0)), 5000, 'success');
+							ui.addTimeLimitedNotification(null, E('p', _('Prewarm started: %d domains selected.').format(res.total || 0)), 5000, 'success');
 						return refreshStatus();
 					});
 				}
-			}, _('确认'))
+			}, _('Confirm'))
 		])
 	]);
 }
@@ -213,23 +213,23 @@ return view.extend({
 		let qpsInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.qps) });
 
 		let section = E('div', { 'class': 'cbi-section mosdns-warmup-card' }, [
-			E('h3', {}, _('预热设置')),
+			E('h3', {}, _('Prewarm Settings')),
 			// 勾选框行：主题 .cbi-value 是 baseline 对齐 + 标题 padding-top:6px，会让 14px 的勾选框偏高；
 			// 本行改用垂直居中对齐，标签去掉 padding-top，使「定时缓存预热」与勾选框在同一水平线。
 			E('div', { 'class': 'cbi-value', 'style': 'align-items:center' }, [
-				E('label', { 'class': 'cbi-value-title', 'style': 'padding-top:0' }, _('定时缓存预热')),
+				E('label', { 'class': 'cbi-value-title', 'style': 'padding-top:0' }, _('Scheduled Cache Prewarm')),
 				E('div', { 'class': 'cbi-value-field', 'style': 'display:flex;align-items:center' }, enabledInput)
 			]),
-			settingRow(_('域名最近活跃期（天）'),
-				_('筛选最近多少天内查询过的有效活跃域名'), daysInput),
-			settingRow(_('域名至少累计查询数'),
-				_('筛选大于等于此累计查询数值的域名'), minInput),
-			settingRow(_('首次预热执行时间'),
-				_('绝对起始时间，后续间隔预热任务以此为基准'), startInput),
-			settingRow(_('缓存预热间隔（分钟）'),
-				_('启用时必须大于 0，首次执行后每 N 分钟预热一次缓存'), intervalInput),
-			settingRow(_('域名查询速率（QPS）'),
-				_('每秒重新进行查询的域名数，瞬时 QPS 过高可能会触发上游 DNS 限流'), qpsInput)
+			settingRow(_('Domain Activity Period (days)'),
+				_('Filter active domains queried within the last N days'), daysInput),
+			settingRow(_('Minimum Cumulative Queries'),
+				_('Filter domains with at least this many cumulative queries'), minInput),
+			settingRow(_('First Prewarm Time'),
+				_('Absolute start time used as the baseline for subsequent interval prewarm tasks'), startInput),
+			settingRow(_('Cache Prewarm Interval (minutes)'),
+				_('Must be greater than 0 when enabled; after the first run, the cache is prewarmed every N minutes'), intervalInput),
+			settingRow(_('Domain Query Rate (QPS)'),
+				_('Number of domains re-queried per second; an excessively high QPS may trigger upstream DNS rate limiting'), qpsInput)
 		]);
 
 		let btnSave = E('button', {
@@ -240,11 +240,11 @@ return view.extend({
 					payload = {
 						set: 1,
 						enabled: !!enabledInput.checked,
-						days: readPositiveInt(daysInput, _('域名最近活跃期（天）')),
-						min_count: readPositiveInt(minInput, _('域名至少累计查询数')),
+						days: readPositiveInt(daysInput, _('Domain Activity Period (days)')),
+						min_count: readPositiveInt(minInput, _('Minimum Cumulative Queries')),
 						start_datetime: normalizeDatetime(startInput.value),
-						interval_minutes: readPositiveInt(intervalInput, _('缓存预热间隔（分钟）')),
-						qps: readPositiveInt(qpsInput, _('域名查询速率（QPS）'))
+						interval_minutes: readPositiveInt(intervalInput, _('Cache Prewarm Interval (minutes)')),
+						qps: readPositiveInt(qpsInput, _('Domain Query Rate (QPS)'))
 					};
 				} catch (err) {
 					ui.addTimeLimitedNotification(null, E('p', err.message), 5000, 'error');
@@ -252,12 +252,12 @@ return view.extend({
 				}
 				return callWarmupConfig(payload).then(function (res) {
 					if (!res || !res.success)
-						ui.addTimeLimitedNotification(null, E('p', _('保存失败：%s').format((res && res.error) || _('未知错误'))), 5000, 'error');
+						ui.addTimeLimitedNotification(null, E('p', _('Save failed: %s').format((res && res.error) || _('Unknown error'))), 5000, 'error');
 					else
-						ui.addTimeLimitedNotification(null, E('p', _('设置已保存。')), 5000, 'success');
+						ui.addTimeLimitedNotification(null, E('p', _('Settings saved.')), 5000, 'success');
 				});
 			}
-		}, _('保存设置'));
+		}, _('Save Settings'));
 		section.appendChild(E('div', { 'style': 'margin:10px 0 0' }, btnSave));
 
 		let statusSection = E('div', { 'class': 'cbi-section mosdns-warmup-card' });
@@ -268,9 +268,9 @@ return view.extend({
 		pollHandle = poll.add(refreshStatus, 3);
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, _('缓存预热')),
+			E('h2', {}, _('Cache Prewarm')),
 			E('p', { 'class': 'cbi-value-help' },
-				_('通过重新查询近期活跃的域名重建 DNS 缓存，支持手动执行与定时执行。')),
+				_('Rebuild the DNS cache by re-querying recently active domains; supports manual and scheduled runs.')),
 			statusSection,
 			section
 		]);

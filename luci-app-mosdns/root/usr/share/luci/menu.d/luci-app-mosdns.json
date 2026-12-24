@@ -6,12 +6,16 @@
 			"type": "firstchild"
 		},
 		"depends": {
-			"acl": [ "luci-app-mosdns" ],
-			"uci": { "mosdns": true }
+			"acl": [
+				"luci-app-mosdns"
+			],
+			"uci": {
+				"mosdns": true
+			}
 		}
 	},
 	"admin/services/mosdns/basic": {
-		"title": "基本设置",
+		"title": "Basic Setting",
 		"order": 10,
 		"action": {
 			"type": "view",
@@ -19,7 +23,7 @@
 		}
 	},
 	"admin/services/mosdns/core": {
-		"title": "内核管理",
+		"title": "Core Management",
 		"order": 20,
 		"action": {
 			"type": "view",
@@ -27,7 +31,7 @@
 		}
 	},
 	"admin/services/mosdns/rules": {
-		"title": "规则列表",
+		"title": "Rules",
 		"order": 30,
 		"action": {
 			"type": "view",
@@ -35,7 +39,7 @@
 		}
 	},
 	"admin/services/mosdns/subscriptions": {
-		"title": "订阅管理",
+		"title": "Subscription Management",
 		"order": 40,
 		"action": {
 			"type": "view",
@@ -43,7 +47,7 @@
 		}
 	},
 	"admin/services/mosdns/statistics": {
-		"title": "数据统计",
+		"title": "Data Statistics",
 		"order": 50,
 		"action": {
 			"type": "view",
@@ -51,7 +55,7 @@
 		}
 	},
 	"admin/services/mosdns/autolearn": {
-		"title": "域名学习",
+		"title": "Domain Learning",
 		"order": 55,
 		"action": {
 			"type": "view",
@@ -59,7 +63,7 @@
 		}
 	},
 	"admin/services/mosdns/warmup": {
-		"title": "缓存预热",
+		"title": "Cache Prewarm",
 		"order": 60,
 		"action": {
 			"type": "view",
@@ -67,7 +71,7 @@
 		}
 	},
 	"admin/services/mosdns/logs": {
-		"title": "日志",
+		"title": "Logs",
 		"order": 70,
 		"action": {
 			"type": "view",

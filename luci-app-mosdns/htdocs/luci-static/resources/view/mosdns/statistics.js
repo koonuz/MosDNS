@@ -676,37 +676,37 @@ const renderCacheStats = cacheStats => {
 			.then(res => {
 				if (btn) btn.disabled = false;
 				if (!res || res.success === false) {
-					notifyCacheResult(_('刷新缓存失败: %s').format((res && res.error) || _('未知错误')), 'error');
+					notifyCacheResult(_('Failed to flush cache: %s').format((res && res.error) || _('Unknown error')), 'error');
 					return;
 				}
-				notifyCacheResult(_('缓存已刷新: %s').format(label));
+				notifyCacheResult(_('Cache flushed: %s').format(label));
 				lastCacheJson = '';
 				pollScheduler();
 			})
 			.catch(e => {
 				if (btn) btn.disabled = false;
-				notifyCacheResult(_('刷新缓存失败: %s').format(e.message), 'error');
+				notifyCacheResult(_('Failed to flush cache: %s').format(e.message), 'error');
 			});
 	};
 
 	const confirmFlushCache = (btn, tag, label) => {
 		const message = tag
-			? _('确认刷新缓存「%s」？该缓存的条目会被清空，累计统计不会重置。').format(label)
-			: _('确认刷新全部缓存？所有缓存的条目会被清空，累计统计不会重置。');
-		ui.showModal(_('刷新缓存'), [
+			? _('Flush cache "%s"? Its cached entries will be cleared, but cumulative statistics will not be reset.').format(label)
+			: _('Flush all caches? All cached entries will be cleared, but cumulative statistics will not be reset.');
+		ui.showModal(_('Flush Cache'), [
 			E('p', {}, message),
 			E('div', { class: 'right', style: 'margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;' }, [
 				E('button', {
 					class: 'btn cbi-button cbi-button-neutral',
 					click: ui.hideModal
-				}, _('取消')),
+				}, _('Cancel')),
 				E('button', {
 					class: 'btn cbi-button cbi-button-apply mosdns-confirm-flush',
 					click: () => {
 						ui.hideModal();
 						flushCache(btn, tag, label);
 					}
-				}, _('确认'))
+				}, _('Confirm'))
 			])
 		]);
 	};
@@ -719,7 +719,7 @@ const renderCacheStats = cacheStats => {
 		const entries = Math.max(0, Number(cache.cache_size) || 0);
 		const nameClass = isTotal ? 'mosdns-badge badge-teal' : 'mosdns-badge badge-primary';
 
-		const flushLabel = _('刷新缓存');
+		const flushLabel = _('Flush Cache');
 		const flushTag = isTotal ? null : (cache.tag || '');
 
 		return E('tr', isTotal ? { class: 'cache-total-row' } : {}, [
@@ -1478,7 +1478,7 @@ return view.extend({
 								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 							}
 						}
-					}, _('确认'))
+					}, _('Confirm'))
 				])
 			]);
 		});
@@ -1498,18 +1498,18 @@ return view.extend({
 		// 标题行右侧：清空数据统计（二次确认后调用后端 clear_stats）
 		const clearStatsBtn = E('button', {
 			class: 'btn cbi-button mosdns-confirm-danger'
-		}, _('清空数据统计'));
+		}, _('Clear Statistics'));
 
 		clearStatsBtn.addEventListener('click', () => {
-			ui.showModal(_('清空数据统计'), [
-				E('p', {}, _('确定要清空全部数据统计吗？')),
+			ui.showModal(_('Clear Statistics'), [
+				E('p', {}, _('Are you sure you want to clear all statistics?')),
 				E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
-					_('该操作会清零累计查询计数、延迟、QPS、热门排行榜、历史趋势和实时查询日志，不可撤销。若 stats_api 已启用落盘，持久化文件会被同步清空。')),
+					_('This resets cumulative query counts, latency, QPS, top rankings, historical trends, and real-time query logs. This cannot be undone. If stats_api persistence is enabled, the stored file will also be cleared.')),
 				E('div', { class: 'right', style: 'margin-top:1rem;' }, [
 					E('button', {
 						class: 'btn cbi-button cbi-button-neutral',
 						click: ui.hideModal
-					}, _('取消')),
+					}, _('Cancel')),
 					' ',
 					E('button', {
 						class: 'btn cbi-button mosdns-confirm-danger',
@@ -1518,7 +1518,7 @@ return view.extend({
 							try {
 								const res = await callClearStats();
 								if (res && res.success) {
-									ui.addTimeLimitedNotification(null, E('p', res.message || _('统计数据已清空。')), 5000, 'info');
+									ui.addTimeLimitedNotification(null, E('p', res.message || _('Statistics cleared.')), 5000, 'info');
 									pageIdx = 0;
 									lastLogsTotal = null;
 									lastLogsJson = '';
@@ -1526,13 +1526,13 @@ return view.extend({
 									await pollScheduler();
 									await refreshLogs();
 								} else {
-									ui.addTimeLimitedNotification(null, E('p', [_('清空数据统计失败：'), (res && res.error) || _('未知错误')]), 5000, 'error');
+									ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear statistics:'), (res && res.error) || _('Unknown error')]), 5000, 'error');
 								}
 							} catch (e) {
 								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
 							}
 						}
-					}, _('确认'))
+					}, _('Confirm'))
 				])
 			]);
 		});

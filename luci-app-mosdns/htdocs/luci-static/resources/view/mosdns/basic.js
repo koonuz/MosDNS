@@ -44,7 +44,7 @@ function renderStatus(isRunning) {
 function updateStatus(element, isRunning) {
 	if (element) {
 		element.style.color = isRunning ? 'green' : 'red';
-		element.value = isRunning ? _('运行中') : _('未运行');
+		element.value = isRunning ? _('Running') : _('Not Running');
 	}
 	return element;
 }
@@ -59,11 +59,11 @@ function serviceAction(btn, cmd, label) {
 		.exec('/etc/init.d/mosdns', [cmd])
 		.then(() => {
 			if (btn) btn.disabled = false;
-			notify(_('mosdns 已%s,新配置已生效').format(label));
+			notify(_('MosDNS is %s; the new configuration has taken effect').format(label));
 		})
 		.catch(e => {
 			if (btn) btn.disabled = false;
-			notify(_('操作失败: %s').format(e.message), 'error');
+			notify(_('Operation failed: %s').format(e.message), 'error');
 		});
 }
 // 刷新缓存: 调后端 flush_cache(经 mosdns API 清空 cache 插件), 不动进程
@@ -73,14 +73,14 @@ function doFlushCache(btn) {
 		.then(res => {
 			if (btn) btn.disabled = false;
 			if (res && res.success === false) {
-				notify(res.error || _('刷新缓存失败'), 'error');
+				notify(res.error || _('Failed to flush cache'), 'error');
 				return;
 			}
-			notify(_('缓存已刷新'));
+			notify(_('Cache flushed'));
 		})
 		.catch(e => {
 			if (btn) btn.disabled = false;
-			notify(_('刷新缓存失败: %s').format(e.message), 'error');
+			notify(_('Failed to flush cache: %s').format(e.message), 'error');
 		});
 }
 // 跳转: 在 LuCI 内部导航到指定视图(生成含 scriptname 的完整 URL, 兼容非根路径部署)
@@ -138,11 +138,11 @@ async function loadCodeMirrorResources() {
 					// 指示器不会自动清零；按后端最新暂存区重新渲染，避免残留旧提示，
 					// 也不会误清其他页面尚未应用的变更。
 					ui.changes.renderChangeIndicator(res && res.changes ? res.changes : {});
-					notify(_('mosdns 配置已保存并生效'));
+					notify(_('MosDNS configuration saved and applied'));
 					return true;
 				})
 				.catch(e => {
-					notify(_('保存并应用失败: %s').format(e.message), 'error');
+					notify(_('Save & Apply failed: %s').format(e.message), 'error');
 					return false;
 				});
 		},
@@ -174,20 +174,20 @@ async function loadCodeMirrorResources() {
 			const styleEl = E('style', { id: 'mosdns_status_center' }, '#cbi-mosdns-status .cbi-section-table th, #cbi-mosdns-status .cbi-section-table td, #cbi-mosdns-status .cbi-section-table input { text-align: center; }');
 			document.head.appendChild(styleEl);
 		}
-		s = m.section(form.TableSection, 'status', _('状态'));
+		s = m.section(form.TableSection, 'status', _('Status'));
 		s.anonymous = true;
 
-		o = s.option(form.Value, '_app_version', _('插件版本'));
+		o = s.option(form.Value, '_app_version', _('Package Version'));
 		o.readonly = true;
 		o.load = () => pluginVersion;
 		o.write = () => {};
 
-		o = s.option(form.Value, '_core_version', _('核心版本'));
+		o = s.option(form.Value, '_core_version', _('Core Version'));
 		o.readonly = true;
 		o.load = () => version || '-';
 		o.write = () => {};
 
-		o = s.option(form.DummyValue, '_core_status', _('核心状态'));
+		o = s.option(form.DummyValue, '_core_status', _('Core Status'));
 		o.cfgvalue = () => renderStatus(running);
 		// 运行状态轮询: 原地更新 input, 不重建表格
 		poll.add(() =>
@@ -196,28 +196,28 @@ async function loadCodeMirrorResources() {
 
 		o = s.option(form.Button, '_flush_cache');
 		o.inputstyle = 'action';
-		o.inputtitle = _('刷新缓存');
+		o.inputtitle = _('Flush Cache');
 		o.onclick = ev => doFlushCache(ev && ev.currentTarget);
 
 		o = s.option(form.Button, '_restart');
 		o.inputstyle = 'negative';
-		o.inputtitle = _('重启服务');
-		o.onclick = ev => serviceAction(ev && ev.currentTarget, 'restart', _('重启'));
+		o.inputtitle = _('Restart Service');
+		o.onclick = ev => serviceAction(ev && ev.currentTarget, 'restart', _('Restart'));
 
 		o = s.option(form.Button, '_core_manager');
 		o.inputstyle = 'positive';
-		o.inputtitle = _('内核管理');
+		o.inputtitle = _('Core Management');
 		o.onclick = () => gotoView('core');
 
 		o = s.option(form.Button, '_data_panel');
-		o.inputtitle = _('数据面板');
+		o.inputtitle = _('Dashboard');
 		o.onclick = () => gotoView('statistics');
 
 		loadCodeMirrorResources();
 
 		// ===== 插件配置区: 保留原有全部配置项, 具名绑定 config section =====
 		s = m.section(form.NamedSection, 'config', 'mosdns');
-		s.title = _('插件配置');
+		s.title = _('Package Configuration');
 		// 总开关, 对应 UCI 的 mosdns.config.enabled
 		// 用 _('Enable') 而非 _('Enabled'): 前端字典里 Enabled 被 base 语言包译成「已启用」,
 		// 覆盖了 mosdns 自己的「启用」; Enable 的译文才是「启用」。

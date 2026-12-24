@@ -60,8 +60,8 @@ function humanSize(bytes) {
 
 // 统一的错误结果判定: 后端返回 { success:false, error } 或 { error }
 function checkResult(res) {
-	if (!res || res.error) throw new Error((res && res.error) || '后端无响应');
-	if (res.success === false) throw new Error(res.error || '操作失败');
+	if (!res || res.error) throw new Error((res && res.error) || _('Backend did not respond'));
+	if (res.success === false) throw new Error(res.error || _('Operation failed'));
 	return res;
 }
 
@@ -142,17 +142,17 @@ return view.extend({
 		};
 
 		const defs = [
-			['_version', _('内核版本'), info.version || '-'],
-			['_arch', _('系统架构'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
-			['_size', _('内核大小'), humanSize(info.size)],
-			['_installed', _('已安装'), info.installed ? _('是') : _('否'), !!info.installed],
-			['_running', _('运行状态'), info.running ? _('运行中') : _('未运行'), !!info.running],
-			['_backup', _('内核备份'), info.backup ? _('有') : _('无'), !!info.backup],
-			['_space', _('临时空间'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
+			['_version', _('Core Binary Version'), info.version || '-'],
+			['_arch', _('System Architecture'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
+			['_size', _('Core Size'), humanSize(info.size)],
+			['_installed', _('Installed'), info.installed ? _('Yes') : _('No'), !!info.installed],
+			['_running', _('Running Status'), info.running ? _('Running') : _('Not Running'), !!info.running],
+			['_backup', _('Core Backup'), info.backup ? _('Available') : _('Not available'), !!info.backup],
+			['_space', _('Temporary Space'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
 		];
 
 		const statusSection = E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, _('概况')),
+			E('h3', {}, _('Overview')),
 			E('div', { 'class': 'cbi-tblsection', 'style': 'overflow-x:auto' },
 				E('table', { 'class': 'table cbi-section-table' }, [
 					E('thead', { 'class': 'thead cbi-section-thead' },
@@ -184,9 +184,9 @@ return view.extend({
 				'_version': c.version || '-',
 				'_arch': (c.arch || '-') + (c.machine ? ' / ' + c.machine : ''),
 				'_size': humanSize(c.size),
-				'_installed': c.installed ? _('是') : _('否'),
-				'_running': c.running ? _('运行中') : _('未运行'),
-				'_backup': c.backup ? _('有') : _('无'),
+				'_installed': c.installed ? _('Yes') : _('No'),
+				'_running': c.running ? _('Running') : _('Not Running'),
+				'_backup': c.backup ? _('Available') : _('Not available'),
 				'_space': c.tmp_free_kb ? humanSize(c.tmp_free_kb * 1024) : '-'
 			};
 			const okFlags = {
@@ -244,7 +244,7 @@ return view.extend({
 					'class': cancelClass ? 'cbi-button ' + cancelClass : 'cbi-button',
 					'style': cancelStyle,
 					'click': ui.hideModal
-				}, _('取消')),
+				}, _('Cancel')),
 				' ',
 				E('button', {
 					'class': 'cbi-button ' + (okClass || 'cbi-button-positive') +
@@ -257,22 +257,22 @@ return view.extend({
 
 		// 操作结果弹窗: 确认后弹出, 显示后端逐步输出的安装日志(黑底终端风格),
 		// 执行期间「关闭」禁用, 完成后放开。参考 Oxidns 的内核操作结果窗口。
-		const modalStatusEl = E('p', { 'class': 'cbi-modal-descr' }, _('正在安装内核, 请稍候...'));
+		const modalStatusEl = E('p', { 'class': 'cbi-modal-descr' }, _('Installing core, please wait...'));
 		const modalLogEl = E('pre', {
 			'style': 'background:#1e1e28;color:#ddd;padding:10px;border-radius:6px;' +
 				'max-height:50vh;overflow:auto;white-space:pre-wrap;word-break:break-word;' +
 				'font-family:monospace;font-size:12px;line-height:1.5;min-height:120px;margin:8px 0'
-		}, _('正在执行内核操作...'));
-		const modalCloseBtn = E('button', { 'class': 'cbi-button' }, _('关闭'));
+		}, _('Performing core operation...'));
+		const modalCloseBtn = E('button', { 'class': 'cbi-button' }, _('Close'));
 		modalCloseBtn.onclick = () => ui.hideModal();
 		const showOpModal = (busyText) => {
 			// 上传/升级沿用「正在安装内核」; 删除等通用操作传入中性文案。
-			modalStatusEl.textContent = busyText || _('正在安装内核, 请稍候...');
-			modalLogEl.textContent = _('正在执行内核操作...');
+			modalStatusEl.textContent = busyText || _('Installing core, please wait...');
+			modalLogEl.textContent = _('Performing core operation...');
 			modalCloseBtn.disabled = true;
-			ui.showModal(_('内核操作'), [
+			ui.showModal(_('Core Operations'), [
 				modalStatusEl,
-				E('h4', {}, _('命令输出')),
+				E('h4', {}, _('Command Output')),
 				modalLogEl,
 				E('div', { 'class': 'right', 'style': 'margin-top:14px' }, [modalCloseBtn])
 			]);
@@ -283,17 +283,17 @@ return view.extend({
 			'type': 'text',
 			'class': 'cbi-input-text',
 			'style': 'width:100%',
-			'placeholder': 'https://.../mosdns-mipsel_24kc 或 .apk / .tar.gz'
+			'placeholder': _('https://.../mosdns-mipsel_24kc or .apk / .tar.gz')
 		});
 		const doUpgrade = () => {
 			const url = (upgIn.value || '').trim();
 			if (!/^https?:\/\//.test(url)) {
-				notify(_('请填写有效的 http(s) 下载地址'), 'error');
+				notify(_('Please enter a valid http(s) download URL'), 'error');
 				return;
 			}
 			ui.hideModal();
 			upgBtn.disabled = true;
-			showOpModal(_('正在下载内核...'));
+			showOpModal(_('Downloading core...'));
 			// 后端只做「建锁 + 拉起后台脚本 + 立即返回」, 下载/解包/安装都在后台跑,
 			// 日志靠下面每秒一次的轮询逐条刷出来(之前后端同步下载, 单线程 rpcd 会把
 			// 轮询请求一起堵住, 结果日志要等全部结束才一次性显示)。
@@ -303,7 +303,7 @@ return view.extend({
 					startLogPolling(modalLogEl, text => {
 						// 后端把失败原因写在日志里, 结束后按关键字判断本次操作成败
 						const failed = /失败|中止|中断|出错/.test(text || '');
-						modalStatusEl.textContent = failed ? _('内核操作失败') : _('内核操作已完成。');
+						modalStatusEl.textContent = failed ? _('Core operation failed') : _('Core operation completed.');
 						modalCloseBtn.disabled = false;
 						upgBtn.disabled = false;
 						refreshStatus();
@@ -311,15 +311,15 @@ return view.extend({
 						// 日志进入安装阶段时同步切换状态文案
 						onText: text => {
 							if (modalCloseBtn.disabled && (text || '').indexOf('开始安装内核') >= 0)
-								modalStatusEl.textContent = _('正在安装内核, 请稍候...');
+								modalStatusEl.textContent = _('Installing core, please wait...');
 						}
 					});
 				})
 				.catch(e => {
 					stopLogPolling();
 					// 地址无效/已有内核操作在跑等前置错误由 RPC 直接返回
-					const msg = (e && e.message) || _('操作失败');
-					modalStatusEl.textContent = _('内核操作失败');
+					const msg = (e && e.message) || _('Operation failed');
+					modalStatusEl.textContent = _('Core operation failed');
 					modalLogEl.textContent = msg;
 					modalCloseBtn.disabled = false;
 					upgBtn.disabled = false;
@@ -331,15 +331,15 @@ return view.extend({
 			'style': 'background:#28a745;border-color:#28a745;color:#fff',
 			'click': () => {
 				upgIn.value = '';
-				ui.showModal(_('更新内核'), [
+				ui.showModal(_('Update Core'), [
 					E('p', { 'class': 'cbi-modal-descr' },
-						_('填写 MosDNS 内核下载地址, 支持裸 ELF / apk / tar.gz，更新前自动校验架构与可执行性，失败则自动回滚。')),
+						_('Enter the MosDNS core download URL (bare ELF / apk / tar.gz). Architecture and executability are verified before updating; the previous core is restored automatically on failure.')),
 					E('div', { 'style': 'margin-top:8px' }, upgIn),
-					modalButtons(_('下载并安装'), 'cbi-button-apply', doUpgrade, null, true)
+					modalButtons(_('Download and Install'), 'cbi-button-apply', doUpgrade, null, true)
 				]);
 				upgIn.focus();
 			}
-		}, _('在线更新'));
+		}, _('Online Update'));
 
 		// --- 上传内核: 原生上传弹窗 -> 确认弹窗 -> 结果日志弹窗 ---
 		// 1) ui.uploadFile 原生弹窗把文件直传到后端临时路径;
@@ -354,9 +354,9 @@ return view.extend({
 			L.resolveDefault(callUploadCommit(true), {})
 				.then(checkResult)
 				.then(() => {
-					notify(_('上传完成, 开始校验安装'), 'info');
+					notify(_('Upload complete, starting verification and installation'), 'info');
 					startLogPolling(modalLogEl, () => {
-						modalStatusEl.textContent = _('内核操作已完成。');
+						modalStatusEl.textContent = _('Core operation completed.');
 						modalCloseBtn.disabled = false;
 						uplBtn.disabled = false;
 						refreshStatus();
@@ -364,8 +364,8 @@ return view.extend({
 				})
 				.catch(e => {
 					// 校验阶段就失败时后端不写锁也不写日志, 直接把错误显示在结果窗里
-					const msg = (e && e.message) || _('操作失败');
-					modalStatusEl.textContent = _('内核操作失败');
+					const msg = (e && e.message) || _('Operation failed');
+					modalStatusEl.textContent = _('Core operation failed');
 					modalLogEl.textContent = msg;
 					modalCloseBtn.disabled = false;
 					uplBtn.disabled = false;
@@ -378,18 +378,18 @@ return view.extend({
 			'style': 'background:#2563eb;color:#fff;border-color:#2563eb',
 			'click': () => {
 				if (typeof ui.uploadFile !== 'function') {
-					notify(_('当前 LuCI 版本不支持内置上传组件'), 'error');
+					notify(_('This LuCI version does not support the built-in upload widget'), 'error');
 					return;
 				}
 				uplBtn.disabled = true;
 				ui.uploadFile(CORE_TMP_PATH, null)
 					.then(() => {
-						ui.showModal(_('上传内核'), [
+						ui.showModal(_('Upload Core'), [
 							E('p', { 'class': 'cbi-modal-descr' },
-								_('内核文件已上传, 点击确认后开始校验并安装。')),
+								_('Core file uploaded. Click Confirm to verify and install.')),
 							E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-								_('更新前自动备份现有内核, 失败则自动回滚。')),
-							modalButtons(_('确认'), 'cbi-button-positive', doInstallUploaded, 'cbi-button-negative', true)
+								_('The current core is backed up automatically before updating; changes are rolled back on failure.')),
+							modalButtons(_('Confirm'), 'cbi-button-positive', doInstallUploaded, 'cbi-button-negative', true)
 						]);
 					})
 					.catch(e => {
@@ -397,22 +397,22 @@ return view.extend({
 						// 'Upload has been cancelled' 拒绝, 这属于正常操作, 不提示失败。
 						const msg = (e && e.message) || '';
 						if (/cancel|取消/i.test(msg)) return;
-						notify(_('上传失败: %s').format(msg), 'error');
+						notify(_('Upload failed: %s').format(msg), 'error');
 					})
 					.finally(() => { uplBtn.disabled = false; });
 			}
-		}, _('上传内核'));
+		}, _('Upload Core'));
 
 		// --- 删除 / 恢复 ---
 		// 删除是危险操作, 与在线升级/上传一致改用模态弹窗确认, 不再行内二次点击。
 		// 确认后与上传一样弹出独立结果窗, 实时显示后端记录信息。
 		const delBtn = E('button', {
 			'class': 'cbi-button cbi-button-negative mosdns-danger-btn'
-		}, _('删除内核'));
+		}, _('Delete Core'));
 		const rstBtn = E('button', {
 			'class': 'cbi-button',
 			'style': 'background:#333;color:#fff;border-color:#000'
-		}, _('恢复备份'));
+		}, _('Restore Backup'));
 		// 初始状态: 无内核禁用删除, 无备份禁用恢复; 后续 refreshStatus 重新同步
 		delBtnRef = delBtn;
 		rstBtnRef = rstBtn;
@@ -424,21 +424,21 @@ return view.extend({
 			const keep = !!delKeepCb.checked;
 			ui.hideModal();
 			delBtn.disabled = true;
-			showOpModal(_('正在执行内核操作...'));
+			showOpModal(_('Performing core operation...'));
 			L.resolveDefault(callCoreDelete(keep), {})
 				.then(checkResult)
 				.then(() => {
-					notify(_('内核已删除'), 'info');
+					notify(_('Core deleted'), 'info');
 					startLogPolling(modalLogEl, () => {
-						modalStatusEl.textContent = _('内核操作已完成。');
+						modalStatusEl.textContent = _('Core operation completed.');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
 					});
 				})
 				.catch(e => {
 					// 后端在写日志前就失败时, 直接把错误显示在结果窗里
-					const msg = (e && e.message) || _('操作失败');
-					modalStatusEl.textContent = _('内核操作失败');
+					const msg = (e && e.message) || _('Operation failed');
+					modalStatusEl.textContent = _('Core operation failed');
 					modalLogEl.textContent = msg;
 					modalCloseBtn.disabled = false;
 					refreshStatus();
@@ -446,128 +446,128 @@ return view.extend({
 		};
 		delBtn.onclick = () => {
 			delKeepCb.checked = true; // 每次打开弹窗都恢复默认勾选
-			ui.showModal(_('删除 MosDNS 内核'), [
+			ui.showModal(_('Delete MosDNS Core'), [
 				E('p', { 'class': 'cbi-modal-descr' },
-					_('将停止 MosDNS 服务并移除内核二进制 (内核路径: %s)。').format(info.bin || '/usr/bin/mosdns')),
+					_('Stop the MosDNS service and remove the core binary (path: %s).').format(info.bin || '/usr/bin/mosdns')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-					_('后续可在线升级或重新上传内核')),
+					_('You can upgrade online or re-upload the core later')),
 				E('label', { 'style': 'display:inline-flex;gap:6px;align-items:center;margin-top:12px' }, [
-					delKeepCb, _('删除前备份现有 MosDNS 内核')
+					delKeepCb, _('Back up the current MosDNS core before deleting')
 				]),
-				modalButtons(_('确认'), 'cbi-button-danger', doDelete, null, true)
+				modalButtons(_('Confirm'), 'cbi-button-danger', doDelete, null, true)
 			]);
 		};
 		// 恢复备份也要先确认, 确认后复用同一个结果窗显示执行日志。
 		const doRestore = () => {
 			ui.hideModal();
 			rstBtn.disabled = true;
-			showOpModal(_('正在执行内核操作...'));
+			showOpModal(_('Performing core operation...'));
 			L.resolveDefault(callCoreRestore(), {})
 				.then(checkResult)
 				.then(() => {
-					notify(_('开始从备份恢复内核'), 'info');
+					notify(_('Restoring core from backup'), 'info');
 					startLogPolling(modalLogEl, () => {
-						modalStatusEl.textContent = _('内核操作已完成。');
+						modalStatusEl.textContent = _('Core operation completed.');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
 					});
 				})
 				.catch(e => {
 					// 没有备份或校验失败时后端不会写锁, 直接把错误显示在结果窗里
-					const msg = (e && e.message) || _('操作失败');
-					modalStatusEl.textContent = _('内核操作失败');
+					const msg = (e && e.message) || _('Operation failed');
+					modalStatusEl.textContent = _('Core operation failed');
 					modalLogEl.textContent = msg;
 					modalCloseBtn.disabled = false;
 					refreshStatus();
 				});
 		};
 		rstBtn.onclick = () => {
-			ui.showModal(_('恢复备份'), [
+			ui.showModal(_('Restore Backup'), [
 				E('p', { 'class': 'cbi-modal-descr' },
-					_('将从 /tmp/mosdns_core_backup 恢复内核, 覆盖当前内核并重启 MosDNS 服务。')),
+					_('Restore the core from /tmp/mosdns_core_backup, overwrite the current core, and restart the MosDNS service.')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-					_('恢复期间 DNS 服务会短暂中断。')),
-				modalButtons(_('确认'), 'cbi-button-apply', doRestore, null, true)
+					_('DNS service will be briefly interrupted during restoration.')),
+				modalButtons(_('Confirm'), 'cbi-button-apply', doRestore, null, true)
 			]);
 		};
 
 		// --- 备份内核 / 删除备份 ---
 		// 备份会先校验当前内核, 通过后覆盖 /tmp/mosdns_core_backup; 先确认再执行, 结果在独立窗口输出。
-		const bakBtn = E('button', { 'class': 'cbi-button cbi-button-positive' }, _('备份内核'));
+		const bakBtn = E('button', { 'class': 'cbi-button cbi-button-positive' }, _('Back Up Core'));
 		bakBtnRef = bakBtn;
 		bakBtn.disabled = !info.installed;
 		const doBackup = () => {
 			bakBtn.disabled = true;
-			showOpModal(_('正在执行内核操作...'));
+			showOpModal(_('Performing core operation...'));
 			L.resolveDefault(callCoreBackup(), {})
 				.then(checkResult)
 				.then(() => {
 					startLogPolling(modalLogEl, () => {
-						modalStatusEl.textContent = _('内核操作已完成。');
+						modalStatusEl.textContent = _('Core operation completed.');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
 					});
 				})
 				.catch(e => {
-					const msg = (e && e.message) || _('操作失败');
-					modalStatusEl.textContent = _('内核操作失败');
+					const msg = (e && e.message) || _('Operation failed');
+					modalStatusEl.textContent = _('Core operation failed');
 					modalLogEl.textContent = msg;
 					modalCloseBtn.disabled = false;
 					refreshStatus();
 				});
 		};
 		bakBtn.onclick = () => {
-			ui.showModal(_('备份内核'), [
+			ui.showModal(_('Back Up Core'), [
 				E('p', { 'class': 'cbi-modal-descr' },
-					_('将校验当前内核, 通过后备份到 /tmp/mosdns_core_backup, 覆盖已有备份。')),
+					_('Verify the current core, then back it up to /tmp/mosdns_core_backup, overwriting any existing backup.')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-					_('校验失败则不会覆盖已有备份。')),
-				modalButtons(_('确认'), 'cbi-button-apply', doBackup, null, true)
+					_('An existing backup will not be overwritten if verification fails.')),
+				modalButtons(_('Confirm'), 'cbi-button-apply', doBackup, null, true)
 			]);
 		};
 
 		// 删除备份是不可逆操作, 先确认再执行, 结果同样在独立窗口输出。
-		const delBakBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('删除备份'));
+		const delBakBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('Delete Backup'));
 		delBakBtnRef = delBakBtn;
 		delBakBtn.disabled = !info.backup;
 		const doDeleteBackup = () => {
 			ui.hideModal();
 			delBakBtn.disabled = true;
-			showOpModal(_('正在执行内核操作...'));
+			showOpModal(_('Performing core operation...'));
 			L.resolveDefault(callCoreDeleteBackup(), {})
 				.then(checkResult)
 				.then(() => {
 					startLogPolling(modalLogEl, () => {
-						modalStatusEl.textContent = _('内核操作已完成。');
+						modalStatusEl.textContent = _('Core operation completed.');
 						modalCloseBtn.disabled = false;
 						refreshStatus();
 					});
 				})
 				.catch(e => {
-					const msg = (e && e.message) || _('操作失败');
-					modalStatusEl.textContent = _('内核操作失败');
+					const msg = (e && e.message) || _('Operation failed');
+					modalStatusEl.textContent = _('Core operation failed');
 					modalLogEl.textContent = msg;
 					modalCloseBtn.disabled = false;
 					refreshStatus();
 				});
 		};
 		delBakBtn.onclick = () => {
-			ui.showModal(_('删除备份'), [
+			ui.showModal(_('Delete Backup'), [
 				E('p', { 'class': 'cbi-modal-descr' },
-					_('将删除备份文件 /tmp/mosdns_core_backup。')),
+					_('Delete the backup file /tmp/mosdns_core_backup.')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
-					_('删除后将无法使用「恢复备份」, 除非重新备份内核。')),
-				modalButtons(_('确认'), 'cbi-button-danger', doDeleteBackup, null, true)
+					_('After deletion, "Restore Backup" will be unavailable unless you back up the core again.')),
+				modalButtons(_('Confirm'), 'cbi-button-danger', doDeleteBackup, null, true)
 			]);
 		};
 
 		// 操作卡片: 描述 + 一行按钮(升级 / 上传 / 删除 / 恢复 / 备份 / 删除备份)
 		wrap.appendChild(E('div', { 'class': 'cbi-section-node' }, [
-			E('h3', {}, _('操作')),
+			E('h3', {}, _('Operation')),
 			E('p', { 'class': 'cbi-section-descr' },
-				_('LuCI 可以在线更新 MosDNS 内核包（裸 ELF / apk / tar.gz）, 也可以本地上传 MosDNS 二进制。'),
+				_('LuCI can update the MosDNS core package online (bare ELF / apk / tar.gz), or upload a local MosDNS binary.'),
 				E('br'),
-				_('更新前自动备份现有内核, 失败则自动回滚。')),
+				_('The current core is backed up automatically before updating; changes are rolled back on failure.')),
 			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, [upgBtn, uplBtn, delBtn, rstBtn, bakBtn, delBakBtn])
 		]));
 
@@ -578,9 +578,9 @@ return view.extend({
 				'.mosdns-danger-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
 				'.mosdns-danger-btn:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }'
 			].join('\n')),
-			E('h2', { 'name': 'content' }, _('MosDNS 内核')),
+			E('h2', { 'name': 'content' }, _('MosDNS Core')),
 			E('div', { 'class': 'cbi-map-descr' },
-				_('管理 MosDNS 内核二进制: 实现在线和本地上传更新、删除及备份。')),
+				_('Manage the MosDNS core binary: online or local upload updates, deletion, and backup.')),
 			statusSection,
 			wrap
 		]));

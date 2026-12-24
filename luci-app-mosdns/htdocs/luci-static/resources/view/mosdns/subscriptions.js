@@ -47,8 +47,8 @@ let lastRuleRes = null;
 
 // 规则类型代码 -> 中文显示名(domain/ip/ptr/hosts)
 function ruleTypeName(t) {
-	const m = { domain: '域名', ip: 'IP', ptr: 'PTR', hosts: 'Hosts' };
-	return m[t] || '其他';
+	const m = { domain: _('Domain'), ip: 'IP', ptr: 'PTR', hosts: 'Hosts' };
+	return m[t] || _('Other');
 }
 // Unix 秒 -> YYYY/MM/DD HH:MM 显示格式
 function ruleTimeFmt(sec) {
@@ -70,7 +70,7 @@ function ruleConfirmModal(title, msg, onConfirm, danger) {
 	const body = E('div', { style: 'min-width:340px' }, [
 		E('p', { style: 'line-height:1.6;margin:0' }, msg),
 		E('div', { class: 'right', style: 'margin-top:16px' }, [
-			E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
+			E('button', { class: 'btn', click: () => ui.hideModal() }, _('Cancel')),
 			' ',
 			E('button', {
 				// 删除等危险操作用红底白字(negative), 其余确认保持绿色(positive)
@@ -79,7 +79,7 @@ function ruleConfirmModal(title, msg, onConfirm, danger) {
 					ui.hideModal();
 					onConfirm();
 				}
-			}, _('确认'))
+			}, _('Confirm'))
 		])
 	]);
 	ui.showModal(title, body);
@@ -97,7 +97,7 @@ function ruleShowLogOverlay(title) {
 		style:
 			'background:#1e1e28;color:#ccc;padding:12px;border-radius:6px;font-size:12px;' +
 			'min-width:min(560px,80vw);max-width:80vw;max-height:56vh;overflow:auto;margin:0;white-space:pre-wrap;line-height:1.6'
-	}, _('正在启动后台更新...'));
+	}, _('Starting background update...'));
 	const overlay = E('div', {
 		id: 'mosdns_rule_log_overlay',
 		style:
@@ -115,7 +115,7 @@ function ruleShowLogOverlay(title) {
 				E('button', {
 					class: 'btn cbi-button-positive important',
 					click: () => overlay.remove()
-				}, _('关闭'))
+				}, _('Close'))
 			])
 		])
 	]);
@@ -134,7 +134,7 @@ function ruleMgrPollLog(logPre, doneCb, misses) {
 		if (!res || res.error || typeof res.running !== 'boolean') {
 			// 连续失败 10 次(约 15s)才放弃, 避免后端永久异常时无限轮询
 			if (failed >= 9) {
-				ui.addTimeLimitedNotification(null, E('p', _('更新日志查询失败, 请刷新页面后查看')), 5000, 'error');
+				ui.addTimeLimitedNotification(null, E('p', _('Failed to load the update log; please refresh the page')), 5000, 'error');
 				doneCb(res || {});
 				return;
 			}
@@ -142,7 +142,7 @@ function ruleMgrPollLog(logPre, doneCb, misses) {
 			return;
 		}
 		if (res.log != null) {
-			logPre.textContent = res.log || _('(暂无输出)');
+			logPre.textContent = res.log || _('(No output yet)');
 			logPre.scrollTop = logPre.scrollHeight;
 		}
 		if (!res.running) doneCb(res);
@@ -157,7 +157,7 @@ function ruleMgrEditModal(rule, onSaved) {
 	const isEdit = !!rule;
 	const typeSel = E('select', { class: 'cbi-input-select' });
 	[
-		['domain', '域名'],
+		['domain', _('Domain')],
 		['ip', 'IP']
 	].forEach(t => {
 		const op = E('option', { value: t[0] }, t[1]);
@@ -174,7 +174,7 @@ function ruleMgrEditModal(rule, onSaved) {
 		type: 'text',
 		class: 'cbi-input-text',
 		value: rule ? rule.file : '',
-		placeholder: '可自定义文件名，无需填写文件格式后缀，系统会自动补全 .txt 后缀'
+		placeholder: _('Custom file name; the .txt extension is added automatically')
 	});
 	// URL 变化且名称为空时, 自动填入 URL 路径中的原始文件名
 	const urlBasename = u => {
@@ -193,7 +193,7 @@ function ruleMgrEditModal(rule, onSaved) {
 		type: 'text',
 		class: 'cbi-input-text',
 		value: String(rule ? rule.update_time || '00:00' : '00:00'),
-		placeholder: '可自定义单个时间，如 00:00 或 多个时间，如 00:00,12:00'
+		placeholder: _('Enter one time such as 00:00, or multiple times such as 00:00,12:00')
 	});
 	const autoCb = E('input', { type: 'checkbox' });
 	autoCb.checked = rule ? !!rule.enabled : true;
@@ -217,28 +217,28 @@ function ruleMgrEditModal(rule, onSaved) {
 			E('label', { class: 'mosdns-rf-label' }, _(label)),
 			E('div', { class: 'mosdns-rf-field' }, desc ? [input, hint(desc)] : [input])
 		]);
-	const saveBtn = E('button', { class: 'btn cbi-button-positive important' }, _('确认'));
+	const saveBtn = E('button', { class: 'btn cbi-button-positive important' }, _('Confirm'));
 	const save = () => {
 		const u = urlIn.value.trim();
 		// URL 仅限 .txt 格式的规则文件; 存量规则的 URL 保持不变时豁免
 		// (兼容早期 china_domain 的 accelerated-domains.china.conf 源)
 		const urlChanged = !rule || rule.url !== u;
 		if (urlChanged && !/^https?:\/\/[^\s]+\.txt(\?|#|$)/i.test(u)) {
-			ui.addTimeLimitedNotification(null, E('p', _('URL 仅支持下载 .txt 格式的规则文件')), 5000, 'error');
+			ui.addTimeLimitedNotification(null, E('p', _('The URL must point to a .txt rule file')), 5000, 'error');
 			return;
 		}
 		// 名称留空 → 取 URL 原始文件名; 填了 → 自动补全 .txt 后缀
 		const raw = nameIn.value.trim();
 		let f = raw ? raw : urlBasename(u);
 		if (!f) {
-			ui.addTimeLimitedNotification(null, E('p', _('无法从 URL 解析文件名, 请填写名称')), 5000, 'error');
+			ui.addTimeLimitedNotification(null, E('p', _('Could not determine the file name from the URL; please enter a name')), 5000, 'error');
 			return;
 		}
 		if (!/\.txt$/i.test(f)) f = f + '.txt';
 		if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.txt$/i.test(f)) {
 			ui.addTimeLimitedNotification(
 				null,
-				E('p', _('名称(文件名)只能包含字母数字 . _ - 且以 .txt 结尾')),
+				E('p', _('The name (file name) may only contain letters, digits, . _ - and must end with .txt')),
 				5000,
 				'error'
 			);
@@ -246,7 +246,7 @@ function ruleMgrEditModal(rule, onSaved) {
 		}
 		const ut = timeIn.value.trim();
 		if (!/^([01]?\d|2[0-3]):[0-5]\d(, *([01]?\d|2[0-3]):[0-5]\d)*$/.test(ut)) {
-			ui.addTimeLimitedNotification(null, E('p', _('更新时间格式应为 HH:MM, 多个时刻用英文逗号分隔')), 5000, 'error');
+			ui.addTimeLimitedNotification(null, E('p', _('Update time must be in HH:MM format; separate multiple times with commas')), 5000, 'error');
 			return;
 		}
 		// 新增规则必须用唯一 id, 不能拿文件名当 id: 否则填入已有规则的同名文件时,
@@ -268,7 +268,7 @@ function ruleMgrEditModal(rule, onSaved) {
 			.then(res => {
 				saveBtn.disabled = false;
 				if (!res || res.error || res.success === false) {
-					ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('保存失败')), 5000, 'error');
+					ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('Save failed')), 5000, 'error');
 					return;
 				}
 				ui.hideModal();
@@ -277,7 +277,7 @@ function ruleMgrEditModal(rule, onSaved) {
 				if (res.renamed) {
 					ui.addTimeLimitedNotification(
 						null,
-						E('p', _('规则文件已重命名: %s → %s; 请同步修改 /etc/mosdns/config_custom.yaml 中的引用并重启 mosdns 生效').format(res.renamed.from, res.renamed.to)),
+						E('p', _('Rule file renamed: %s → %s; update the reference in /etc/mosdns/config_custom.yaml and restart MosDNS for changes to take effect').format(res.renamed.from, res.renamed.to)),
 						8000,
 						'info'
 					);
@@ -286,31 +286,31 @@ function ruleMgrEditModal(rule, onSaved) {
 			})
 			.catch(e => {
 				saveBtn.disabled = false;
-				ui.addTimeLimitedNotification(null, E('p', _('保存失败: %s').format(e.message)), 5000, 'error');
+				ui.addTimeLimitedNotification(null, E('p', _('Save failed: %s').format(e.message)), 5000, 'error');
 			});
 	};
 	saveBtn.addEventListener('click', save);
 	// 新版 LuCI 的 ui.showModal(title, children, ...classes) 没有 buttons 参数,
 	// 按钮必须作为 children 的一部分放进 div.right。
 	const footer = E('div', { class: 'right mosdns-rf-footer' }, [
-		E('button', { class: 'btn', click: () => ui.hideModal() }, _('取消')),
+		E('button', { class: 'btn', click: () => ui.hideModal() }, _('Cancel')),
 		' ',
 		saveBtn
 	]);
 	const body = E('div', { class: 'mosdns-rule-form' }, [
 		st,
-		row('类型', typeSel, '规则类型'),
-		row('URL', urlIn, '填写规则文件下载的 URL 链接地址，暂时仅支持 .txt 格式的规则文件'),
-		row('文件名', nameIn, '填写规则下载后保存的文件名，留空则默认取 URL 链接中的文件名。'),
-		row('更新时间（每天）', timeIn, '每天在设定的时间在后台自动更新; 如需设定多个时刻，需用英文逗号分隔, 如 00:00,12:00'),
+		row(_('Type'), typeSel, _('Rule Type')),
+		row('URL', urlIn, _('URL of the rule file to download; currently only .txt files are supported')),
+		row(_('File Name'), nameIn, _('File name to save the downloaded rule as; leave blank to use the file name from the URL.')),
+		row(_('Update Time (daily)'), timeIn, _('Automatically update in the background at the specified time(s) each day; separate multiple times with commas, e.g. 00:00,12:00')),
 		row(
-			'自动更新',
-			E('div', { class: 'mosdns-rf-check' }, [autoCb, hint('勾选并保存后, 每天将按上面设定的时间自动更新')]),
+			_('Auto Update'),
+			E('div', { class: 'mosdns-rf-check' }, [autoCb, hint(_('When checked and saved, rules are updated automatically at the times set above'))]),
 			null
 		),
 		footer
 	]);
-	ui.showModal(isEdit ? _('编辑规则') : _('新增订阅规则'), body);
+	ui.showModal(isEdit ? _('Edit Rule') : _('Add Subscription Rule'), body);
 }
 
 // initialData: 由 view.load() 预取的首屏规则数据; 有则同步渲染(打开即显示),
@@ -326,7 +326,7 @@ function ruleManagerPanel(initialData) {
 				renderRules(lastRuleRes);
 				return;
 			}
-			ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: 后端无响应')), 5000, 'error');
+			ui.addTimeLimitedNotification(null, E('p', _('Failed to load rule list: backend did not respond')), 5000, 'error');
 			return;
 		}
 		lastRuleRes = res;
@@ -355,7 +355,7 @@ function ruleManagerPanel(initialData) {
 				})
 				.catch(e => {
 					if (gen !== ruleFetchGen) return;
-					ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: %s').format(e.message)), 5000, 'error');
+					ui.addTimeLimitedNotification(null, E('p', _('Failed to load rule list: %s').format(e.message)), 5000, 'error');
 				});
 		}, 300);
 	};
@@ -378,14 +378,14 @@ function ruleManagerPanel(initialData) {
 					window.setTimeout(() => refreshAfterSave(n + 1), 600);
 					return;
 				}
-				ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: 后端无响应')), 5000, 'error');
+				ui.addTimeLimitedNotification(null, E('p', _('Failed to load rule list: backend did not respond')), 5000, 'error');
 			})
 			.catch(e => {
 				if (n < 2) {
 					window.setTimeout(() => refreshAfterSave(n + 1), 600);
 					return;
 				}
-				ui.addTimeLimitedNotification(null, E('p', _('规则列表加载失败: %s').format(e.message)), 5000, 'error');
+				ui.addTimeLimitedNotification(null, E('p', _('Failed to load rule list: %s').format(e.message)), 5000, 'error');
 			});
 	};
 	// 整表按钮锁定: 后台更新期间禁用所有行的操作按钮, 防止更新中改动规则造成混乱。
@@ -402,19 +402,19 @@ function ruleManagerPanel(initialData) {
 		updating = true;
 		if (btn) btn.disabled = true;
 		setRowButtonsLocked(true);
-		const logPre = ruleShowLogOverlay(_('更新执行日志'));
+		const logPre = ruleShowLogOverlay(_('Update Log'));
 		L.resolveDefault(callRuleUpdate(id), {})
 			.then(res => {
 				if (!res || res.error || res.success === false) {
 					updating = false;
 					setRowButtonsLocked(false);
-					logPre.textContent = (res && res.error) || _('更新请求失败');
-					ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('更新请求失败')), 5000, 'error');
+					logPre.textContent = (res && res.error) || _('Update request failed');
+					ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('Update request failed')), 5000, 'error');
 					return;
 				}
 				ui.addTimeLimitedNotification(
 					null,
-					E('p', _('已开始后台更新 %d 条规则, 日志已在弹窗显示').format(res.count || 0)),
+					E('p', _('Started background update of %d rules; progress is shown in the dialog').format(res.count || 0)),
 					5000,
 					'info'
 				);
@@ -428,8 +428,8 @@ function ruleManagerPanel(initialData) {
 			.catch(e => {
 				updating = false;
 				setRowButtonsLocked(false);
-				logPre.textContent = _('更新失败: %s').format(e.message);
-				ui.addTimeLimitedNotification(null, E('p', _('更新失败: %s').format(e.message)), 5000, 'error');
+				logPre.textContent = _('Update failed: %s').format(e.message);
+				ui.addTimeLimitedNotification(null, E('p', _('Update failed: %s').format(e.message)), 5000, 'error');
 			});
 	};
 	const buildUI = (rules, mosdnsStart) => {
@@ -457,29 +457,29 @@ function ruleManagerPanel(initialData) {
 								Promise.resolve(p).then(() => startUpdate(newRule.id, null));
 						})
 				},
-				'+ ' + _('新增订阅规则')
+				'+ ' + _('Add Subscription Rule')
 			),
 			E(
 				'button',
 				{
 					class: 'cbi-button cbi-button-positive important',
-					title: _('更新所有配置了下载地址的规则; 勾选"自动更新"仅控制定时任务'),
+					title: _('Update all rules with a download URL; checking "Auto Update" only controls the scheduled task'),
 					click: ev => {
 						if (updating) return;
 						const btn = ev.target;
 						ruleConfirmModal(
-							_('更新 MosDNS 全部订阅规则'),
-							_('点击确认将会立即进行全部订阅规则文件的覆盖更新。更新期间，所有规则的操作都将被锁定。'),
+							_('Update All MosDNS Subscription Rules'),
+							_('Confirming will immediately overwrite all subscription rule files. All rule operations will be locked during the update.'),
 							() => startUpdate('all', btn)
 						);
 					}
 				},
-				_('更新全部规则')
+				_('Update All Rules')
 			),
 			E(
 				'span',
 				{ style: 'font-size:12px;color:#888' },
-				_('所有操作在弹窗确认后立即生效; 删除规则会一并删除对应订阅文件(即使该文件仍被 mosdns 配置引用; config 引用行不会改动)')
+				_('All actions take effect immediately after confirmation; deleting a rule also deletes its subscription file (even if still referenced in the MosDNS config; the reference line will not be modified)')
 			)
 		]);
 		box.appendChild(head);
@@ -489,14 +489,14 @@ function ruleManagerPanel(initialData) {
 				'thead',
 				{},
 				E('tr', {}, [
-					E('th', { style: 'text-align:center' }, _('规则状态')),
-					E('th', { style: 'text-align:center' }, _('自动更新')),
-					E('th', { style: 'text-align:center' }, _('类型')),
-					E('th', { style: 'text-align:center' }, _('文件名')),
+					E('th', { style: 'text-align:center' }, _('Rule Status')),
+					E('th', { style: 'text-align:center' }, _('Auto Update')),
+					E('th', { style: 'text-align:center' }, _('Type')),
+					E('th', { style: 'text-align:center' }, _('File Name')),
 					E('th', {}, _('URL')),
-					E('th', { style: 'text-align:center' }, _('规则数')),
-					E('th', { style: 'text-align:center' }, _('定时更新')),
-					E('th', { style: 'text-align:center' }, _('最后更新时间')),
+					E('th', { style: 'text-align:center' }, _('Rule Count')),
+					E('th', { style: 'text-align:center' }, _('Scheduled Update')),
+					E('th', { style: 'text-align:center' }, _('Last Updated')),
 					E('th', {})
 				])
 			)
@@ -522,7 +522,7 @@ function ruleManagerPanel(initialData) {
 						cb.disabled = !r.url;
 						if (!res || res.error || res.success === false) {
 							cb.checked = !target;
-							ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('保存失败')), 5000, 'error');
+							ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('Save failed')), 5000, 'error');
 							return;
 						}
 						// 仅同步内存快照里该规则的 enabled, 避免后续兜底重绘(lastRuleRes)
@@ -535,17 +535,17 @@ function ruleManagerPanel(initialData) {
 					.catch(e => {
 						cb.disabled = !r.url;
 						cb.checked = !target;
-						ui.addTimeLimitedNotification(null, E('p', _('保存失败: %s').format(e.message)), 5000, 'error');
+						ui.addTimeLimitedNotification(null, E('p', _('Save failed: %s').format(e.message)), 5000, 'error');
 					});
 			});
 			// 规则状态: mosdns v5 需重启才 reload 规则文件。最近一次启动/重启时间晚于
 			// 该文件 mtime(即界面显示的"最后更新时间")则视为已生效, 否则需重启。
 			const effective = !!r.mtime && mosdnsStart > 0 && Number(r.mtime) <= mosdnsStart;
 			const statusTip = !mosdnsStart
-				? _('mosdns 未运行')
+				? _('MosDNS is not running')
 				: effective
-					? _('mosdns 已加载当前规则文件')
-					: _('规则文件晚于 mosdns 启动时间, 需重启 mosdns 加载');
+					? _('MosDNS has loaded the current rule file')
+					: _('Rule file is newer than the MosDNS start time; restart MosDNS to load it');
 			tr.appendChild(
 				E(
 					'td',
@@ -556,7 +556,7 @@ function ruleManagerPanel(initialData) {
 							style: 'color:' + (effective ? '#28a745' : '#c8791a') + ';font-weight:600',
 							title: statusTip
 						},
-						effective ? _('已生效') : _('未生效')
+						effective ? _('Effective') : _('Inactive')
 					)
 				)
 			);
@@ -583,13 +583,13 @@ function ruleManagerPanel(initialData) {
 					click: () => {
 						if (updating) return;
 						ruleConfirmModal(
-							_('更新订阅规则'),
-							_('点击确认将立即更新该订阅规则「%s」, 更新成功则自动覆盖当前规则文件，更新失败则保持当前订阅规则文件不变。更新期间所有规则操作将被锁定。').format(r.file),
+							_('Update Subscription Rule'),
+							_('Confirming will immediately update subscription rule "%s". On success the current rule file is overwritten; on failure it remains unchanged. All rule operations are locked during the update.').format(r.file),
 							() => startUpdate(r.id, updBtn)
 						);
 					}
 				},
-				_('更新')
+				_('Update')
 			);
 			updBtn.disabled = !r.url || updating;
 			const editBtn = E(
@@ -610,40 +610,40 @@ function ruleManagerPanel(initialData) {
 						});
 					}
 				},
-				_('编辑')
+				_('Edit')
 			);
 			editBtn.disabled = updating;
 			const delBtn = E(
 				'button',
 				{
 					class: 'cbi-button cbi-button-remove',
-					title: _('删除记录并删除订阅文件(即使仍被 mosdns 配置引用, config 引用行不会改动); 确认后立即删除'),
+					title: _('Delete the record and its subscription file (even if still referenced by the MosDNS config; the reference line will not be modified); deletion takes effect immediately after confirmation'),
 					click: () => {
 						if (updating) return;
 						ruleConfirmModal(
-							_('删除订阅规则'),
-							_('确认删除规则「%s」及其订阅文件? 此操作不可撤销。').format(r.file),
+							_('Delete Subscription Rule'),
+							_('Delete rule "%s" and its subscription file? This cannot be undone.').format(r.file),
 							() => {
 								delBtn.disabled = true;
 								L.resolveDefault(callRuleDelete(r.id), {})
 									.then(res => {
 										delBtn.disabled = false;
 										if (!res || res.error || res.success === false) {
-											ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('删除失败')), 5000, 'error');
+											ui.addTimeLimitedNotification(null, E('p', (res && res.error) || _('Delete failed')), 5000, 'error');
 											return;
 										}
 										refreshAfterSave();
 									})
 									.catch(e => {
 										delBtn.disabled = false;
-										ui.addTimeLimitedNotification(null, E('p', _('删除失败: %s').format(e.message)), 5000, 'error');
+										ui.addTimeLimitedNotification(null, E('p', _('Delete failed: %s').format(e.message)), 5000, 'error');
 									});
 							},
 							true // 删除是危险操作, 确认按钮用红底白字
 						);
 					}
 				},
-				_('删除')
+				_('Delete')
 			);
 			delBtn.disabled = updating;
 			tr.appendChild(E('td', {}, [updBtn, editBtn, delBtn]));
