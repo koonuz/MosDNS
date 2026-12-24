@@ -561,20 +561,23 @@ return view.extend({
 			]);
 		};
 
-		// 操作卡片: 描述 + 一行按钮(升级 / 上传 / 删除 / 恢复 / 备份 / 删除备份)
-		wrap.appendChild(E('div', { 'class': 'cbi-section-node' }, [
-			E('h3', {}, _('Operation')),
+		// 操作卡片: 标题与「概览」一致放在卡片外(cbi-section 直接子级), 卡片内只放描述 + 一行按钮
+		// (升级 / 上传 / 删除 / 恢复 / 备份 / 删除备份)。
+		wrap.appendChild(E('h3', {}, _('Operation')));
+		wrap.appendChild(E('div', { 'class': 'cbi-section-node mosdns-core-actions' }, [
 			E('p', { 'class': 'cbi-section-descr' },
 				_('LuCI can update the MosDNS core package online (bare ELF / apk / tar.gz), or upload a local MosDNS binary.'),
 				E('br'),
 				_('The current core is backed up automatically before updating; changes are rolled back on failure.')),
-			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, [upgBtn, uplBtn, delBtn, rstBtn, bakBtn, delBakBtn])
+			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:14px' }, [upgBtn, uplBtn, delBtn, rstBtn, bakBtn, delBakBtn])
 		]));
 
 		// 页面根节点: 标题 + 描述 + 状态表 + 功能卡片
 		// 返回 Promise 与 basic.js 的 m.render() 保持一致, 兼容 LuCI 的调用方式
 		return Promise.resolve(E('div', { 'class': 'cbi-map' }, [
 			E('style', {}, [
+				'.mosdns-core-actions { padding: 16px 20px; }',
+				'.mosdns-core-actions .cbi-section-descr { margin: 0; }',
 				'.mosdns-danger-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
 				'.mosdns-danger-btn:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }'
 			].join('\n')),

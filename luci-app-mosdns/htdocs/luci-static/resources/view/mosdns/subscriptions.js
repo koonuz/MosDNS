@@ -207,6 +207,12 @@ function ruleMgrEditModal(rule, onSaved) {
 		'.mosdns-rule-form .mosdns-rf-field input[type=text],.mosdns-rule-form .mosdns-rf-field input[type=number],.mosdns-rule-form .mosdns-rf-field select{width:100%;box-sizing:border-box;margin:0}',
 		'.mosdns-rule-form .mosdns-rf-hint{color:#888;font-size:11px;line-height:1.4;margin-top:4px;white-space:normal}',
 		'.mosdns-rule-form .mosdns-rf-check{display:flex;align-items:center;gap:8px;padding-top:5px;flex-wrap:wrap}',
+		'.mosdns-rule-form .cbi-checkbox{flex:0 0 auto}',
+		'.mosdns-rule-form .cbi-checkbox:before{display:none}',
+		'.mosdns-rule-form .mosdns-rf-row-check{align-items:center}',
+		'.mosdns-rule-form .mosdns-rf-row-check .mosdns-rf-label{padding-top:0}',
+		'.mosdns-rule-form .mosdns-rf-row-check .mosdns-rf-check{padding-top:0}',
+		'.mosdns-rule-form .mosdns-rf-row-check .mosdns-rf-hint{margin-top:0}',
 		'.mosdns-rule-form .mosdns-rf-footer{margin-top:4px;padding-top:12px;border-top:1px solid rgba(127,127,127,.25);text-align:right}'
 	].join('');
 	const st = document.createElement('style');
@@ -303,11 +309,12 @@ function ruleMgrEditModal(rule, onSaved) {
 		row('URL', urlIn, _('URL of the rule file to download; currently only .txt files are supported')),
 		row(_('File Name'), nameIn, _('File name to save the downloaded rule as; leave blank to use the file name from the URL.')),
 		row(_('Update Time (daily)'), timeIn, _('Automatically update in the background at the specified time(s) each day; separate multiple times with commas, e.g. 00:00,12:00')),
-		row(
-			_('Auto Update'),
-			E('div', { class: 'mosdns-rf-check' }, [autoCb, hint(_('When checked and saved, rules are updated automatically at the times set above'))]),
-			null
-		),
+		E('div', { class: 'mosdns-rf-row mosdns-rf-row-check' }, [
+			E('label', { class: 'mosdns-rf-label' }, _('Auto Update')),
+			E('div', { class: 'mosdns-rf-field' }, [
+				E('div', { class: 'mosdns-rf-check' }, [E('div', { class: 'cbi-checkbox' }, autoCb), hint(_('When checked and saved, rules are updated automatically at the times set above'))])
+			])
+		]),
 		footer
 	]);
 	ui.showModal(isEdit ? _('Edit Rule') : _('Add Subscription Rule'), body);
@@ -440,7 +447,11 @@ function ruleManagerPanel(initialData) {
 		st.textContent = [
 			'.mosdns-rule-table th,.mosdns-rule-table td{padding:6px 10px;vertical-align:middle;white-space:nowrap}',
 			'.mosdns-rule-table th{text-align:left;font-weight:600}',
-			'.mosdns-rule-table td{border-top:1px solid rgba(127,127,127,.18)}'
+			'.mosdns-rule-table td{border-top:1px solid rgba(127,127,127,.18)}',
+			// 自动更新列：沿用 Carbon 原生胶囊开关（.cbi-checkbox>input），表格内居中且不留 8px 前导间隙
+			'.mosdns-rule-table .cbi-checkbox{display:flex;justify-content:center;gap:0}',
+			'.mosdns-rule-table .cbi-checkbox:before{display:none}',
+			'.mosdns-rule-table .cbi-checkbox>input[type=checkbox]:disabled{opacity:.45;cursor:not-allowed}'
 		].join('');
 		box.appendChild(st);
 		const head = E('div', { style: 'display:flex;gap:8px;margin-bottom:8px;align-items:center;flex-wrap:wrap' }, [
@@ -560,7 +571,8 @@ function ruleManagerPanel(initialData) {
 					)
 				)
 			);
-			tr.appendChild(E('td', { style: 'text-align:center' }, cb));
+			// 自动更新列：与基本设置页「启用」同款 .cbi-checkbox 胶囊开关
+			tr.appendChild(E('td', { style: 'text-align:center' }, E('div', { class: 'cbi-checkbox' }, cb)));
 			tr.appendChild(E('td', { style: 'text-align:center' }, ruleTypeName(r.type)));
 			tr.appendChild(E('td', { style: 'font-family:monospace;font-size:12px;text-align:center' }, r.file));
 			const urlTd = E(

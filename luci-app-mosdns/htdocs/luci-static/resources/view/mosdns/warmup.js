@@ -115,7 +115,7 @@ function renderStatus(st) {
 	else if (running)
 		statusBadgeClass = 'badge-primary';
 
-	let table = E('table', { 'class': 'table' }, [
+	let table = E('table', { 'class': 'table mosdns-warmup-status-table' }, [
 		E('tr', {}, [E('td', { 'width': '35%' }, _('Current Status')), E('td', {}, E('span', { 'class': 'mosdns-badge ' + statusBadgeClass }, phaseText))]),
 		E('tr', {}, [E('td', {}, _('Progress')), E('td', {}, total > 0 ? '%d / %d (%d%%)'.format(done, total, pct) : '-')]),
 		E('tr', {}, [E('td', {}, _('Last Completed')), E('td', {}, lastDoneText)]),
@@ -125,7 +125,7 @@ function renderStatus(st) {
 		table.appendChild(E('tr', {}, [E('td', {}, _('Error')), E('td', { 'style': 'color:red' }, state.error)]));
 
 	let btnStart = E('button', { 'class': 'btn cbi-button-action', 'click': confirmAndStart }, _('Prewarm Now'));
-	let actions = E('div', { 'style': 'margin-top:10px;display:flex;gap:8px' });
+	let actions = E('div', { 'style': 'margin:10px 0 10px;display:flex;gap:8px' });
 	actions.appendChild(btnStart);
 	if (running)
 		actions.appendChild(E('button', {
@@ -136,7 +136,6 @@ function renderStatus(st) {
 		}, _('Cancel')));
 
 	nodeStatus.innerHTML = '';
-	nodeStatus.appendChild(E('h3', {}, _('Running Status')));
 	nodeStatus.appendChild(table);
 	nodeStatus.appendChild(actions);
 }
@@ -181,11 +180,13 @@ return view.extend({
 	render: function (data) {
 		if (!document.getElementById('mosdns-warmup-styles')) {
 			document.head.appendChild(E('style', { id: 'mosdns-warmup-styles' }, [
-				'.mosdns-warmup-card { background: var(--cbi-section-bg, transparent); border: 1px solid rgba(125,125,125,0.25); border-radius: 8px; padding: 1rem 1.2rem 1.1rem; margin-bottom: 1.5rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }',
-				'.mosdns-warmup-card h3 { margin: 0 0 14px; padding: 0; font-size: 17px; font-weight: 600; color: var(--cb-text); text-transform: none; letter-spacing: normal; }',
-				'.mosdns-warmup-card .table { margin-bottom: 0; border-top: 1px solid var(--cb-sep); }',
+				// 卡片外观与标题样式交给 Carbon 原生规则(.cbi-section>h3 + .cbi-section-node)，
+				// 与基本设置页的「状态」「插件配置」模块保持一致；此处只保留模块间距与表格微调。
+				'.mosdns-warmup-card { margin-bottom: 1.5rem; }',
+				'.mosdns-warmup-card .table { margin-bottom: 0; }',
+				'.mosdns-warmup-card .table tr:first-child td { border-top: 0; }',
 				'.mosdns-warmup-card .table td:first-child { padding-left: 0; }',
-				'.mosdns-warmup-card > .cbi-value:first-of-type { padding-top: 11px; }',
+				'.mosdns-warmup-status-table td:first-child { font-weight: 600; }',
 				'.mosdns-warmup-card .cbi-value-help { color: #888; font-size: 11px; line-height: 1.4; margin-top: 4px; white-space: normal; }',
 				'.mosdns-badge { display: inline-block; padding: 0.15em 0.55em; font-size: 0.75rem; font-weight: 600; border-radius: 4px; line-height: 1.25; text-align: center; white-space: nowrap; box-sizing: border-box; }',
 				'.badge-teal { background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.25); }',
@@ -206,19 +207,21 @@ return view.extend({
 
 		let enabledInput = E('input', { 'type': 'checkbox' });
 		enabledInput.checked = !!cfg.enabled;
+		// 与基本设置页「插件配置 → 启用」(form.Flag) 同款原生结构：.cbi-checkbox 包住 checkbox，
+		// Carbon 主题据此渲染为 42×24 胶囊开关（.cbi-checkbox>input[type=checkbox]）。
+		let enabledSwitch = E('div', { 'class': 'cbi-checkbox' }, enabledInput);
 		let daysInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.days) });
 		let minInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.min_count) });
 		let startInput = E('input', { 'type': 'datetime-local', 'value': toLocalInput(cfg.start_datetime) });
 		let intervalInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.interval_minutes) });
 		let qpsInput = E('input', { 'type': 'number', 'min': '1', 'step': '1', 'value': String(cfg.qps) });
 
-		let section = E('div', { 'class': 'cbi-section mosdns-warmup-card' }, [
-			E('h3', {}, _('Prewarm Settings')),
-			// 勾选框行：主题 .cbi-value 是 baseline 对齐 + 标题 padding-top:6px，会让 14px 的勾选框偏高；
-			// 本行改用垂直居中对齐，标签去掉 padding-top，使「定时缓存预热」与勾选框在同一水平线。
-			E('div', { 'class': 'cbi-value', 'style': 'align-items:center' }, [
-				E('label', { 'class': 'cbi-value-title', 'style': 'padding-top:0' }, _('Scheduled Cache Prewarm')),
-				E('div', { 'class': 'cbi-value-field', 'style': 'display:flex;align-items:center' }, enabledInput)
+		// 卡片内只放表单行与保存按钮；标题按原生格式放在卡片外(.cbi-section>h3)
+		let configCard = E('div', { 'class': 'cbi-section-node mosdns-warmup-card' }, [
+			// 勾选框行：结构/样式与基本设置页「启用」行完全一致（原生 .cbi-value 对齐，不再自定义对齐）
+			E('div', { 'class': 'cbi-value' }, [
+				E('label', { 'class': 'cbi-value-title' }, _('Scheduled Cache Prewarm')),
+				E('div', { 'class': 'cbi-value-field' }, enabledSwitch)
 			]),
 			settingRow(_('Domain Activity Period (days)'),
 				_('Filter active domains queried within the last N days'), daysInput),
@@ -258,11 +261,18 @@ return view.extend({
 				});
 			}
 		}, _('Save Settings'));
-		section.appendChild(E('div', { 'style': 'margin:10px 0 0' }, btnSave));
+		configCard.appendChild(E('div', { 'style': 'margin:10px 0 10px' }, btnSave));
 
-		let statusSection = E('div', { 'class': 'cbi-section mosdns-warmup-card' });
-		nodeStatus = E('div');
-		statusSection.appendChild(nodeStatus);
+		const section = E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('Prewarm Settings')),
+			configCard
+		]);
+
+		nodeStatus = E('div', { 'class': 'cbi-section-node mosdns-warmup-card' });
+		const statusSection = E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('Running Status')),
+			nodeStatus
+		]);
 
 		renderStatus(data[1]);
 		pollHandle = poll.add(refreshStatus, 3);

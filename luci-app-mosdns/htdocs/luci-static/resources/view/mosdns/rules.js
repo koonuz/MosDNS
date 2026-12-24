@@ -364,7 +364,27 @@ function updateSaveBar(ev) {
 		tabName = pane ? pane.getAttribute('data-tab') : null;
 	}
 	var rule = tabName ? ruleByName[tabName] : null;
-	saveBar.style.display = (rule && !rule.learnDates) ? '' : 'none';
+	var writable = !!(rule && !rule.learnDates);
+	saveBar.style.display = writable ? 'flex' : 'none';
+	if (writable) {
+		var activePane = pageRoot.querySelector('[data-tab][data-tab-active="true"][data-tab-title]') ||
+			pageRoot.querySelector('[data-tab="' + tabName + '"][data-tab-title]');
+		if (activePane) {
+			var description = activePane.querySelector('.cbi-value-description');
+			if (description) {
+				// 保存按钮与红色说明同一行: 说明在左, 按钮在右, 窄屏时自动换行。
+				description.style.display = 'flex';
+				description.style.alignItems = 'center';
+				description.style.justifyContent = 'space-between';
+				description.style.flexWrap = 'wrap';
+				description.style.gap = '8px 12px';
+				if (saveBar.parentNode !== description)
+					description.appendChild(saveBar);
+			} else if (saveBar.parentNode !== activePane) {
+				activePane.appendChild(saveBar);
+			}
+		}
+	}
 }
 
 // 只保存当前激活标签对应的文件: 定位当前 pane, 取其 textarea 当前值,
@@ -521,18 +541,18 @@ function buildRulesPage() {
 		};
 	}
 
-	// 底部右侧只保留一个「保存当前内容」按钮, 取代 LuCI 默认的保存栏。
-	// 说明文字紧贴按钮左侧, 整体右对齐, 不占用过多垂直空间。
+	// 保存栏放在当前规则编辑框的说明行内, 与红色说明同一行, 取代 LuCI 默认的页面保存栏。
+	// 切换 Tab 时移入对应说明行; 窄屏自动换行。
 	var saveBtn = E('button', {
 		'class': 'cbi-button cbi-button-apply',
 		style: 'background:#28a745;border-color:#28a745;color:#fff',
 		'click': function (ev) { return saveCurrentTab(ev.target); }
 	}, _('Save Current Content'));
 	var saveBar = E('div', {
-		'class': 'cbi-section mosdns-save-bar',
-		style: 'padding:2px 0 8px;text-align:right'
+		'class': 'mosdns-save-bar',
+		style: 'display:none;align-items:center;justify-content:flex-end;gap:8px;padding:0;margin-left:auto;flex-shrink:0'
 	}, [
-		E('span', { style: 'margin-right:8px;color:#888;font-size:12px;vertical-align:middle' },
+		E('span', { style: 'color:#888;font-size:12px' },
 			_('Save only the content of the current editing tab')),
 		saveBtn
 	]);
