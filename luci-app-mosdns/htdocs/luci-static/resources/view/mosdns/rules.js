@@ -309,14 +309,17 @@ function showVisibilityDialog() {
 
 	ui.showModal(_('Rule File Display Management'), [
 		E('style', {}, [
-			'.modal.rv-dialog{max-width:1080px !important}',
+			'.modal.rv-dialog{max-width:1080px !important;background:var(--cb-card) !important;color:var(--cb-text) !important;color-scheme:inherit}',
+			'.rv-dialog .cbi-section,.rv-dialog .cbi-section-descr{background:transparent !important;color:var(--cb-text) !important}',
+			'.rv-dialog .cbi-input-text{background:var(--cb-field) !important;color:var(--cb-text) !important;border-color:var(--cb-card-edge) !important}',
+			'.rv-dialog .cbi-button:not(.cbi-button-action){background:var(--cb-field) !important;color:var(--cb-text) !important;border-color:var(--cb-card-edge) !important}',
 			'.rv-table{width:100%;border-collapse:collapse}',
-			'.rv-table th,.rv-table td{padding:6px 10px;border-bottom:1px solid #ddd;vertical-align:middle}',
-			'.rv-table th{background:#f5f5f5;font-weight:bold}',
+			'.rv-table th,.rv-table td{padding:6px 10px;border-bottom:1px solid var(--cb-card-edge);vertical-align:middle}',
+			'.rv-table th{background:var(--cb-card-2);font-weight:bold}',
 			'.rv-row.rv-dragging{opacity:.4}',
-			'.rv-drag-handle{border:1px solid #ccc;background:#fafafa;border-radius:4px;padding:1px 8px;margin:0;cursor:grab;line-height:1.2;font-size:1rem;user-select:none}',
+			'.rv-drag-handle{border:1px solid var(--cb-card-edge);background:var(--cb-field);color:var(--cb-text);border-radius:4px;padding:1px 8px;margin:0;cursor:grab;line-height:1.2;font-size:1rem;user-select:none}',
 			'.rv-drag-handle:active{cursor:grabbing}',
-			'.rv-move-btn{border:1px solid #ccc;background:#fafafa;border-radius:4px;padding:1px 7px;margin:0 1px;cursor:pointer}',
+			'.rv-move-btn{border:1px solid var(--cb-card-edge);background:var(--cb-field);color:var(--cb-text);border-radius:4px;padding:1px 7px;margin:0 1px;cursor:pointer}',
 			'.rv-move-btn:disabled{opacity:.35;cursor:default}',
 			'.rv-switch{position:relative;display:inline-block;width:38px;height:20px;vertical-align:middle}',
 			'.rv-switch-input{opacity:0;width:0;height:0}',

@@ -299,6 +299,30 @@ async function loadCodeMirrorResources() {
 					});
 			}
 		};
-		return m.render();
-	}
+	return m.render().then(function (node) {
+		// NamedSection 在当前 LuCI 版本中没有自动生成 id, 显式标记插件配置区,
+		// 确保对齐修正只作用于本页的三个胶囊开关。
+		var configNode = node.querySelector('.cbi-section:not(#cbi-mosdns-status)');
+		if (configNode)
+			configNode.id = 'cbi-mosdns-config';
+		// Carbon 的胶囊开关自带一个零宽占位伪元素和 flex 间距,
+		// 桌面布局下会让开关相对同排输入框右移 8px; 仅在本页移除该占位。
+		if (!document.getElementById('mosdns-config-align')) {
+			document.head.appendChild(E('style', { id: 'mosdns-config-align' }, [
+				'@media (min-width: 1025px) {',
+				'  #cbi-mosdns-config .cbi-value-field .cbi-checkbox::before { display: none; }',
+				'  #cbi-mosdns-config .cbi-value-field .cbi-checkbox { gap: 0; }',
+				'  #cbi-mosdns-config .cbi-value:has(> .cbi-value-field > .cbi-checkbox) { align-items: center; }',
+				'  #cbi-mosdns-config .cbi-value:has(> .cbi-value-field > .cbi-checkbox) > .cbi-value-field { display: flex; align-items: center; }',
+				'  #cbi-mosdns-config .cbi-value:has(> .cbi-value-field > .cbi-checkbox + .cbi-value-description) { display: grid; grid-template-columns: 210px minmax(280px, 1fr); align-items: center; column-gap: 20px; row-gap: 6px; }',
+				'  #cbi-mosdns-config .cbi-value:has(> .cbi-value-field > .cbi-checkbox + .cbi-value-description) > .cbi-value-title { grid-column: 1; grid-row: 1; }',
+				'  #cbi-mosdns-config .cbi-value:has(> .cbi-value-field > .cbi-checkbox + .cbi-value-description) > .cbi-value-field { display: contents; }',
+				'  #cbi-mosdns-config .cbi-value:has(> .cbi-value-field > .cbi-checkbox + .cbi-value-description) .cbi-checkbox { grid-column: 2; grid-row: 1; justify-self: start; }',
+				'  #cbi-mosdns-config .cbi-value:has(> .cbi-value-field > .cbi-checkbox + .cbi-value-description) .cbi-value-description { grid-column: 2; grid-row: 2; margin-top: 0; }',
+				'}'
+			].join('\n')));
+		}
+		return node;
+	});
+}
 });

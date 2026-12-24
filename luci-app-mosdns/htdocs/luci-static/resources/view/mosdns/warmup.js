@@ -184,6 +184,12 @@ return view.extend({
 				// 与基本设置页的「状态」「插件配置」模块保持一致；此处只保留模块间距与表格微调。
 				'.mosdns-warmup-card { margin-bottom: 1.5rem; }',
 				'.mosdns-warmup-card .table { margin-bottom: 0; }',
+				'@media (min-width: 1025px) {',
+				'	.mosdns-warmup-card .cbi-value-field .cbi-checkbox::before { display: none; }',
+				'	.mosdns-warmup-card .cbi-value-field .cbi-checkbox { gap: 0; }',
+				'	.mosdns-warmup-toggle-row { align-items: center; }',
+				'	.mosdns-warmup-toggle-row > .cbi-value-field { display: flex; align-items: center; }',
+				'}',
 				'.mosdns-warmup-card .table tr:first-child td { border-top: 0; }',
 				'.mosdns-warmup-card .table td:first-child { padding-left: 0; }',
 				'.mosdns-warmup-status-table td:first-child { font-weight: 600; }',
@@ -219,7 +225,7 @@ return view.extend({
 		// 卡片内只放表单行与保存按钮；标题按原生格式放在卡片外(.cbi-section>h3)
 		let configCard = E('div', { 'class': 'cbi-section-node mosdns-warmup-card' }, [
 			// 勾选框行：结构/样式与基本设置页「启用」行完全一致（原生 .cbi-value 对齐，不再自定义对齐）
-			E('div', { 'class': 'cbi-value' }, [
+			E('div', { 'class': 'cbi-value mosdns-warmup-toggle-row' }, [
 				E('label', { 'class': 'cbi-value-title' }, _('Scheduled Cache Prewarm')),
 				E('div', { 'class': 'cbi-value-field' }, enabledSwitch)
 			]),

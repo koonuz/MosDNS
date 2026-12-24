@@ -201,7 +201,8 @@ const injectStyles = () => {
 		return;
 
 	const css = [
-		'.mosdns-autolearn-panel { background: var(--cbi-section-bg, #fff); border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 1.25rem; }',
+		'.mosdns-autolearn-panel { background: var(--cb-card, #fff); border: 1px solid var(--cb-card-edge, rgba(0,0,0,0.08)); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: var(--cb-shadow, 0 2px 6px rgba(0,0,0,0.03)); margin-bottom: 1.25rem; }',
+		'.mosdns-autolearn-panel input.cbi-input-text, .mosdns-al-title-input { background: var(--cb-field, #fff) !important; color: var(--cb-text, #1a1f36) !important; border: 1px solid var(--cb-border-strong, rgba(125,125,125,.3)) !important; color-scheme: inherit; }',
 		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
 		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
 		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
@@ -251,14 +252,13 @@ const injectStyles = () => {
 		'.mosdns-pagination-bar::after, .mosdns-pagination-bar::before { display: none !important; content: none !important; }',
 		'.mosdns-pagination-info { display: inline-flex !important; align-items: center !important; font-size: 0.85rem !important; opacity: 0.85 !important; }',
 		'.mosdns-pagination-btns { display: flex !important; gap: 0.5rem !important; margin-left: auto !important; }',
-		'.mosdns-page-input { height: 24px !important; line-height: 22px !important; text-align: center !important; font-size: 0.82rem !important; font-weight: 600 !important; padding: 0 4px !important; margin: 0 4px !important; border: 1px solid rgba(125,125,125,0.3) !important; border-radius: 4px !important; background: var(--cbi-section-bg, #fff) !important; color: inherit !important; display: inline-block !important; vertical-align: middle !important; box-sizing: border-box !important; transition: all 0.2s ease !important; }',
+		'.mosdns-page-input { height: 24px !important; line-height: 22px !important; text-align: center !important; font-size: 0.82rem !important; font-weight: 600 !important; padding: 0 4px !important; margin: 0 4px !important; border: 1px solid rgba(125,125,125,0.3) !important; border-radius: 4px !important; background: var(--cb-field, #fff) !important; color: var(--cb-text, inherit) !important; color-scheme: inherit; display: inline-block !important; vertical-align: middle !important; box-sizing: border-box !important; transition: all 0.2s ease !important; }',
 		'.mosdns-page-input:focus { border-color: #3b82f6 !important; box-shadow: 0 0 0 2px rgba(59,130,246,0.25) !important; outline: none !important; }',
 		'.mosdns-page-input::-webkit-outer-spin-button, .mosdns-page-input::-webkit-inner-spin-button { -webkit-appearance: none !important; margin: 0 !important; }',
 		'.mosdns-page-input[type=number] { -moz-appearance: textfield !important; }',
 		'@media (prefers-color-scheme: dark) {',
 		'	.mosdns-pagination-bar { border-top-color: rgba(255,255,255,0.08) !important; }',
-		'	.mosdns-page-input { background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.18) !important; color: #fff !important; }',
-		'	.mosdns-autolearn-panel { background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); box-shadow: none; }',
+		'	.mosdns-page-input { border-color: var(--cb-border-strong, rgba(255,255,255,0.18)) !important; }',
 		'	.mosdns-al-table th, .mosdns-al-table td { border-bottom-color: rgba(255,255,255,0.08); }',
 		'	.badge-teal { background: rgba(16,185,129,0.2); color: #34d399; border-color: rgba(16,185,129,0.35); }',
 		'	.badge-warn { background: rgba(217,119,6,0.2); color: #fbbf24; border-color: rgba(217,119,6,0.35); }',
@@ -351,7 +351,7 @@ const editPluginTitle = (p) => {
 	const current = (p.tag in localTitles) ? localTitles[p.tag] : (p.name || '');
 	const input = E('input', {
 		type: 'text',
-		class: 'cbi-input-text',
+		class: 'cbi-input-text mosdns-al-title-input',
 		maxlength: 128,
 		value: current,
 		style: 'width:100%;box-sizing:border-box;',
