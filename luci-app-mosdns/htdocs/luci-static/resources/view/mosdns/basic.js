@@ -123,13 +123,21 @@ async function loadCodeMirrorResources() {
 }
 
 	return view.extend({
-		// 保存并应用后显式 reload init。不能只依赖 procd 的 config.change 触发器：
-		// 全新安装时 enabled 默认 0，服务可能尚未注册到 procd，此时第一次勾选启用
-		// 没有触发器可调用。UCI 已由 form.Map.save() 提交，reload 会按新值启动或停止。
+		// 保存并应用：必须先 uci.apply() 把表单变更 commit 到 /etc/config/mosdns，
+		// 否则 handleSave() 仅调用 uci.save()（只写入 rpcd 的 UCI 变更暂存区），
+		// 此时直接 reload init 读到的仍是磁盘上的旧 enabled 值，开关不会生效。
+		// apply 后再显式 reload 兜底：全新安装 enabled=0 时服务可能尚未注册到 procd，
+		// config.change 触发器不可用，需要手动按新值启动或停止。
 		handleSaveApply(ev) {
 			return this.handleSave(ev)
+				.then(() => uci.apply())
 				.then(() => fs.exec('/etc/init.d/mosdns', ['reload']))
-				.then(() => {
+				.then(() => uci.changes())
+				.then(res => {
+					// 直接调用 uci.apply() 绕过了 ui.changes.apply()，右上角「未保存的配置」
+					// 指示器不会自动清零；按后端最新暂存区重新渲染，避免残留旧提示，
+					// 也不会误清其他页面尚未应用的变更。
+					ui.changes.renderChangeIndicator(res && res.changes ? res.changes : {});
 					notify(_('mosdns 配置已保存并生效'));
 					return true;
 				})
