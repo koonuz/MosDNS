@@ -266,7 +266,7 @@ function showVisibilityDialog() {
 
 	var okBtn = E('button', {
 		'class': 'btn cbi-button cbi-button-action',
-		style: 'background:#5cb85c none !important;color:#fff !important;border-color:#4cae4c !important'
+		style: 'background:#28a745 none !important;color:#fff !important;border-color:#28a745 !important'
 	}, _('确认'));
 	okBtn.addEventListener('click', function () {
 		// 收集当前 rows 顺序: 名称留空则用去后缀文件名, 与输入框显示一致。

@@ -226,13 +226,15 @@ return view.extend({
 			const cancelStyle = (colored && cancelClass === 'cbi-button-negative')
 				? 'background:#d9534f;color:#fff;border-color:#c9302c' : '';
 			const okStyle = colored
-				? (okClass === 'cbi-button-negative'
-					? 'background:#d9534f;color:#fff;border-color:#c9302c'
-					: okClass === 'cbi-button-positive'
-						? 'background:#5cb85c;color:#fff;border-color:#449d44'
-						: okClass === 'cbi-button-apply'
-							? 'background:#28a745;color:#fff;border-color:#28a745'
-							: '')
+				? (okClass === 'cbi-button-danger'
+					? ''
+					: okClass === 'cbi-button-negative'
+						? 'background:#d9534f;color:#fff;border-color:#c9302c'
+						: okClass === 'cbi-button-positive'
+							? 'background:#5cb85c;color:#fff;border-color:#449d44'
+							: okClass === 'cbi-button-apply'
+								? 'background:#28a745;color:#fff;border-color:#28a745'
+								: '')
 				: '';
 			return E('div', {
 				'class': 'right',
@@ -245,7 +247,8 @@ return view.extend({
 				}, _('取消')),
 				' ',
 				E('button', {
-					'class': 'cbi-button ' + (okClass || 'cbi-button-positive'),
+					'class': 'cbi-button ' + (okClass || 'cbi-button-positive') +
+						(okClass === 'cbi-button-danger' ? ' mosdns-danger-btn' : ''),
 					'style': okStyle,
 					'click': okFn
 				}, okLabel)
@@ -404,8 +407,7 @@ return view.extend({
 		// 删除是危险操作, 与在线升级/上传一致改用模态弹窗确认, 不再行内二次点击。
 		// 确认后与上传一样弹出独立结果窗, 实时显示后端记录信息。
 		const delBtn = E('button', {
-			'class': 'cbi-button cbi-button-negative',
-			'style': 'background:#d9534f;color:#fff;border-color:#c9302c'
+			'class': 'cbi-button cbi-button-negative mosdns-danger-btn'
 		}, _('删除内核'));
 		const rstBtn = E('button', {
 			'class': 'cbi-button',
@@ -452,7 +454,7 @@ return view.extend({
 				E('label', { 'style': 'display:inline-flex;gap:6px;align-items:center;margin-top:12px' }, [
 					delKeepCb, _('删除前备份现有 MosDNS 内核')
 				]),
-				modalButtons(_('确认'), 'cbi-button-negative', doDelete, null, true)
+				modalButtons(_('确认'), 'cbi-button-danger', doDelete, null, true)
 			]);
 		};
 		// 恢复备份也要先确认, 确认后复用同一个结果窗显示执行日志。
@@ -485,7 +487,7 @@ return view.extend({
 					_('将从 /tmp/mosdns_core_backup 恢复内核, 覆盖当前内核并重启 MosDNS 服务。')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
 					_('恢复期间 DNS 服务会短暂中断。')),
-				modalButtons(_('确认'), 'cbi-button-positive', doRestore, null, true)
+				modalButtons(_('确认'), 'cbi-button-apply', doRestore, null, true)
 			]);
 		};
 
@@ -520,7 +522,7 @@ return view.extend({
 					_('将校验当前内核, 通过后备份到 /tmp/mosdns_core_backup, 覆盖已有备份。')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
 					_('校验失败则不会覆盖已有备份。')),
-				modalButtons(_('确认'), 'cbi-button-positive', doBackup, null, true)
+				modalButtons(_('确认'), 'cbi-button-apply', doBackup, null, true)
 			]);
 		};
 
@@ -555,7 +557,7 @@ return view.extend({
 					_('将删除备份文件 /tmp/mosdns_core_backup。')),
 				E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
 					_('删除后将无法使用「恢复备份」, 除非重新备份内核。')),
-				modalButtons(_('确认'), 'cbi-button-negative', doDeleteBackup, null, true)
+				modalButtons(_('确认'), 'cbi-button-danger', doDeleteBackup, null, true)
 			]);
 		};
 
@@ -572,6 +574,10 @@ return view.extend({
 		// 页面根节点: 标题 + 描述 + 状态表 + 功能卡片
 		// 返回 Promise 与 basic.js 的 m.render() 保持一致, 兼容 LuCI 的调用方式
 		return Promise.resolve(E('div', { 'class': 'cbi-map' }, [
+			E('style', {}, [
+				'.mosdns-danger-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
+				'.mosdns-danger-btn:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }'
+			].join('\n')),
 			E('h2', { 'name': 'content' }, _('MosDNS 内核')),
 			E('div', { 'class': 'cbi-map-descr' },
 				_('管理 MosDNS 内核二进制: 实现在线和本地上传更新、删除及备份。')),
