@@ -67,7 +67,7 @@ return view.extend({
 			'class': 'cbi-input-textarea',
 			'wrap': 'off',
 			'readonly': 'readonly',
-			'style': 'width: calc(100% - 20px);height: 535px;margin: 10px;overflow-y: scroll;',
+			'style': 'display:block;width:100%;box-sizing:border-box;height:535px;margin:0 0 10px;overflow-y:scroll;',
 		});
 
 		logTextarea.addEventListener('scroll', () => {
@@ -79,7 +79,7 @@ return view.extend({
 
 		poll.add(pollLog);
 
-		const clear_logs_button = E('input', { 'class': 'btn cbi-button-action', 'type': 'button', 'style': 'margin-left: 10px; margin-top: 10px;', 'value': _('Clear logs') });
+		const clear_logs_button = E('input', { 'class': 'btn cbi-button-action', 'type': 'button', 'style': 'margin: 0 0 10px;', 'value': _('Clear logs') });
 		clear_logs_button.addEventListener('click', this.handleCleanLogs.bind(this));
 
 		return E([
