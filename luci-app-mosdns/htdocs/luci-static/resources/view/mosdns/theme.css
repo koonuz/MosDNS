@@ -1,0 +1,44 @@
+/*
+ * MosDNS LuCI theme tokens.
+ *
+ * Keep plugin styles independent from a single theme's private variables.
+ * Carbon tokens are preferred when present; standard LuCI Bootstrap tokens
+ * are used by Bootstrap, BootstrapDark and compatible themes.
+ */
+:root {
+	--mosdns-card: var(--cb-card, var(--background-color-high, #fff));
+	--mosdns-card-solid: var(--cb-card-solid, var(--mosdns-card));
+	--mosdns-field: var(--cb-field, var(--background-color-high, #fff));
+	--mosdns-surface-2: var(--cb-card-2, var(--background-color-medium, rgba(127, 127, 127, 0.04)));
+	--mosdns-text: var(--cb-text, var(--text-color-high, inherit));
+	--mosdns-muted: var(--cb-text-2, var(--text-color-low, inherit));
+	--mosdns-border: var(--cb-card-edge, var(--border-color-low, rgba(127, 127, 127, 0.16)));
+	--mosdns-border-strong: var(--cb-border-strong, var(--border-color-medium, rgba(127, 127, 127, 0.32)));
+	--mosdns-separator: var(--cb-sep, var(--border-color-medium, rgba(127, 127, 127, 0.14)));
+	--mosdns-shadow: var(--cb-shadow, 0 2px 6px rgba(0, 0, 0, 0.03));
+	--mosdns-popover: var(--cb-popover, var(--mosdns-card-solid));
+	--mosdns-popover-shadow: var(--cb-shadow-pop, 0 3px 10px rgba(0, 0, 0, 0.12));
+	--mosdns-primary: var(--cb-accent, var(--primary-color-high, #337ab7));
+	--mosdns-success: var(--cb-green, var(--success-color-high, #28a745));
+	--mosdns-danger: var(--cb-danger, var(--error-color-high, #dc2626));
+	--mosdns-radius-md: var(--cb-radius-md, 8px);
+	--mosdns-on-accent: #fff;
+}
+
+:root[data-darkmode="true"] {
+	color-scheme: dark;
+}
+
+/* Use native LuCI controls wherever the plugin only needs a checkbox. */
+.mosdns-native-checkbox {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 20px;
+}
+
+/* Native Bootstrap/Carbon description class, with theme-aware muted text. */
+.mosdns-value-description,
+.cbi-value-description {
+	color: var(--mosdns-muted);
+}

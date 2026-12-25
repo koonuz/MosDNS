@@ -73,7 +73,7 @@ function readPositiveInt(input, label) {
 function settingRow(label, description, control) {
 	let field = [control];
 	if (description)
-		field.push(E('div', { 'class': 'cbi-value-help' }, description));
+		field.push(E('div', { 'class': 'cbi-value-description' }, description));
 	return E('div', { 'class': 'cbi-value' }, [
 		E('label', { 'class': 'cbi-value-title' }, label),
 		E('div', { 'class': 'cbi-value-field' }, field)
@@ -178,6 +178,13 @@ return view.extend({
 	},
 
 	render: function (data) {
+		if (!document.getElementById('mosdns-warmup-theme')) {
+			document.head.appendChild(E('link', {
+				id: 'mosdns-warmup-theme',
+				rel: 'stylesheet',
+				href: L.resource('view/mosdns/warmup.css')
+			}));
+		}
 		if (!document.getElementById('mosdns-warmup-styles')) {
 			document.head.appendChild(E('style', { id: 'mosdns-warmup-styles' }, [
 				// 卡片外观与标题样式交给 Carbon 原生规则(.cbi-section>h3 + .cbi-section-node)，
@@ -193,12 +200,12 @@ return view.extend({
 				'.mosdns-warmup-card .table tr:first-child td { border-top: 0; }',
 				'.mosdns-warmup-card .table td:first-child { padding-left: 0; }',
 				'.mosdns-warmup-status-table td:first-child { font-weight: 600; }',
-				'.mosdns-warmup-card .cbi-value-help { color: #888; font-size: 11px; line-height: 1.4; margin-top: 4px; white-space: normal; }',
+				'.mosdns-warmup-card .cbi-value-description { color: var(--mosdns-muted); font-size: 11px; line-height: 1.4; margin-top: 4px; white-space: normal; }',
 				'.mosdns-badge { display: inline-block; padding: 0.15em 0.55em; font-size: 0.75rem; font-weight: 600; border-radius: 4px; line-height: 1.25; text-align: center; white-space: nowrap; box-sizing: border-box; }',
 				'.badge-teal { background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.25); }',
 				'.badge-primary { background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.25); }',
 				'.badge-danger { background: rgba(239, 68, 68, 0.12); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.25); }',
-				'@media (prefers-color-scheme: dark) {',
+				':root[data-darkmode="true"] {',
 				'	.badge-teal { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }',
 				'	.badge-primary { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border-color: rgba(59, 130, 246, 0.35); }',
 				'	.badge-danger { background: rgba(239, 68, 68, 0.2); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }',
@@ -285,7 +292,7 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, _('Cache Prewarm')),
-			E('p', { 'class': 'cbi-value-help' },
+			E('p', { 'class': 'cbi-value-description' },
 				_('Rebuild the DNS cache by re-querying recently active domains; supports manual and scheduled runs.')),
 			statusSection,
 			section

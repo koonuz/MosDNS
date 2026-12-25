@@ -196,13 +196,25 @@ const sortableTh = (tag, col) => {
 	]);
 };
 
+const ensureThemeStyles = () => {
+	if (document.getElementById('mosdns-autolearn-theme'))
+		return;
+	const link = E('link', {
+		id: 'mosdns-autolearn-theme',
+		rel: 'stylesheet',
+		href: L.resource('view/mosdns/autolearn.css')
+	});
+	document.head.appendChild(link);
+};
+
 const injectStyles = () => {
+	ensureThemeStyles();
 	if (document.getElementById('mosdns-autolearn-styles'))
 		return;
 
 	const css = [
-		'.mosdns-autolearn-panel { background: var(--cb-card, #fff); border: 1px solid var(--cb-card-edge, rgba(0,0,0,0.08)); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: var(--cb-shadow, 0 2px 6px rgba(0,0,0,0.03)); margin-bottom: 1.25rem; }',
-		'.mosdns-autolearn-panel input.cbi-input-text, .mosdns-al-title-input { background: var(--cb-field, #fff) !important; color: var(--cb-text, #1a1f36) !important; border: 1px solid var(--cb-border-strong, rgba(125,125,125,.3)) !important; color-scheme: inherit; }',
+		'.mosdns-autolearn-panel { background: var(--mosdns-card); border: 1px solid var(--mosdns-border); border-radius: 8px; padding: 1rem 1.1rem; box-shadow: var(--mosdns-shadow); margin-bottom: 1.25rem; }',
+		'.mosdns-autolearn-panel input.cbi-input-text, .mosdns-al-title-input { background: var(--mosdns-field) !important; color: var(--mosdns-text) !important; border: 1px solid var(--mosdns-border-strong) !important; color-scheme: inherit; }',
 		'.mosdns-autolearn-panel h3 { margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }',
 		'.mosdns-al-clear-btn { font-size: 0.78rem; padding: 0.2rem 0.6rem; line-height: 1.4; background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
 		'.mosdns-al-clear-btn:hover, .mosdns-al-clear-btn:focus { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
@@ -238,7 +250,7 @@ const injectStyles = () => {
 		'.mosdns-al-arrow-desc { border-top: 5px solid currentColor; }',
 		'.mosdns-al-arrow:hover { opacity: 0.75; }',
 		'.mosdns-al-arrow.mosdns-al-arrow-on { opacity: 1; color: #337ab7; }',
-		'@media (prefers-color-scheme: dark) { .mosdns-al-arrow.mosdns-al-arrow-on { color: #5bc0de; } }',
+		':root[data-darkmode="true"] { .mosdns-al-arrow.mosdns-al-arrow-on { color: #5bc0de; } }',
 		'.mosdns-al-table td { font-size: 0.85rem; }',
 		'.mosdns-al-table tbody tr:last-child td { border-bottom: none; }',
 		'.mosdns-al-table tbody tr:hover { background: rgba(125,125,125,0.04); }',
@@ -248,17 +260,17 @@ const injectStyles = () => {
 		'.badge-warn { background: rgba(217, 119, 6, 0.12); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.25); }',
 		'.badge-neutral { background: rgba(107, 114, 128, 0.12); color: #4b5563; border: 1px solid rgba(107, 114, 128, 0.25); }',
 		'.mosdns-al-empty { padding: 2rem 0; text-align: center; opacity: 0.5; font-size: 0.9rem; }',
-		'.mosdns-pagination-bar { display: flex !important; justify-content: space-between !important; align-items: center !important; margin-top: 0.5rem !important; padding: 0.75rem 0.5rem 0.25rem 0.5rem !important; border-top: 1px solid var(--border-color-medium, rgba(125,125,125,0.15)) !important; flex-wrap: wrap !important; gap: 0.5rem !important; box-sizing: border-box !important; width: 100% !important; }',
+		'.mosdns-pagination-bar { display: flex !important; justify-content: space-between !important; align-items: center !important; margin-top: 0.5rem !important; padding: 0.75rem 0.5rem 0.25rem 0.5rem !important; border-top: 1px solid var(--mosdns-separator) !important; flex-wrap: wrap !important; gap: 0.5rem !important; box-sizing: border-box !important; width: 100% !important; }',
 		'.mosdns-pagination-bar::after, .mosdns-pagination-bar::before { display: none !important; content: none !important; }',
 		'.mosdns-pagination-info { display: inline-flex !important; align-items: center !important; font-size: 0.85rem !important; opacity: 0.85 !important; }',
 		'.mosdns-pagination-btns { display: flex !important; gap: 0.5rem !important; margin-left: auto !important; }',
-		'.mosdns-page-input { height: 24px !important; line-height: 22px !important; text-align: center !important; font-size: 0.82rem !important; font-weight: 600 !important; padding: 0 4px !important; margin: 0 4px !important; border: 1px solid rgba(125,125,125,0.3) !important; border-radius: 4px !important; background: var(--cb-field, #fff) !important; color: var(--cb-text, inherit) !important; color-scheme: inherit; display: inline-block !important; vertical-align: middle !important; box-sizing: border-box !important; transition: all 0.2s ease !important; }',
+		'.mosdns-page-input { height: 24px !important; line-height: 22px !important; text-align: center !important; font-size: 0.82rem !important; font-weight: 600 !important; padding: 0 4px !important; margin: 0 4px !important; border: 1px solid rgba(125,125,125,0.3) !important; border-radius: 4px !important; background: var(--mosdns-field) !important; color: var(--mosdns-text) !important; color-scheme: inherit; display: inline-block !important; vertical-align: middle !important; box-sizing: border-box !important; transition: all 0.2s ease !important; }',
 		'.mosdns-page-input:focus { border-color: #3b82f6 !important; box-shadow: 0 0 0 2px rgba(59,130,246,0.25) !important; outline: none !important; }',
 		'.mosdns-page-input::-webkit-outer-spin-button, .mosdns-page-input::-webkit-inner-spin-button { -webkit-appearance: none !important; margin: 0 !important; }',
 		'.mosdns-page-input[type=number] { -moz-appearance: textfield !important; }',
-		'@media (prefers-color-scheme: dark) {',
+		':root[data-darkmode="true"] {',
 		'	.mosdns-pagination-bar { border-top-color: rgba(255,255,255,0.08) !important; }',
-		'	.mosdns-page-input { border-color: var(--cb-border-strong, rgba(255,255,255,0.18)) !important; }',
+		'	.mosdns-page-input { border-color: var(--mosdns-border-strong) !important; }',
 		'	.mosdns-al-table th, .mosdns-al-table td { border-bottom-color: rgba(255,255,255,0.08); }',
 		'	.badge-teal { background: rgba(16,185,129,0.2); color: #34d399; border-color: rgba(16,185,129,0.35); }',
 		'	.badge-warn { background: rgba(217,119,6,0.2); color: #fbbf24; border-color: rgba(217,119,6,0.35); }',

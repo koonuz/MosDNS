@@ -142,7 +142,18 @@ function ruleDesc(file, isLearn) {
 // 弹出「规则文件显示管理」对话框: 表格化逐行配置显示开关/Tab 名称/顺序。
 // 每次打开从当前 ruleFiles 快照初始化, 点「取消」不改变任何设置。
 // 表格行顺序即 Tab 从左到右顺序; 支持鼠标拖放与上下图标两种方式调整。
+function ensureThemeStyles() {
+	if (document.getElementById('mosdns-rules-theme'))
+		return;
+	document.head.appendChild(E('link', {
+		id: 'mosdns-rules-theme',
+		rel: 'stylesheet',
+		href: L.resource('view/mosdns/rules.css')
+	}));
+}
+
 function showVisibilityDialog() {
+	ensureThemeStyles();
 	// 深拷贝一份工作数据, 所有编辑只作用于它, 取消即丢弃。
 	var rows = ruleFiles.map(function (f) {
 		return {
@@ -171,10 +182,10 @@ function showVisibilityDialog() {
 
 		rows.forEach(function (r, idx) {
 			// 第一列: 显示开关(iOS 风格滑动开关)
-			var cb = E('input', { type: 'checkbox', 'class': 'rv-switch-input' });
+			var cb = E('input', { type: 'checkbox' });
 			cb.checked = r.visible;
 			cb.addEventListener('change', function () { r.visible = cb.checked; });
-			var sw = E('label', { 'class': 'rv-switch' }, [ cb, E('span', { 'class': 'rv-slider' }) ]);
+			var sw = E('div', { 'class': 'cbi-checkbox mosdns-native-checkbox' }, cb);
 
 			// 第二列: 可编辑 Tab 名称, 留空时回退为去后缀文件名
 			var nameInput = E('input', {
@@ -309,24 +320,18 @@ function showVisibilityDialog() {
 
 	ui.showModal(_('Rule File Display Management'), [
 		E('style', {}, [
-			'.modal.rv-dialog{max-width:1080px !important;background:var(--cb-card) !important;color:var(--cb-text) !important;color-scheme:inherit}',
-			'.rv-dialog .cbi-section,.rv-dialog .cbi-section-descr{background:transparent !important;color:var(--cb-text) !important}',
-			'.rv-dialog .cbi-input-text{background:var(--cb-field) !important;color:var(--cb-text) !important;border-color:var(--cb-card-edge) !important}',
-			'.rv-dialog .cbi-button:not(.cbi-button-action){background:var(--cb-field) !important;color:var(--cb-text) !important;border-color:var(--cb-card-edge) !important}',
+			'.modal.rv-dialog{max-width:1080px !important;background:var(--mosdns-card) !important;color:var(--mosdns-text) !important;color-scheme:inherit}',
+			'.rv-dialog .cbi-section,.rv-dialog .cbi-section-descr{background:transparent !important;color:var(--mosdns-text) !important}',
+			'.rv-dialog .cbi-input-text{background:var(--mosdns-field) !important;color:var(--mosdns-text) !important;border-color:var(--mosdns-border) !important}',
+			'.rv-dialog .cbi-button:not(.cbi-button-action){background:var(--mosdns-field) !important;color:var(--mosdns-text) !important;border-color:var(--mosdns-border) !important}',
 			'.rv-table{width:100%;border-collapse:collapse}',
-			'.rv-table th,.rv-table td{padding:6px 10px;border-bottom:1px solid var(--cb-card-edge);vertical-align:middle}',
-			'.rv-table th{background:var(--cb-card-2);font-weight:bold}',
+			'.rv-table th,.rv-table td{padding:6px 10px;border-bottom:1px solid var(--mosdns-border);vertical-align:middle}',
+			'.rv-table th{background:var(--mosdns-surface-2);font-weight:bold}',
 			'.rv-row.rv-dragging{opacity:.4}',
-			'.rv-drag-handle{border:1px solid var(--cb-card-edge);background:var(--cb-field);color:var(--cb-text);border-radius:4px;padding:1px 8px;margin:0;cursor:grab;line-height:1.2;font-size:1rem;user-select:none}',
+			'.rv-drag-handle{border:1px solid var(--mosdns-border);background:var(--mosdns-field);color:var(--mosdns-text);border-radius:4px;padding:1px 8px;margin:0;cursor:grab;line-height:1.2;font-size:1rem;user-select:none}',
 			'.rv-drag-handle:active{cursor:grabbing}',
-			'.rv-move-btn{border:1px solid var(--cb-card-edge);background:var(--cb-field);color:var(--cb-text);border-radius:4px;padding:1px 7px;margin:0 1px;cursor:pointer}',
+			'.rv-move-btn{border:1px solid var(--mosdns-border);background:var(--mosdns-field);color:var(--mosdns-text);border-radius:4px;padding:1px 7px;margin:0 1px;cursor:pointer}',
 			'.rv-move-btn:disabled{opacity:.35;cursor:default}',
-			'.rv-switch{position:relative;display:inline-block;width:38px;height:20px;vertical-align:middle}',
-			'.rv-switch-input{opacity:0;width:0;height:0}',
-			'.rv-slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background-color:#ccc;transition:.2s;border-radius:20px}',
-			'.rv-slider:before{position:absolute;content:"";height:14px;width:14px;left:3px;bottom:3px;background-color:#fff;transition:.2s;border-radius:50%}',
-			'.rv-switch-input:checked + .rv-slider{background-color:#5cb85c}',
-			'.rv-switch-input:checked + .rv-slider:before{transform:translateX(18px)}'
 		].join('\n')),
 		E('div', { 'class': 'cbi-section' }, [
 			E('div', { 'class': 'cbi-section-descr' },

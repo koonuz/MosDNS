@@ -90,7 +90,18 @@ function ruleConfirmModal(title, msg, onConfirm, danger) {
 // displayStatus 收尾定时器共用, 会被 ui.hideModal() 一起关掉(新增规则那条链踩过)。
 // 这里自建浮层挂到 body、z-index 9999, 与表格重建和 LuCI modal 完全隔离。
 // 返回供轮询写入的 <pre> 节点; 日志实时追加, 结束后保留, 用户点「关闭」收起。
+function ensureThemeStyles() {
+	if (document.getElementById('mosdns-subscriptions-theme'))
+		return;
+	document.head.appendChild(E('link', {
+		id: 'mosdns-subscriptions-theme',
+		rel: 'stylesheet',
+		href: L.resource('view/mosdns/subscriptions.css')
+	}));
+}
+
 function ruleShowLogOverlay(title) {
+	ensureThemeStyles();
 	const old = document.getElementById('mosdns_rule_log_overlay');
 	if (old) old.remove();
 	const logPre = E('pre', {
@@ -106,7 +117,7 @@ function ruleShowLogOverlay(title) {
 	}, [
 		E('div', {
 			style:
-				'background:var(--cbi-bg,#fff);color:var(--cbi-fg,#333);border-radius:8px;' +
+				'background:var(--mosdns-card);color:var(--mosdns-text);border:1px solid var(--mosdns-border);border-radius:8px;' +
 				'box-shadow:0 8px 30px rgba(0,0,0,.4);padding:18px;max-width:640px;width:100%;box-sizing:border-box'
 		}, [
 			E('h3', { style: 'margin:0 0 12px' }, title),
@@ -154,6 +165,7 @@ function ruleMgrPollLog(logPre, doneCb, misses) {
 // 点「确定」后即时保存: 直接 callRuleSave 写后端, 成功后由 onSaved(newRule, isNew, res)
 // 回调做后续(刷新表格 / 新增时启动自动下载日志)。
 function ruleMgrEditModal(rule, onSaved) {
+	ensureThemeStyles();
 	const isEdit = !!rule;
 	const typeSel = E('select', { class: 'cbi-input-select' });
 	[
@@ -205,7 +217,7 @@ function ruleMgrEditModal(rule, onSaved) {
 		'.mosdns-rule-form .mosdns-rf-label{flex:0 0 118px;width:118px;box-sizing:border-box;text-align:right;padding-top:7px;font-weight:600;white-space:nowrap}',
 		'.mosdns-rule-form .mosdns-rf-field{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}',
 		'.mosdns-rule-form .mosdns-rf-field input[type=text],.mosdns-rule-form .mosdns-rf-field input[type=number],.mosdns-rule-form .mosdns-rf-field select{width:100%;box-sizing:border-box;margin:0}',
-		'.mosdns-rule-form .mosdns-rf-hint{color:#888;font-size:11px;line-height:1.4;margin-top:4px;white-space:normal}',
+		'.mosdns-rule-form .mosdns-rf-hint{color:var(--mosdns-muted);font-size:11px;line-height:1.4;margin-top:4px;white-space:normal}',
 		'.mosdns-rule-form .mosdns-rf-check{display:flex;align-items:center;gap:8px;padding-top:5px;flex-wrap:wrap}',
 		'.mosdns-rule-form .cbi-checkbox{flex:0 0 auto}',
 		'.mosdns-rule-form .cbi-checkbox:before{display:none}',
@@ -489,7 +501,7 @@ function ruleManagerPanel(initialData) {
 			),
 			E(
 				'span',
-				{ style: 'font-size:12px;color:#888' },
+				{ style: 'font-size:12px;color:var(--mosdns-muted)' },
 				_('All actions take effect immediately after confirmation; deleting a rule also deletes its subscription file (even if still referenced in the MosDNS config; the reference line will not be modified)')
 			)
 		]);
