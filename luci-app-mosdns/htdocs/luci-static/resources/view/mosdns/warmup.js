@@ -187,9 +187,11 @@ return view.extend({
 		}
 		if (!document.getElementById('mosdns-warmup-styles')) {
 			document.head.appendChild(E('style', { id: 'mosdns-warmup-styles' }, [
-				// 卡片外观与标题样式交给 Carbon 原生规则(.cbi-section>h3 + .cbi-section-node)，
-				// 与基本设置页的「状态」「插件配置」模块保持一致；此处只保留模块间距与表格微调。
-				'.mosdns-warmup-card { margin-bottom: 1.5rem; }',
+				// Carbon 通过 .cbi-section-node 原生规则提供卡片外观; Bootstrap 等主题没有该卡片样式,
+				// 需要插件自行补上内容框, 否则模块会直接铺在页面背景上。
+				'.mosdns-warmup-card { background: var(--mosdns-card); border: 1px solid var(--mosdns-border); border-radius: var(--mosdns-radius-md); box-shadow: var(--mosdns-shadow); padding: 14px 20px; margin-bottom: 1.5rem; }',
+				// Carbon 保持原生的卡片圆角与内边距, 不引入额外边框, 避免改变已有外观。
+				'.cb-main .mosdns-warmup-card { border: 0; border-radius: var(--cb-radius, 18px); padding: 4px 20px; }',
 				'.mosdns-warmup-card .table { margin-bottom: 0; }',
 				'@media (min-width: 1025px) {',
 				'	.mosdns-warmup-card .cbi-value-field .cbi-checkbox::before { display: none; }',
