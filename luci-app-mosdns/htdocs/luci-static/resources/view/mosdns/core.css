@@ -1,0 +1,25 @@
+@import url("theme.css");
+
+/*
+ * 内核管理页「操作」模块内容框。
+ * Carbon 的 .cbi-section-node 原生自带卡片外观; Bootstrap / BootstrapDark
+ * 的 .cbi-section-node 是透明的, 需由插件补齐背景、边框和内边距。
+ */
+.mosdns-core-actions {
+	background: var(--mosdns-card);
+	border: 1px solid var(--mosdns-border);
+	border-radius: var(--mosdns-radius-md);
+	box-shadow: var(--mosdns-shadow);
+	padding: 14px 20px;
+}
+
+/* Carbon 保持原生卡片圆角与内边距, 不额外引入边框, 避免改变既有外观。 */
+.cb-main .mosdns-core-actions {
+	border: 0;
+	border-radius: var(--cb-radius, 18px);
+	padding: 16px 20px;
+}
+
+.mosdns-core-actions .cbi-section-descr {
+	margin: 0;
+}

@@ -115,6 +115,13 @@ return view.extend({
 	},
 
 	render(data) {
+		if (!document.getElementById('mosdns-core-theme')) {
+			document.head.appendChild(E('link', {
+				id: 'mosdns-core-theme',
+				rel: 'stylesheet',
+				href: L.resource('view/mosdns/core.css')
+			}));
+		}
 		const info = (data[0] && data[0].core) || {};
 
 		// ===== 状态区: 手写 DOM 表格 =====
@@ -576,8 +583,6 @@ return view.extend({
 		// 返回 Promise 与 basic.js 的 m.render() 保持一致, 兼容 LuCI 的调用方式
 		return Promise.resolve(E('div', { 'class': 'cbi-map' }, [
 			E('style', {}, [
-				'.mosdns-core-actions { padding: 16px 20px; }',
-				'.mosdns-core-actions .cbi-section-descr { margin: 0; }',
 				'.mosdns-danger-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
 				'.mosdns-danger-btn:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }'
 			].join('\n')),
