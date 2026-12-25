@@ -106,19 +106,19 @@ function ruleShowLogOverlay(title) {
 	if (old) old.remove();
 	const logPre = E('pre', {
 		style:
-			'background:#1e1e28;color:#ccc;padding:12px;border-radius:6px;font-size:12px;' +
+			'background:var(--mosdns-terminal-bg);color:var(--mosdns-terminal-fg);padding:12px;border-radius:6px;font-size:12px;' +
 			'min-width:min(560px,80vw);max-width:80vw;max-height:56vh;overflow:auto;margin:0;white-space:pre-wrap;line-height:1.6'
 	}, _('Starting background update...'));
 	const overlay = E('div', {
 		id: 'mosdns_rule_log_overlay',
 		style:
-			'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;' +
+			'position:fixed;inset:0;z-index:9999;background:var(--mosdns-backdrop);display:flex;' +
 			'align-items:center;justify-content:center;padding:20px'
 	}, [
 		E('div', {
 			style:
-				'background:var(--mosdns-card);color:var(--mosdns-text);border:1px solid var(--mosdns-border);border-radius:8px;' +
-				'box-shadow:0 8px 30px rgba(0,0,0,.4);padding:18px;max-width:640px;width:100%;box-sizing:border-box'
+				'background:var(--mosdns-card);color:var(--mosdns-text);border:1px solid var(--mosdns-border);border-radius:var(--mosdns-radius-md);' +
+				'box-shadow:var(--mosdns-modal-shadow);padding:18px;max-width:640px;width:100%;box-sizing:border-box'
 		}, [
 			E('h3', { style: 'margin:0 0 12px' }, title),
 			logPre,
@@ -225,7 +225,7 @@ function ruleMgrEditModal(rule, onSaved) {
 		'.mosdns-rule-form .mosdns-rf-row-check .mosdns-rf-label{padding-top:0}',
 		'.mosdns-rule-form .mosdns-rf-row-check .mosdns-rf-check{padding-top:0}',
 		'.mosdns-rule-form .mosdns-rf-row-check .mosdns-rf-hint{margin-top:0}',
-		'.mosdns-rule-form .mosdns-rf-footer{margin-top:4px;padding-top:12px;border-top:1px solid rgba(127,127,127,.25);text-align:right}'
+		'.mosdns-rule-form .mosdns-rf-footer{margin-top:4px;padding-top:12px;border-top:1px solid var(--mosdns-border-strong);text-align:right}'
 	].join('');
 	const st = document.createElement('style');
 	st.textContent = MODAL_CSS;
@@ -459,7 +459,7 @@ function ruleManagerPanel(initialData) {
 		st.textContent = [
 			'.mosdns-rule-table th,.mosdns-rule-table td{padding:6px 10px;vertical-align:middle;white-space:nowrap}',
 			'.mosdns-rule-table th{text-align:left;font-weight:600}',
-			'.mosdns-rule-table td{border-top:1px solid rgba(127,127,127,.18)}',
+			'.mosdns-rule-table td{border-top:1px solid var(--mosdns-separator)}',
 			// 自动更新列：沿用 Carbon 原生胶囊开关（.cbi-checkbox>input），表格内居中且不留 8px 前导间隙
 			'.mosdns-rule-table .cbi-checkbox{display:flex;justify-content:center;gap:0}',
 			'.mosdns-rule-table .cbi-checkbox:before{display:none}',
@@ -576,7 +576,7 @@ function ruleManagerPanel(initialData) {
 					E(
 						'span',
 						{
-							style: 'color:' + (effective ? '#28a745' : '#c8791a') + ';font-weight:600',
+							style: 'color:' + (effective ? 'var(--mosdns-action-success)' : '#c8791a') + ';font-weight:600',
 							title: statusTip
 						},
 						effective ? _('Effective') : _('Inactive')
@@ -603,7 +603,7 @@ function ruleManagerPanel(initialData) {
 				'button',
 				{
 					class: 'cbi-button cbi-button-apply',
-					style: 'margin-right:4px;background:#28a745;border-color:#28a745;color:#fff',
+					style: 'margin-right:4px;background:var(--mosdns-action-success);border-color:var(--mosdns-action-success);color:var(--mosdns-on-accent)',
 					click: () => {
 						if (updating) return;
 						ruleConfirmModal(
@@ -699,6 +699,8 @@ return view.extend({
 	// 「保存并应用/保存/重置」区域。规则改动由各操作弹窗确认后即时调 RPC 生效,
 	// 后端 rule_save/rule_delete 自己 save_rules() 提交 UCI, 不经过 LuCI apply。
 	render(data) {
+		// 表格内的按钮/状态文字使用 theme.css 变量, 必须渲染前就加载样式。
+		ensureThemeStyles();
 		return ruleManagerPanel(data);
 	}
 });

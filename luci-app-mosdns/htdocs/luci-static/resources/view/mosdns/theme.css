@@ -11,7 +11,8 @@
 	--mosdns-field: var(--cb-field, var(--background-color-high, #fff));
 	--mosdns-surface-2: var(--cb-card-2, var(--background-color-medium, rgba(127, 127, 127, 0.04)));
 	--mosdns-text: var(--cb-text, var(--text-color-high, inherit));
-	--mosdns-muted: var(--cb-text-2, var(--text-color-low, inherit));
+	/* Bootstrap 的 text-color-low 在暗色主题下反而变成最暗色，次级文字用 medium 更稳妥。 */
+	--mosdns-muted: var(--cb-text-2, var(--text-color-medium, inherit));
 	--mosdns-border: var(--cb-card-edge, var(--border-color-low, rgba(127, 127, 127, 0.16)));
 	--mosdns-border-strong: var(--cb-border-strong, var(--border-color-medium, rgba(127, 127, 127, 0.32)));
 	--mosdns-separator: var(--cb-sep, var(--border-color-medium, rgba(127, 127, 127, 0.14)));
@@ -23,10 +24,67 @@
 	--mosdns-danger: var(--cb-danger, var(--error-color-high, #dc2626));
 	--mosdns-radius-md: var(--cb-radius-md, 8px);
 	--mosdns-on-accent: #fff;
+
+	/* Fixed action-button palette shared by every MosDNS page. */
+	--mosdns-action-success: #28a745;
+	--mosdns-action-danger: #dc2626;
+	--mosdns-action-danger-hover: #b91c1c;
+	--mosdns-action-primary: #2563eb;
+
+	/* Semantic accent tones (text, badges, buttons). */
+	--mosdns-tone-green: #059669;
+	--mosdns-tone-orange: #d97706;
+	--mosdns-tone-red: #dc2626;
+	--mosdns-tone-blue: #2563eb;
+	--mosdns-tone-neutral: #4b5563;
+	--mosdns-tone-emerald: #10b981;
+	--mosdns-tone-green-solid: #059669;
+	--mosdns-tone-red-solid: #dc2626;
+	--mosdns-tone-green-bg: rgba(16, 185, 129, 0.12);
+	--mosdns-tone-green-border: rgba(16, 185, 129, 0.25);
+	--mosdns-tone-orange-bg: rgba(217, 119, 6, 0.12);
+	--mosdns-tone-orange-border: rgba(217, 119, 6, 0.25);
+	--mosdns-tone-red-bg: rgba(239, 68, 68, 0.12);
+	--mosdns-tone-red-border: rgba(239, 68, 68, 0.25);
+	--mosdns-tone-blue-bg: rgba(59, 130, 246, 0.12);
+	--mosdns-tone-blue-border: rgba(59, 130, 246, 0.25);
+	--mosdns-tone-neutral-bg: rgba(107, 114, 128, 0.12);
+	--mosdns-tone-neutral-border: rgba(107, 114, 128, 0.25);
+
+	/* Interaction states. */
+	--mosdns-hover-bg: rgba(125, 125, 125, 0.05);
+	--mosdns-active-bg: rgba(125, 125, 125, 0.1);
+	--mosdns-focus-border: #3b82f6;
+	--mosdns-focus-ring: rgba(59, 130, 246, 0.25);
+	--mosdns-primary-tint: rgba(59, 130, 246, 0.06);
+
+	/* Terminal log surface and modal overlays. */
+	--mosdns-terminal-bg: #1e1e28;
+	--mosdns-terminal-fg: #ddd;
+	--mosdns-backdrop: rgba(0, 0, 0, 0.45);
+	--mosdns-modal-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
 :root[data-darkmode="true"] {
 	color-scheme: dark;
+	--mosdns-tone-green: #34d399;
+	--mosdns-tone-orange: #fbbf24;
+	--mosdns-tone-red: #f87171;
+	--mosdns-tone-blue: #60a5fa;
+	--mosdns-tone-neutral: #9ca3af;
+	--mosdns-tone-emerald: #34d399;
+	--mosdns-tone-green-bg: rgba(16, 185, 129, 0.2);
+	--mosdns-tone-green-border: rgba(16, 185, 129, 0.35);
+	--mosdns-tone-orange-bg: rgba(217, 119, 6, 0.2);
+	--mosdns-tone-orange-border: rgba(217, 119, 6, 0.35);
+	--mosdns-tone-red-bg: rgba(239, 68, 68, 0.2);
+	--mosdns-tone-red-border: rgba(239, 68, 68, 0.35);
+	--mosdns-tone-blue-bg: rgba(59, 130, 246, 0.2);
+	--mosdns-tone-blue-border: rgba(59, 130, 246, 0.35);
+	--mosdns-tone-neutral-bg: rgba(156, 163, 175, 0.2);
+	--mosdns-tone-neutral-border: rgba(156, 163, 175, 0.3);
+	--mosdns-hover-bg: rgba(255, 255, 255, 0.04);
+	--mosdns-active-bg: rgba(255, 255, 255, 0.08);
 }
 
 /* Use native LuCI controls wherever the plugin only needs a checkbox. */
@@ -41,4 +99,47 @@
 .mosdns-value-description,
 .cbi-value-description {
 	color: var(--mosdns-muted);
+}
+
+/* Shared monospace text used by domain tables and client lists. */
+.mosdns-mono {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Shared status / count badges. */
+.mosdns-badge {
+	display: inline-block;
+	padding: 0.15em 0.55em;
+	font-size: 0.75rem;
+	font-weight: 600;
+	border-radius: 4px;
+	line-height: 1.25;
+	text-align: center;
+	white-space: nowrap;
+	box-sizing: border-box;
+}
+.badge-teal { background: var(--mosdns-tone-green-bg); color: var(--mosdns-tone-green); border: 1px solid var(--mosdns-tone-green-border); }
+.badge-warn { background: var(--mosdns-tone-orange-bg); color: var(--mosdns-tone-orange); border: 1px solid var(--mosdns-tone-orange-border); }
+.badge-danger { background: var(--mosdns-tone-red-bg); color: var(--mosdns-tone-red); border: 1px solid var(--mosdns-tone-red-border); }
+.badge-primary { background: var(--mosdns-tone-blue-bg); color: var(--mosdns-tone-blue); border: 1px solid var(--mosdns-tone-blue-border); }
+.badge-neutral { background: var(--mosdns-tone-neutral-bg); color: var(--mosdns-tone-neutral); border: 1px solid var(--mosdns-tone-neutral-border); }
+.badge-pulse { animation: mosdns-pulse 2s infinite; }
+@keyframes mosdns-pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+
+/* Shared pagination bar and page-number input (statistics / autolearn). */
+.mosdns-pagination-bar { display: flex !important; justify-content: space-between !important; align-items: center !important; margin-top: 0.5rem !important; padding: 0.75rem 0.5rem 0.25rem 0.5rem !important; border-top: 1px solid var(--mosdns-separator) !important; flex-wrap: wrap !important; gap: 0.5rem !important; box-sizing: border-box !important; width: 100% !important; }
+.mosdns-pagination-bar::after, .mosdns-pagination-bar::before { display: none !important; content: none !important; }
+.mosdns-pagination-info { display: inline-flex !important; align-items: center !important; font-size: 0.85rem !important; opacity: 0.85 !important; }
+.mosdns-pagination-btns { display: flex !important; gap: 0.5rem !important; margin-left: auto !important; }
+.mosdns-page-input { height: 24px !important; line-height: 22px !important; text-align: center !important; font-size: 0.82rem !important; font-weight: 600 !important; padding: 0 4px !important; margin: 0 4px !important; border: 1px solid var(--mosdns-border-strong) !important; border-radius: 4px !important; background: var(--mosdns-field) !important; color: var(--mosdns-text) !important; color-scheme: inherit; display: inline-block !important; vertical-align: middle !important; box-sizing: border-box !important; transition: all 0.2s ease !important; }
+.mosdns-page-input:focus { border-color: var(--mosdns-focus-border) !important; box-shadow: 0 0 0 2px var(--mosdns-focus-ring) !important; outline: none !important; }
+.mosdns-page-input::-webkit-outer-spin-button, .mosdns-page-input::-webkit-inner-spin-button { -webkit-appearance: none !important; margin: 0 !important; }
+.mosdns-page-input[type=number] { -moz-appearance: textfield !important; }
+
+/* Shared terminal-style log surface (core operations / subscription updates). */
+.mosdns-terminal {
+	background: var(--mosdns-terminal-bg);
+	color: var(--mosdns-terminal-fg);
+	border-radius: 6px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }

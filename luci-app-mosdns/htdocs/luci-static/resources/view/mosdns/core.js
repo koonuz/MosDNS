@@ -231,16 +231,16 @@ return view.extend({
 		// 放一个普通空格文本节点, 不额外用 flex gap。
 		const modalButtons = (okLabel, okClass, okFn, cancelClass, colored) => {
 			const cancelStyle = (colored && cancelClass === 'cbi-button-negative')
-				? 'background:#d9534f;color:#fff;border-color:#c9302c' : '';
+				? 'background:#d9534f;color:var(--mosdns-on-accent);border-color:#c9302c' : '';
 			const okStyle = colored
 				? (okClass === 'cbi-button-danger'
 					? ''
 					: okClass === 'cbi-button-negative'
-						? 'background:#d9534f;color:#fff;border-color:#c9302c'
+						? 'background:#d9534f;color:var(--mosdns-on-accent);border-color:#c9302c'
 						: okClass === 'cbi-button-positive'
-							? 'background:#5cb85c;color:#fff;border-color:#449d44'
+							? 'background:#5cb85c;color:var(--mosdns-on-accent);border-color:#449d44'
 							: okClass === 'cbi-button-apply'
-								? 'background:#28a745;color:#fff;border-color:#28a745'
+								? 'background:var(--mosdns-action-success);color:var(--mosdns-on-accent);border-color:var(--mosdns-action-success)'
 								: '')
 				: '';
 			return E('div', {
@@ -266,7 +266,7 @@ return view.extend({
 		// 执行期间「关闭」禁用, 完成后放开。参考 Oxidns 的内核操作结果窗口。
 		const modalStatusEl = E('p', { 'class': 'cbi-modal-descr' }, _('Installing core, please wait...'));
 		const modalLogEl = E('pre', {
-			'style': 'background:#1e1e28;color:#ddd;padding:10px;border-radius:6px;' +
+			'style': 'background:var(--mosdns-terminal-bg);color:var(--mosdns-terminal-fg);padding:10px;border-radius:6px;' +
 				'max-height:50vh;overflow:auto;white-space:pre-wrap;word-break:break-word;' +
 				'font-family:monospace;font-size:12px;line-height:1.5;min-height:120px;margin:8px 0'
 		}, _('Performing core operation...'));
@@ -335,7 +335,7 @@ return view.extend({
 		};
 		const upgBtn = E('button', {
 			'class': 'cbi-button cbi-button-apply',
-			'style': 'background:#28a745;border-color:#28a745;color:#fff',
+			'style': 'background:var(--mosdns-action-success);border-color:var(--mosdns-action-success);color:var(--mosdns-on-accent)',
 			'click': () => {
 				upgIn.value = '';
 				ui.showModal(_('Update Core'), [
@@ -382,7 +382,7 @@ return view.extend({
 
 		const uplBtn = E('button', {
 			'class': 'cbi-button cbi-button-action',
-			'style': 'background:#2563eb;color:#fff;border-color:#2563eb',
+			'style': 'background:var(--mosdns-action-primary);color:var(--mosdns-on-accent);border-color:var(--mosdns-action-primary)',
 			'click': () => {
 				if (typeof ui.uploadFile !== 'function') {
 					notify(_('This LuCI version does not support the built-in upload widget'), 'error');
@@ -418,7 +418,7 @@ return view.extend({
 		}, _('Delete Core'));
 		const rstBtn = E('button', {
 			'class': 'cbi-button',
-			'style': 'background:#333;color:#fff;border-color:#000'
+			'style': 'background:#333;color:var(--mosdns-on-accent);border-color:#000'
 		}, _('Restore Backup'));
 		// 初始状态: 无内核禁用删除, 无备份禁用恢复; 后续 refreshStatus 重新同步
 		delBtnRef = delBtn;
@@ -583,8 +583,8 @@ return view.extend({
 		// 返回 Promise 与 basic.js 的 m.render() 保持一致, 兼容 LuCI 的调用方式
 		return Promise.resolve(E('div', { 'class': 'cbi-map' }, [
 			E('style', {}, [
-				'.mosdns-danger-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
-				'.mosdns-danger-btn:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }'
+				'.mosdns-danger-btn { background: var(--mosdns-action-danger) !important; color: var(--mosdns-on-accent) !important; border: 1px solid var(--mosdns-action-danger) !important; }',
+				'.mosdns-danger-btn:hover { background: var(--mosdns-action-danger-hover) !important; color: var(--mosdns-on-accent) !important; border-color: var(--mosdns-action-danger-hover) !important; }'
 			].join('\n')),
 			E('h2', { 'name': 'content' }, _('MosDNS Core')),
 			E('div', { 'class': 'cbi-map-descr' },

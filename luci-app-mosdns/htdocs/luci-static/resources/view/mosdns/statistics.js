@@ -177,38 +177,31 @@ const injectStyles = () => {
 		'.mosdns-cache-table th:first-child, .mosdns-cache-table td:first-child { padding-left: 0; }',
 		'.mosdns-cache-table th { font-size: 0.78rem; opacity: 0.7; font-weight: 600; }',
 		'.mosdns-cache-table td { font-size: 0.85rem; font-weight: 600; }',
-		'.mosdns-cache-table .cache-total-row { background: rgba(59,130,246,0.06); font-weight: 600; }',
+		'.mosdns-cache-table .cache-total-row { background: var(--mosdns-primary-tint); font-weight: 600; }',
 		'.mosdns-cache-table tbody tr:last-child td { border-bottom: none; }',
-		'.mosdns-cache-flush { font-size: 0.78rem; padding: 0.2em 0.7em; line-height: 1.4; background: #28a745 !important; color: #fff !important; border: 1px solid #28a745 !important; }',
-		'.mosdns-cache-flush:hover { background: #28a745 !important; color: #fff !important; border-color: #28a745 !important; }',
-		'.mosdns-confirm-flush { background: #28a745 !important; color: #fff !important; border: 1px solid #28a745 !important; }',
-		'.mosdns-confirm-flush:hover { background: #28a745 !important; color: #fff !important; border-color: #28a745 !important; }',
-		'.mosdns-confirm-danger { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
-		'.mosdns-confirm-danger:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
-		'.mosdns-badge { display: inline-block; padding: 0.15em 0.55em; font-size: 0.75rem; font-weight: 600; border-radius: 4px; line-height: 1.25; text-align: center; white-space: nowrap; box-sizing: border-box; }',
+		'.mosdns-cache-flush { font-size: 0.78rem; padding: 0.2em 0.7em; line-height: 1.4; background: var(--mosdns-action-success) !important; color: var(--mosdns-on-accent) !important; border: 1px solid var(--mosdns-action-success) !important; }',
+		'.mosdns-cache-flush:hover { background: var(--mosdns-action-success) !important; color: var(--mosdns-on-accent) !important; border-color: var(--mosdns-action-success) !important; }',
+		'.mosdns-confirm-flush { background: var(--mosdns-action-success) !important; color: var(--mosdns-on-accent) !important; border: 1px solid var(--mosdns-action-success) !important; }',
+		'.mosdns-confirm-flush:hover { background: var(--mosdns-action-success) !important; color: var(--mosdns-on-accent) !important; border-color: var(--mosdns-action-success) !important; }',
+		'.mosdns-confirm-danger { background: var(--mosdns-action-danger) !important; color: var(--mosdns-on-accent) !important; border: 1px solid var(--mosdns-action-danger) !important; }',
+		'.mosdns-confirm-danger:hover { background: var(--mosdns-action-danger-hover) !important; color: var(--mosdns-on-accent) !important; border-color: var(--mosdns-action-danger-hover) !important; }',
 		'.mosdns-status-badge { min-width: 68px; }',
-		'.badge-danger { background: rgba(239, 68, 68, 0.12); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.25); }',
-		'.badge-teal { background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.25); }',
-		'.badge-primary { background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.25); }',
-		'.badge-neutral { background: rgba(107, 114, 128, 0.12); color: #4b5563; border: 1px solid rgba(107, 114, 128, 0.25); }',
-		'.badge-qtype { font-family: monospace; font-size: 0.72rem; padding: 0.1em 0.4em; background: rgba(125,125,125,0.1); border-radius: 3px; opacity: 0.8; margin-left: 0.4rem; }',
-		'.badge-pulse { animation: pulse 2s infinite; }',
-		'.dns-latency-fastest { color: #10b981; font-weight: 600; }',
-		'.dns-latency-fast { color: #059669; font-weight: 600; }',
-		'.dns-latency-normal { color: #3b82f6; font-weight: 600; }',
-		'.dns-latency-slow { color: #d97706; font-weight: 600; }',
+		'.badge-qtype { font-family: monospace; font-size: 0.72rem; padding: 0.1em 0.4em; background: var(--mosdns-active-bg); border-radius: 3px; opacity: 0.8; margin-left: 0.4rem; }',
+		'.dns-latency-fastest { color: var(--mosdns-tone-emerald); font-weight: 600; }',
+		'.dns-latency-fast { color: var(--mosdns-tone-green); font-weight: 600; }',
+		'.dns-latency-normal { color: var(--mosdns-tone-blue); font-weight: 600; }',
+		'.dns-latency-slow { color: var(--mosdns-tone-orange); font-weight: 600; }',
 		'.dns-latency-slower { color: #ea580c; font-weight: 600; }',
-		'.dns-latency-timeout { color: #dc2626; font-weight: 600; }',
+		'.dns-latency-timeout { color: var(--mosdns-tone-red); font-weight: 600; }',
 		'.mosdns-table td { vertical-align: middle !important; padding: 0.45rem 0.6rem !important; }',
-		'.mosdns-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }',
 		'.mosdns-log-row { cursor: pointer; transition: background 0.15s ease; }',
-		'.mosdns-log-row:hover { background: rgba(125,125,125,0.05); }',
+		'.mosdns-log-row:hover { background: var(--mosdns-hover-bg); }',
 		'@media (max-width: 992px) {',
 		'	.mosdns-table { display: block !important; width: 100% !important; border: none !important; }',
 		'	.mosdns-table tbody { display: block !important; width: 100% !important; }',
 		'	.mosdns-table .table-titles, .mosdns-table .col-client, .mosdns-table .col-answers { display: none !important; }',
-		'	.mosdns-table .mosdns-log-row { display: grid !important; grid-template-columns: 1fr auto !important; grid-template-rows: auto auto !important; grid-template-areas: "domain status" "time latency" !important; align-items: center !important; padding: 0.6rem 0.75rem !important; border-bottom: 1px solid rgba(125,125,125,0.12) !important; border-radius: 6px !important; margin-bottom: 0.25rem !important; cursor: pointer !important; -webkit-tap-highlight-color: transparent !important; }',
-		'	.mosdns-table .mosdns-log-row:active { background: rgba(125,125,125,0.1) !important; }',
+		'	.mosdns-table .mosdns-log-row { display: grid !important; grid-template-columns: 1fr auto !important; grid-template-rows: auto auto !important; grid-template-areas: "domain status" "time latency" !important; align-items: center !important; padding: 0.6rem 0.75rem !important; border-bottom: 1px solid var(--mosdns-separator) !important; border-radius: 6px !important; margin-bottom: 0.25rem !important; cursor: pointer !important; -webkit-tap-highlight-color: transparent !important; }',
+		'	.mosdns-table .mosdns-log-row:active { background: var(--mosdns-active-bg) !important; }',
 		'	.mosdns-table .col-domain { grid-area: domain !important; display: flex !important; align-items: center !important; min-width: 0 !important; overflow: hidden !important; padding: 0 !important; border: none !important; }',
 		'	.mosdns-table .col-domain .mosdns-mono { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; font-size: 0.88rem !important; font-weight: 600 !important; }',
 		'	.mosdns-table .col-domain .badge-qtype { flex-shrink: 0 !important; margin-left: 0.35rem !important; font-size: 0.68rem !important; }',
@@ -219,7 +212,7 @@ const injectStyles = () => {
 		'	.mosdns-table .mosdns-empty-row { display: block !important; text-align: center !important; border-bottom: none !important; }',
 		'	.mosdns-table .mosdns-empty-row .td { display: block !important; width: 100% !important; padding: 2rem 0 !important; border: none !important; }',
 		'}',
-		'.mosdns-modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; padding-bottom: 0.75rem; border-bottom: 1px solid rgba(125,125,125,0.15); flex-wrap: wrap; gap: 0.5rem; }',
+		'.mosdns-modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--mosdns-separator); flex-wrap: wrap; gap: 0.5rem; }',
 		'.mosdns-modal-domain { font-size: 1.05rem; font-weight: 700; word-break: break-all; display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }',
 		'.mosdns-modal-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }',
 		'.mosdns-modal-meta-item { background: var(--mosdns-surface-2); border: 1px solid var(--mosdns-border); border-radius: 6px; padding: 0.5rem 0.75rem; min-width: 0; overflow: hidden; }',
@@ -231,42 +224,12 @@ const injectStyles = () => {
 		'.mosdns-answer-data { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }',
 		'.mosdns-answer-ttl { font-size: 0.75rem; opacity: 0.65; white-space: nowrap; }',
 		'.mosdns-action-btn { padding: 0.18rem 0.5rem !important; font-size: 0.72rem !important; line-height: 1.25 !important; border-radius: 4px !important; margin: 0 2px !important; cursor: pointer; transition: all 0.2s ease; font-weight: 600; text-decoration: none !important; display: inline-block; vertical-align: middle; }',
-		'.btn-allow { background: rgba(16, 185, 129, 0.12) !important; color: #059669 !important; border: 1px solid rgba(16, 185, 129, 0.3) !important; }',
-		'.btn-allow:hover { background: #059669 !important; color: #fff !important; }',
-		'.btn-block { background: rgba(239, 68, 68, 0.12) !important; color: #dc2626 !important; border: 1px solid rgba(239, 68, 68, 0.3) !important; }',
-		'.btn-block:hover { background: #dc2626 !important; color: #fff !important; }',
-		'.mosdns-pagination-bar { display: flex !important; justify-content: space-between !important; align-items: center !important; margin-top: 0.5rem !important; padding: 0.75rem 0.5rem 0.25rem 0.5rem !important; border-top: 1px solid var(--mosdns-separator) !important; flex-wrap: wrap !important; gap: 0.5rem !important; box-sizing: border-box !important; width: 100% !important; }',
-		'.mosdns-pagination-bar::after, .mosdns-pagination-bar::before { display: none !important; content: none !important; }',
-		'.mosdns-pagination-info { display: inline-flex !important; align-items: center !important; font-size: 0.85rem !important; opacity: 0.85 !important; }',
-		'.mosdns-pagination-btns { display: flex !important; gap: 0.5rem !important; margin-left: auto !important; }',
-		'.mosdns-page-input { height: 24px !important; line-height: 22px !important; text-align: center !important; font-size: 0.82rem !important; font-weight: 600 !important; padding: 0 4px !important; margin: 0 4px !important; border: 1px solid rgba(125,125,125,0.3) !important; border-radius: 4px !important; background: var(--mosdns-field) !important; color: var(--mosdns-text) !important; color-scheme: inherit; display: inline-block !important; vertical-align: middle !important; box-sizing: border-box !important; transition: all 0.2s ease !important; }',
-		'.mosdns-page-input:focus { border-color: #3b82f6 !important; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important; outline: none !important; }',
-		'.mosdns-page-input::-webkit-outer-spin-button, .mosdns-page-input::-webkit-inner-spin-button { -webkit-appearance: none !important; margin: 0 !important; }',
-		'.mosdns-page-input[type=number] { -moz-appearance: textfield !important; }',
-		'@keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }',
+		'.btn-allow { background: var(--mosdns-tone-green-bg) !important; color: var(--mosdns-tone-green) !important; border: 1px solid var(--mosdns-tone-green-border) !important; }',
+		'.btn-allow:hover { background: var(--mosdns-tone-green-solid) !important; color: var(--mosdns-on-accent) !important; }',
+		'.btn-block { background: var(--mosdns-tone-red-bg) !important; color: var(--mosdns-tone-red) !important; border: 1px solid var(--mosdns-tone-red-border) !important; }',
+		'.btn-block:hover { background: var(--mosdns-tone-red-solid) !important; color: var(--mosdns-on-accent) !important; }',
 		':root[data-darkmode="true"] {',
-		'	.mosdns-pagination-bar { border-top-color: rgba(255,255,255,0.08) !important; }',
-		'	.mosdns-page-input { border-color: var(--mosdns-border-strong) !important; }',
 		'	.mosdns-sparkline-tooltip { border-color: var(--mosdns-border-strong); }',
-		'	.mosdns-log-row:hover { background: rgba(255,255,255,0.04); }',
-		'	.mosdns-log-row:active { background: rgba(255,255,255,0.08) !important; }',
-		'	.mosdns-log-row { border-bottom-color: rgba(255,255,255,0.08) !important; }',
-		'	.mosdns-cache-table th, .mosdns-cache-table td { border-bottom-color: rgba(255,255,255,0.08); }',
-		'	.badge-danger { background: rgba(239, 68, 68, 0.2); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }',
-		'	.badge-teal { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }',
-		'	.badge-primary { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border-color: rgba(59, 130, 246, 0.35); }',
-		'	.badge-neutral { background: rgba(156, 163, 175, 0.2); color: #9ca3af; border-color: rgba(156, 163, 175, 0.3); }',
-		'	.btn-allow { background: rgba(16, 185, 129, 0.2) !important; color: #34d399 !important; border-color: rgba(16, 185, 129, 0.35) !important; }',
-		'	.btn-allow:hover { background: #059669 !important; color: #fff !important; }',
-		'	.btn-block { background: rgba(239, 68, 68, 0.2) !important; color: #f87171 !important; border-color: rgba(239, 68, 68, 0.35) !important; }',
-		'	.btn-block:hover { background: #dc2626 !important; color: #fff !important; }',
-		'	.mosdns-cache-flush, .mosdns-confirm-flush { background: #28a745 !important; color: #fff !important; border-color: #28a745 !important; }',
-		'	.mosdns-cache-flush:hover, .mosdns-confirm-flush:hover { background: #28a745 !important; color: #fff !important; border-color: #28a745 !important; }',
-		'	.mosdns-confirm-danger { background: #dc2626 !important; color: #fff !important; border-color: #dc2626 !important; }',
-		'	.mosdns-confirm-danger:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }',
-		'	.dns-latency-fastest { color: #34d399; }',
-		'	.dns-latency-normal { color: #60a5fa; }',
-		'	.dns-latency-timeout { color: #f87171; }',
 		'}'
 	].join('\n');
 
@@ -534,14 +497,14 @@ const createOverviewStatsDOM = () => {
 	const badgeQps = E('span', { class: 'mosdns-badge badge-teal badge-pulse' }, _('● Live') + ' - QPS');
 
 	const badgeBlocked = E('span', { class: 'mosdns-badge badge-danger' }, '-');
-	const metricBlocked = E('div', { class: 'metric-val', style: 'color: #dc2626;' }, '-');
+	const metricBlocked = E('div', { class: 'metric-val', style: 'color: var(--mosdns-tone-red);' }, '-');
 	const sparklineBlocked = createSparklineSVG('#dc2626', 'spark-grad-blocked');
 
 	const badgeCached = E('span', { class: 'mosdns-badge badge-teal' }, '-');
-	const metricCached = E('div', { class: 'metric-val', style: 'color: #059669;' }, '-');
+	const metricCached = E('div', { class: 'metric-val', style: 'color: var(--mosdns-tone-green);' }, '-');
 	const sparklineCached = createSparklineSVG('#059669', 'spark-grad-cached');
 
-	const metricLatency = E('div', { class: 'metric-val', style: 'color: #2563eb;' }, '-');
+	const metricLatency = E('div', { class: 'metric-val', style: 'color: var(--mosdns-tone-blue);' }, '-');
 	const subtextLatency = E('div', { class: 'subtext' }, _('Per-query speed'));
 
 	const grid = E('div', { class: 'mosdns-grid' }, [
@@ -903,25 +866,25 @@ const renderTopRankings = topData => {
 
 	return E('div', { class: 'mosdns-rankings-grid' }, [
 		E('div', { class: 'mosdns-rank-panel' }, [
-			E('h4', { style: 'color: #2563eb;' }, [
+			E('h4', { style: 'color: var(--mosdns-tone-blue);' }, [
 				E('span', {}, _('Top Queried Domains')),
 				E('span', { class: 'mosdns-badge badge-primary' }, top_domains.length)
 			]),
-			renderList(top_domains, 'domain', '#2563eb')
+			renderList(top_domains, 'domain', 'var(--mosdns-tone-blue)')
 		]),
 		E('div', { class: 'mosdns-rank-panel' }, [
-			E('h4', { style: 'color: #dc2626;' }, [
+			E('h4', { style: 'color: var(--mosdns-tone-red);' }, [
 				E('span', {}, _('Top Blocked Domains')),
 				E('span', { class: 'mosdns-badge badge-danger' }, top_blocked.length)
 			]),
-			renderList(top_blocked, 'domain', '#dc2626')
+			renderList(top_blocked, 'domain', 'var(--mosdns-tone-red)')
 		]),
 		E('div', { class: 'mosdns-rank-panel' }, [
-			E('h4', { style: 'color: #059669;' }, [
+			E('h4', { style: 'color: var(--mosdns-tone-green);' }, [
 				E('span', {}, _('Top Clients')),
 				E('span', { class: 'mosdns-badge badge-teal' }, top_clients.length)
 			]),
-			renderList(top_clients, 'client_ip', '#059669', true)
+			renderList(top_clients, 'client_ip', 'var(--mosdns-tone-green)', true)
 		])
 	]);
 };
@@ -1090,7 +1053,7 @@ const showLogDetailsModal = item => {
 		);
 	} else {
 		answersContent = E('div', {
-			style: 'text-align: center; padding: 1.25rem; background: rgba(125,125,125,0.03); border: 1px dashed rgba(125,125,125,0.15); border-radius: 6px; opacity: 0.6; font-size: 0.85rem;'
+			style: 'text-align: center; padding: 1.25rem; background: var(--mosdns-surface-2); border: 1px dashed var(--mosdns-border); border-radius: 6px; opacity: 0.6; font-size: 0.85rem;'
 		}, _('No DNS answer records returned.'));
 	}
 

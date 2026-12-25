@@ -277,7 +277,7 @@ function showVisibilityDialog() {
 
 	var okBtn = E('button', {
 		'class': 'btn cbi-button cbi-button-action',
-		style: 'background:#28a745 none !important;color:#fff !important;border-color:#28a745 !important'
+		style: 'background:var(--mosdns-action-success) none !important;color:var(--mosdns-on-accent) !important;border-color:var(--mosdns-action-success) !important'
 	}, _('Confirm'));
 	okBtn.addEventListener('click', function () {
 		// 收集当前 rows 顺序: 名称留空则用去后缀文件名, 与输入框显示一致。
@@ -553,14 +553,14 @@ function buildRulesPage() {
 	// 切换 Tab 时移入对应说明行; 窄屏自动换行。
 	var saveBtn = E('button', {
 		'class': 'cbi-button cbi-button-apply',
-		style: 'background:#28a745;border-color:#28a745;color:#fff',
+		style: 'background:var(--mosdns-action-success);border-color:var(--mosdns-action-success);color:var(--mosdns-on-accent)',
 		'click': function (ev) { return saveCurrentTab(ev.target); }
 	}, _('Save Current Content'));
 	var saveBar = E('div', {
 		'class': 'mosdns-save-bar',
 		style: 'display:none;align-items:center;justify-content:flex-end;gap:8px;padding:0;margin-left:auto;flex-shrink:0'
 	}, [
-		E('span', { style: 'color:#888;font-size:12px' },
+		E('span', { style: 'color:var(--mosdns-muted);font-size:12px' },
 			_('Save only the content of the current editing tab')),
 		saveBtn
 	]);
@@ -573,8 +573,8 @@ function buildRulesPage() {
 		'.mosdns-rules-page fieldset{margin-bottom:0 !important}',
 		'.mosdns-rules-page .cbi-section-node-tabbed{padding-bottom:0 !important}',
 		'.mosdns-rules-page .cbi-value-description{margin-top:6px !important}',
-		'.mosdns-visibility-btn { background: #dc2626 !important; color: #fff !important; border: 1px solid #dc2626 !important; }',
-		'.mosdns-visibility-btn:hover { background: #b91c1c !important; color: #fff !important; border-color: #b91c1c !important; }'
+		'.mosdns-visibility-btn { background: var(--mosdns-action-danger) !important; color: var(--mosdns-on-accent) !important; border: 1px solid var(--mosdns-action-danger) !important; }',
+		'.mosdns-visibility-btn:hover { background: var(--mosdns-action-danger-hover) !important; color: var(--mosdns-on-accent) !important; border-color: var(--mosdns-action-danger-hover) !important; }'
 	].join('\n'));
 
 	return m.render().then(function (node) {
@@ -622,6 +622,8 @@ return view.extend({
 	},
 
 	render: function () {
+		// 页面内的保存按钮/说明文字使用 theme.css 变量, 必须渲染前就加载样式。
+		ensureThemeStyles();
 		return buildRulesPage().then(function (node) {
 			pageRoot = node;
 			return node;
