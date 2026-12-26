@@ -123,23 +123,28 @@ async function loadCodeMirrorResources() {
 }
 
 	return view.extend({
-		// 保存并应用：必须先 uci.apply() 把表单变更 commit 到 /etc/config/mosdns，
+		// 保存并应用：有 UCI 变更时先 uci.apply() 把表单变更 commit 到 /etc/config/mosdns，
 		// 否则 handleSave() 仅调用 uci.save()（只写入 rpcd 的 UCI 变更暂存区），
 		// 此时直接 reload init 读到的仍是磁盘上的旧 enabled 值，开关不会生效。
+		// 仅编辑自定义 YAML 时 UCI 暂存区为空，此时跳过 uci.apply()：
+		// rpcd 在无变更时返回 UBUS_STATUS_NO_DATA(code 5)，会被误报为保存失败。
 		// apply 后再显式 reload 兜底：全新安装 enabled=0 时服务可能尚未注册到 procd，
 		// config.change 触发器不可用，需要手动按新值启动或停止。
 		handleSaveApply(ev) {
 			return this.handleSave(ev)
-				.then(() => uci.apply())
-				.then(() => fs.exec('/etc/init.d/mosdns', ['reload']))
 				.then(() => uci.changes())
-				.then(res => {
-					// 直接调用 uci.apply() 绕过了 ui.changes.apply()，右上角「未保存的配置」
-					// 指示器不会自动清零；按后端最新暂存区重新渲染，避免残留旧提示，
-					// 也不会误清其他页面尚未应用的变更。
-					ui.changes.renderChangeIndicator(res && res.changes ? res.changes : {});
-					notify(_('MosDNS configuration saved and applied'));
-					return true;
+				.then(changes => {
+					return (Object.keys(changes || {}).length ? uci.apply() : Promise.resolve())
+						.then(() => fs.exec('/etc/init.d/mosdns', ['reload']))
+						.then(() => uci.changes())
+						.then(latest => {
+							// 直接调用 uci.apply() 绕过了 ui.changes.apply()，右上角「未保存的配置」
+							// 指示器不会自动清零；按后端最新暂存区重新渲染，避免残留旧提示，
+							// 也不会误清其他页面尚未应用的变更。
+							ui.changes.renderChangeIndicator(latest || {});
+							notify(_('MosDNS configuration saved and applied'));
+							return true;
+						});
 				})
 				.catch(e => {
 					notify(_('Save & Apply failed: %s').format(e.message), 'error');
