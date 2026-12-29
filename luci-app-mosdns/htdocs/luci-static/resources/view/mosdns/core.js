@@ -152,7 +152,7 @@ return view.extend({
 			['_version', _('Core Binary Version'), info.version || '-'],
 			['_arch', _('System Architecture'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
 			['_size', _('Core Size'), humanSize(info.size)],
-			['_installed', _('Installed'), info.installed ? _('Yes') : _('No'), !!info.installed],
+			['_installed', _('Installed'), info.installed ? _('Yes (installed)') : _('No (not installed)'), !!info.installed],
 			['_running', _('Running Status'), info.running ? _('Running') : _('Not Running'), !!info.running],
 			['_backup', _('Core Backup'), info.backup ? _('Available') : _('Not available'), !!info.backup],
 			['_space', _('Temporary Space'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
@@ -191,7 +191,7 @@ return view.extend({
 				'_version': c.version || '-',
 				'_arch': (c.arch || '-') + (c.machine ? ' / ' + c.machine : ''),
 				'_size': humanSize(c.size),
-				'_installed': c.installed ? _('Yes') : _('No'),
+				'_installed': c.installed ? _('Yes (installed)') : _('No (not installed)'),
 				'_running': c.running ? _('Running') : _('Not Running'),
 				'_backup': c.backup ? _('Available') : _('Not available'),
 				'_space': c.tmp_free_kb ? humanSize(c.tmp_free_kb * 1024) : '-'
@@ -224,14 +224,14 @@ return view.extend({
 		// 弹窗 CSS 类, 不是页脚按钮。按钮必须作为 children 的一部分放在 .right 容器里,
 		// 否则会被当成 classList 参数而抛异常, 表现为点击按钮毫无反应。
 		// cancelClass 仅在需要强调某个操作时传入(如上传确认框: 取消红、确认绿);
-		// colored=true 时按 okClass/cancelClass 补内联背景/文字色——本版 LuCI 的
-		// negative/positive 类只改边框色, 默认仍是渐变灰底, 需要内联样式才是
-		// 红底白字 / 绿底白字。删除确认框只给确认键上红色。
+		// colored=true 时 okClass 补内联背景/文字色——本版 LuCI 的 negative/positive
+		// 类只改边框色, 默认仍是渐变灰底; 取消键强调时复用 .mosdns-danger-btn,
+		// 与「删除内核」按钮同色(含 hover)。删除确认框只给确认键上红色。
 		// 间距与 LuCI 原生上传弹窗一致: .right 靠右 + 两个 inline-block 按钮之间
 		// 放一个普通空格文本节点, 不额外用 flex gap。
 		const modalButtons = (okLabel, okClass, okFn, cancelClass, colored) => {
-			const cancelStyle = (colored && cancelClass === 'cbi-button-negative')
-				? 'background:#d9534f;color:var(--mosdns-on-accent);border-color:#c9302c' : '';
+			// 强调取消按钮时复用 .mosdns-danger-btn, 与「删除内核」按钮保持同色(含 hover)
+			const dangerCancel = colored && cancelClass === 'cbi-button-negative';
 			const okStyle = colored
 				? (okClass === 'cbi-button-danger'
 					? ''
@@ -248,8 +248,7 @@ return view.extend({
 				'style': 'margin-top:14px'
 			}, [
 				E('button', {
-					'class': cancelClass ? 'cbi-button ' + cancelClass : 'cbi-button',
-					'style': cancelStyle,
+					'class': cancelClass ? 'cbi-button ' + cancelClass + (dangerCancel ? ' mosdns-danger-btn' : '') : 'cbi-button',
 					'click': ui.hideModal
 				}, _('Cancel')),
 				' ',
@@ -396,7 +395,7 @@ return view.extend({
 								_('Core file uploaded. Click Confirm to verify and install.')),
 							E('p', { 'class': 'cbi-modal-descr', 'style': 'margin-top:6px' },
 								_('The current core is backed up automatically before updating; changes are rolled back on failure.')),
-							modalButtons(_('Confirm'), 'cbi-button-positive', doInstallUploaded, 'cbi-button-negative', true)
+							modalButtons(_('Confirm'), 'cbi-button-apply', doInstallUploaded, 'cbi-button-negative', true)
 						]);
 					})
 					.catch(e => {
