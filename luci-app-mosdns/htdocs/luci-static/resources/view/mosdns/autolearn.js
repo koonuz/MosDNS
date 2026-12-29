@@ -293,9 +293,7 @@ const fmtRemain = (sec) => {
 // （清空内存集合并重写空规则文件），成功后强制刷新整页数据。
 const clearPluginDomains = (tag) => {
 	ui.showModal(_('Clear Learned Domains'), [
-		E('p', {}, [
-			_('Clear all domains learned by query_set'), ' ', E('code', {}, tag), _('?')
-		]),
+		E('p', {}, _('Are you sure you want to clear all domains learned by %s?').format(tag)),
 		E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
 			_('This clears the in-memory set and rewrites the corresponding rule file. This cannot be undone.')),
 		E('div', { class: 'right', style: 'margin-top:1rem;' }, [

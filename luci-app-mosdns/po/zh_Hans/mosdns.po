@@ -95,6 +95,10 @@ msgstr "校验失败则不会覆盖已有备份。"
 msgid "Answers"
 msgstr "应答结果"
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:296
+msgid "Are you sure you want to clear all domains learned by %s?"
+msgstr "确定要清空 %s 已学到的全部域名吗？"
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1454
 msgid "Are you sure you want to clear all real-time query logs and top rankings?"
 msgstr "确定要清空所有实时查询日志和排行榜吗？"
@@ -234,10 +238,6 @@ msgstr "清空已学域名"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1501 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1504
 msgid "Clear Statistics"
 msgstr "清空数据统计"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:307
-msgid "Clear all domains learned by query_set"
-msgstr "确定要清空 query_set"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/autolearn.js:525
 msgid "Clear all domains learned by this query_set"
