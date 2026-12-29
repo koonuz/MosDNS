@@ -289,8 +289,7 @@ async function loadCodeMirrorResources() {
 			'_custom',
 			_('Configuration Editor'),
 			_(
-				"This is the content of the file '/etc/mosdns/config_custom.yaml' from which your MosDNS configuration will be generated. \
-   Only accepts configuration content in yaml format."
+				"This is the content of the file '/etc/mosdns/config_custom.yaml' from which your MosDNS configuration will be generated. Only accepts configuration content in yaml format."
 			)
 		);
 		o.rows = 25;

@@ -1236,6 +1236,10 @@ msgstr "该操作会清空内存集合并重写对应的规则文件，不可撤
 msgid "This file is referenced by the MosDNS configuration and resides in /etc/mosdns/rule/. Check its usage in config_custom.yaml before editing; restart MosDNS for changes to take effect."
 msgstr "此文件由 MosDNS 配置引用，位于 /etc/mosdns/rule/ 目录。请在 config_custom.yaml 中确认其用途后编辑；修改后需重启 MosDNS 生效。"
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:291
+msgid "This is the content of the file '/etc/mosdns/config_custom.yaml' from which your MosDNS configuration will be generated. Only accepts configuration content in yaml format."
+msgstr "此为文件 '/etc/mosdns/config_custom.yaml' 的内容，MosDNS 配置将据此生成。仅接受 YAML 格式的配置内容。"
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:52
 msgid "This list contains PTR records (reverse DNS queries), typically .in-addr.arpa, .ip6.arpa, *.arpa. Supports full:, domain: and other rule formats"
 msgstr "此列表中为PTR请求记录（反向 DNS 查询），一般是：.in-addr.arpa 、.ip6.arpa 、*.arpa ，支持 full:, domain: 等规则格式"
