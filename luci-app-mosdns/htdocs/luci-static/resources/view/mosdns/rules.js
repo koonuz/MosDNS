@@ -346,7 +346,7 @@ function showVisibilityDialog() {
 function buildVisibilityButton() {
 	return E('button', {
 		'class': 'cbi-button cbi-button-action mosdns-visibility-btn',
-		style: 'padding:0.25rem 0.7rem;line-height:1.4;white-space:nowrap',
+		style: 'padding:0 0.7rem;white-space:nowrap',
 		'click': function () { showVisibilityDialog(); }
 	}, _('Rule File Display Management'));
 }
@@ -573,7 +573,7 @@ function buildRulesPage() {
 		'.mosdns-rules-page fieldset{margin-bottom:0 !important}',
 		'.mosdns-rules-page .cbi-section-node-tabbed{padding-bottom:0 !important}',
 		'.mosdns-rules-page .cbi-value-description{margin-top:6px !important}',
-		'.mosdns-visibility-btn { background: var(--mosdns-action-danger) !important; color: var(--mosdns-on-accent) !important; border: 1px solid var(--mosdns-action-danger) !important; }',
+		'.mosdns-visibility-btn { display:flex; align-items:center; justify-content:center; align-self:stretch; box-sizing:border-box; min-height:0 !important; background: var(--mosdns-action-danger) !important; color: var(--mosdns-on-accent) !important; border: 1px solid var(--mosdns-action-danger) !important; }',
 		'.mosdns-visibility-btn:hover { background: var(--mosdns-action-danger-hover) !important; color: var(--mosdns-on-accent) !important; border-color: var(--mosdns-action-danger-hover) !important; }'
 	].join('\n'));
 
