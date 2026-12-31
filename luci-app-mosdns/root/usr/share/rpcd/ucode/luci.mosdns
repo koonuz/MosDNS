@@ -240,7 +240,12 @@ function get_query_set_plugins() {
 
 const RULE_DIR = '/etc/mosdns/rule';
 const RULE_LOCK = '/var/lock/mosdns_rule_update.lock';
-const RULE_LOG = '/var/log/mosdns_rule_update.log';
+// 规则更新日志(订阅页「更新日志」按钮读取的就是它)。
+// 注意: /var/log 是 /tmp/log 的软链, /etc/init.d/mosdns 启动会清理 /tmp/log/mosdns*。
+// 文件名绝不能以 "mosdns" 开头, 否则每次重启 mosdns 服务(不只是重启路由器),
+// 更新日志都会被连带清掉 —— 典型场景是规则更新失败后重启服务, 想查日志却已被删。
+// 故与 CORE_LOG 一致用 luci_ 前缀。
+const RULE_LOG = '/var/log/luci_rule_update.log';
 
 // ---- 内核管理: 前后端分离, LuCI 只负责 UI/上传, 文件操作全部在此后端完成 ----
 // 内核二进制固定路径; apk 记录的版本可能落后于实际文件(用户手工替换过), 以文件为准。
@@ -266,6 +271,26 @@ function core_log_append(msg) {
 // 把字符串包成 shell 单引号字面量, 内部单引号用 '\'' 转义, 防止注入
 function shell_quote(s) {
 	return "'" + replace(sprintf('%s', s), /'/g, "'\\''") + "'";
+}
+
+// 剔除 shell 双引号上下文中的危险字符(" ` $ \)与控制字符。
+// 这四种字符能把 ${var} / $(cmd) / `cmd` / \" 逃逸出双引号字符串,
+// 是本文件把用户输入拼进 sh 命令时的注入入口。正常文本(域名/字母/数字/中文)
+// 不含这些字符, 剔除后与原串一致, 对合法输入行为零变化。
+function sanitize_dq_text(s) {
+	if (type(s) != 'string' || s == '')
+		return '';
+	let out = '';
+	for (let i = 0; i < length(s); i++) {
+		let c = substr(s, i, 1);
+		let b = ord(c);
+		if (b < 0x20 || b == 0x7f)
+			continue;
+		if (c == '"' || c == '`' || c == '$' || c == '\\')
+			continue;
+		out += c;
+	}
+	return out;
 }
 
 // ---- 规则文件行数缓存 ----
@@ -618,8 +643,8 @@ function core_upgrade_run(url, keep_backup) {
 	// ---- 下载阶段: 后台 curl + 每秒采样文件大小, 百分比每涨 5% 记一行 ----
 	s += 'rm -f "$DL"\n';
 	// HEAD 取总大小; 去掉 \r 后匹配最后一个 content-length, 只保留数字
-	s += "TOTAL=$(curl -kfsSIL --connect-timeout 10 --max-time 30 \"$URL\" 2>/dev/null | tr -d '\\r' | grep -i '^content-length:' | tail -n 1 | tr -dc '0-9')\n";
-	s += "curl -kfsSL --connect-timeout 10 --max-time 300 -o \"$DL\" \"$URL\" &\n";
+	s += "TOTAL=$(curl -fsSIL --connect-timeout 10 --max-time 30 \"$URL\" 2>/dev/null | tr -d '\\r' | grep -i '^content-length:' | tail -n 1 | tr -dc '0-9')\n";
+	s += "curl -fsSL --connect-timeout 10 --max-time 300 -o \"$DL\" \"$URL\" &\n";
 	s += 'CPID=$!\n';
 	s += 'LAST=-5\n';
 	s += 'FIRST=1\n';
@@ -934,7 +959,7 @@ function spawn_rule_update(targets, restart_after) {
 	let script = '#!/bin/sh\n';
 	// 按用户要求: 只使用订阅里填写的原 URL 下载, 不再拼接任何镜像前缀
 	script += 'dl() {\n';
-	script += '  curl -kfsSL --connect-timeout 8 --max-time 180 -o "$1" "$2" 2>/dev/null\n';
+	script += '  curl -fsSL --connect-timeout 8 --max-time 180 -o "$1" "$2" 2>/dev/null\n';
 	script += '}\n';
 	// 统计有效规则行数: 与页面 count_rule_lines 同口径(排除空行/注释,
 	// 且文件末尾无换行的最后一行也计入)。旧版日志用 wc -l, 末行无换行时少算一条。
@@ -947,11 +972,14 @@ function spawn_rule_update(targets, restart_after) {
 
 	for (let i = 0; i < length(targets); i++) {
 		let r = targets[i];
+		// 兜底净化: rule_save 已拒绝危险字符, 这里再洗一次以覆盖
+		// 修复之前就已保存在 UCI 里的历史名称。
+		let rname = sanitize_dq_text(r.name) || 'rule';
 		let tmp1 = '/tmp/mosdns_rule.dl.' + i;
 		let tmp2 = '/tmp/mosdns_rule.out.' + i;
 		let dst = RULE_DIR + '/' + r.file;
 
-		script += `echo "下载 ${r.name}..." >> ${RULE_LOG}\n`;
+		script += `echo "下载 ${rname}..." >> ${RULE_LOG}\n`;
 		// .bak 是事务性临时备份: 更新已有文件时先备份, 覆盖成功即删除, 覆盖失败回滚后也删除;
 		// 首次下载(目标文件不存在)不产生 .bak。开头先清残留, 保证任意分支结束都不留 .bak。
 		script += `rm -f ${dst}.bak\n`;
@@ -971,24 +999,24 @@ function spawn_rule_update(targets, restart_after) {
 		script += `      if mv ${tmp2} ${dst}; then\n`;
 		script += `        chmod 644 ${dst}\n`;
 		script += `        rm -f ${dst}.bak\n`;
-		script += `        echo "  [成功] ${r.name}: 规则更新完成，$(count_lines ${dst}) 条规则" >> ${RULE_LOG}\n`;
+		script += `        echo "  [成功] ${rname}: 规则更新完成，$(count_lines ${dst}) 条规则" >> ${RULE_LOG}\n`;
 		script += '        OK=$((OK+1))\n';
 		script += `      else\n`;
 		script += `        [ "$BAK" = 1 ] && mv ${dst}.bak ${dst}\n`;
 		script += `        rm -f ${dst}.bak\n`;
-		script += `        echo "  [失败] ${r.name}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
+		script += `        echo "  [失败] ${rname}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
 		script += '        FAIL=$((FAIL+1))\n';
 		script += `      fi\n`;
 		script += `    else\n`;
-		script += `      echo "  [失败] ${r.name}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
+		script += `      echo "  [失败] ${rname}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
 		script += '      FAIL=$((FAIL+1))\n';
 		script += `    fi\n`;
 		script += `  else\n`;
-		script += `    echo "  [失败] ${r.name}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
+		script += `    echo "  [失败] ${rname}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
 		script += '    FAIL=$((FAIL+1))\n';
 		script += `  fi\n`;
 		script += `else\n`;
-		script += `  echo "  [失败] ${r.name}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
+		script += `  echo "  [失败] ${rname}: 规则更新失败, 请检查 URL 链接连通性" >> ${RULE_LOG}\n`;
 		script += '  FAIL=$((FAIL+1))\n';
 		script += `fi\n`;
 		script += `rm -f ${tmp1} ${tmp2}\n`;
@@ -1539,7 +1567,8 @@ function get_client_leases() {
 const WARMUP_STATE = '/var/run/mosdns_warmup.state';
 const WARMUP_PID = '/var/run/mosdns_warmup.pid';
 const WARMUP_SH = '/usr/share/mosdns/warmup_job.sh';
-const WARMUP_LOG = '/var/log/mosdns_warmup.log';
+// 同 RULE_LOG: 不以 mosdns 开头, 躲开 init.d 启动时的 /tmp/log/mosdns* 清理
+const WARMUP_LOG = '/var/log/luci_warmup.log';
 const WARMUP_DOMAINS = '/tmp/mosdns_warmup_domains.txt';
 const WARMUP_CRON_MARK = '# luci-app-mosdns warmup tick';
 const WARMUP_CRON_LINE = '*/1 * * * * /usr/bin/ubus call luci.mosdns warmup_tick >/dev/null 2>&1 ';
@@ -1955,7 +1984,10 @@ const methods = {
 	get_history: {
 		args: { points: 24 },
 		call: function(request) {
-			let points = request?.args?.points || 24;
+			// 数值参数强转 int 并夹取范围: points 只被前端传固定值(24), 越界取默认。
+			let points = int(request?.args?.points) || 24;
+			if (points < 1) points = 24;
+			if (points > 720) points = 720;
 			return call_mosdns_api(`/api/v1/history?points=${points}`, 'GET');
 		}
 	},
@@ -1963,7 +1995,9 @@ const methods = {
 	get_top: {
 		args: { limit: 10 },
 		call: function(request) {
-			let limit = request?.args?.limit || 10;
+			let limit = int(request?.args?.limit) || 10;
+			if (limit < 1) limit = 10;
+			if (limit > 2000) limit = 2000;
 			let res = call_mosdns_api(`/api/v1/top?limit=${limit}`, 'GET');
 			if (type(res) == 'object' && !res.error) {
 				res.leases = get_client_leases();
@@ -2124,10 +2158,18 @@ const methods = {
 	get_logs: {
 		args: { limit: 50, offset: 0, search: '', filter: 'all' },
 		call: function(request) {
-			let limit = request?.args?.limit || 50;
-			let offset = request?.args?.offset || 0;
-			let search = request?.args?.search || '';
+			// limit/offset 强转 int 并夹取范围(前端固定传 20/页); search 过滤掉
+			// shell 双引号危险字符(见 sanitize_dq_text); filter 只接受下拉框
+			// 的三个合法值。对正常输入(域名搜索词/翻页)行为与原先完全一致。
+			let limit = int(request?.args?.limit) || 50;
+			if (limit < 1) limit = 50;
+			if (limit > 500) limit = 500;
+			let offset = int(request?.args?.offset) || 0;
+			if (offset < 0) offset = 0;
+			let search = sanitize_dq_text(request?.args?.search || '');
 			let filter = request?.args?.filter || 'all';
+			if (!match(filter, /^(all|blocked|cached)$/))
+				filter = 'all';
 			return call_mosdns_api(`/api/v1/logs?limit=${limit}&offset=${offset}&search=${search}&filter=${filter}`, 'GET');
 		}
 	},
@@ -2399,6 +2441,13 @@ const methods = {
 					return { error: '无效的文件名' };
 				if (!valid_url(r.url || ''))
 					return { error: '无效的 URL' };
+				// 规则名称会被拼进 /tmp/mosdns_rule_update.sh 的双引号 echo 里,
+				// 由 root 身份的 sh 执行, 与 file/url 同属必须校验的输入:
+				// 含 shell 双引号危险字符(" ` $ \)时拒绝保存。正常名称(字母数字/
+				// 汉字/点横线)不受影响。spawn_rule_update 侧另有净化兜底。
+				let rname = (r.name == null || sprintf('%s', r.name) == '') ? r.file : sprintf('%s', r.name);
+				if (sanitize_dq_text(rname) != rname)
+					return { error: '无效的规则名称: 含有不允许的特殊字符' };
 				let rid = r.id || r.file;
 				let rules = load_rules();
 				let old = null;
@@ -2419,7 +2468,7 @@ const methods = {
 				let lu = (lu_new > lu_old) ? lu_new : lu_old;
 				let entry = {
 					id: rid,
-					name: r.name || r.file,
+					name: rname,
 					type: r.type || 'domain',
 					file: r.file,
 					url: r.url || '',
