@@ -79,14 +79,28 @@ return view.extend({
 
 		poll.add(pollLog);
 
-		const clear_logs_button = E('input', { 'class': 'btn cbi-button cbi-button-remove', 'type': 'button', 'style': 'margin: 0 0 10px;', 'value': _('Clear logs') });
-		clear_logs_button.addEventListener('click', this.handleCleanLogs.bind(this));
+		const clear_logs_button = E('button', {
+			'class': 'btn cbi-button cbi-button-remove mosdns-clear-logs-btn',
+			'type': 'button',
+			'click': this.handleCleanLogs.bind(this)
+		}, _('Clear logs'));
+
+		const title = E('h2', { 'name': 'content' }, '%s - %s'.format(_('MosDNS'), _('Log Data')));
+		title.style.margin = '0';
+		const titleRow = E('div', {
+			'class': 'mosdns-log-title-row',
+			style: 'display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.35rem'
+		}, [title, clear_logs_button]);
+
+		const style = E('style', {}, [
+			'.mosdns-clear-logs-btn { display:flex; align-items:center; justify-content:center; align-self:stretch; box-sizing:border-box; min-height:0 !important; margin:0 !important; padding:0 0.7rem; white-space:nowrap; }'
+		].join('\n'));
 
 		return E([
 			E('div', { 'class': 'cbi-map' }, [
-				E('h2', { 'name': 'content' }, '%s - %s'.format(_('MosDNS'), _('Log Data'))),
+				style,
+				titleRow,
 				E('div', { 'class': 'cbi-section' }, [
-					clear_logs_button,
 					log_textarea_wrapper,
 					E('div', { 'style': 'text-align:right' },
 						E('small', {}, _('Refresh every %s seconds.').format(L.env.pollinterval))
