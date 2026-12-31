@@ -198,7 +198,7 @@ validate_mosdns_customizations() {
 	# /tmp/hosts/dhcp.<cfgid>) and UCI static hosts (see README item 11).
 	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/odhcpd');" "odhcpd host file lookup"
 	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/dhcp');" "dnsmasq host file lookup"
-	require_single_occurrence "$rpcd_file" "ls -1 /tmp/hosts/dhcp.*" "dnsmasq cfgid host files lookup"
+	require_single_occurrence "$rpcd_file" "glob('/tmp/hosts/dhcp.*');" "dnsmasq cfgid host files lookup"
 	require_single_occurrence "$rpcd_file" "c.foreach('dhcp', 'host'" "UCI static host lookup"
 
 	# The anonymous 'config status' section is the row source for basic.js's

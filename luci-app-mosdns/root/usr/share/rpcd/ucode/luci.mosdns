@@ -2,7 +2,7 @@
 
 'use strict';
 
-import { popen, stat, readfile, writefile, open } from 'fs';
+import { popen, stat, readfile, writefile, open, rename, glob } from 'fs';
 import { cursor } from 'uci';
 
 function exec_sys(cmd) {
@@ -11,19 +11,39 @@ function exec_sys(cmd) {
 	let stdout = p.read("all");
 	let code = p.close();
 	if (type(stdout) == 'string') {
-		stdout = replace(stdout, /^\s+|\s+$/g, '');
+		stdout = trim(stdout);
 	}
 	return { code: code, stdout: stdout || "" };
 }
 
+// 通用 trim: 统一替代各处内联的 replace(x, /^\s+|\s+$/g, '') 写法。
+function trim(s) {
+	return replace(s || '', /^\s+|\s+$/g, '');
+}
+
 // mosdns 进程启动时间(epoch 秒): btime + /proc/<pid>/stat 第22字段(starttime tick)/100
 // 返回 0 表示未在运行。前端据此判断规则文件 mtime 是否晚于最近一次启动(未生效)。
+// 用 busybox pidof 精确匹配 comm == "mosdns", 不会把 mosdns-rule-aut 等辅助进程
+// 误判为内核进程(grep -w 把连字符当词边界, 会误匹配每分钟的 cron 辅助进程)。
+// 整个实现只有 pidof 一次 fork, 其余全走 ucode 内建, 相比逐进程 cat/cut 省几十次 fork。
 function mosdns_start_time() {
-	let btime = int(exec_sys("awk '/^btime/{print $2}' /proc/stat").stdout) || 0;
-	// 精确匹配 comm == "mosdns", 避免把 mosdns-rule-aut 等辅助进程误判为内核进程
-	// (grep -w 把连字符当词边界, 会误匹配每分钟的 cron 辅助进程, 导致 mosdns_start 抖动)
-	let ticks = int(exec_sys('for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = "mosdns" ] && cut -d" " -f22 "$p/stat" 2>/dev/null && break; done').stdout) || 0;
-	return (btime > 0 && ticks > 0) ? btime + int(ticks / 100) : 0;
+	let pid = 0;
+	try {
+		pid = int(split(exec_sys('pidof mosdns').stdout, /[ \t\n]+/)[0]) || 0;
+	} catch (e) {}
+	if (pid <= 0)
+		return 0;
+	try {
+		// comm 字段为 "(mosdns)", 不含空格, 直接按空格 split 后第22字段是下标21
+		let fields = split(readfile(sprintf('/proc/%d/stat', pid)) || '', ' ');
+		let ticks = int(fields[21]) || 0;
+		if (ticks <= 0)
+			return 0;
+		let m = match(readfile('/proc/stat') || '', /btime ([0-9]+)/);
+		let btime = m ? (int(m[1]) || 0) : 0;
+		return (btime > 0) ? btime + int(ticks / 100) : 0;
+	} catch (e) {}
+	return 0;
 }
 
 function get_logfile_path_internal() {
@@ -35,7 +55,7 @@ function get_logfile_path_internal() {
 		let m = match(content, /file:\s*([^\r\n]+)/);
 		if (m && m[1]) {
 			let log_path = m[1];
-			log_path = replace(log_path, /^\s+|\s+$/g, '');
+			log_path = trim(log_path);
 			log_path = replace(log_path, /^["']|["']$/g, '');
 			if (log_path != "") {
 				return log_path;
@@ -67,7 +87,7 @@ function get_api_http_from_config(content) {
 	let in_api = false;
 	for (let i = 0; i < length(lines); i++) {
 		let line = lines[i];
-		let trimmed = replace(line, /^\s+|\s+$/g, '');
+		let trimmed = trim(line);
 		if (trimmed == "" || match(trimmed, /^#/))
 			continue;
 
@@ -87,7 +107,7 @@ function get_api_http_from_config(content) {
 			let m = match(line, /^\s+http:\s*(.+)$/);
 			if (m && m[1]) {
 				let http = replace(m[1], /\s+#.*$/, '');
-				http = replace(http, /^\s+|\s+$/g, '');
+				http = trim(http);
 				http = replace(http, /^["']|["']$/g, '');
 				if (http != "")
 					return { api: true, http: http };
@@ -102,7 +122,7 @@ function get_port_from_http_addr(http) {
 	if (!http || http == "")
 		return null;
 
-	let addr = replace(http, /^\s+|\s+$/g, '');
+	let addr = trim(http);
 	addr = replace(addr, /^["']|["']$/g, '');
 	addr = replace(addr, /^https?:\/\//, '');
 	addr = replace(addr, /\/.*$/, '');
@@ -224,7 +244,7 @@ function get_query_set_plugins() {
 		let fm = match(line, /^\s*file:\s*(.+)$/);
 		if (fm && cur.file == '') {
 			let fv = replace(fm[1], /\s+#.*$/, '');
-			fv = replace(fv, /^\s+|\s+$/g, '');
+			fv = trim(fv);
 			fv = replace(fv, /^["']|["']$/g, '');
 			cur.file = fv;
 		}
@@ -262,7 +282,9 @@ function core_log_append(msg) {
 	try {
 		let f = open(CORE_LOG, 'a');
 		if (f) {
-			f.write(sprintf('[%s] %s\n', exec_sys('date +%Y-%m-%d\\ %H:%M:%S').stdout, msg));
+			// localtime(time()) 直接格式化, 不再 fork date 进程
+			let lt = localtime(time());
+			f.write(sprintf('[%04d-%02d-%02d %02d:%02d:%02d] %s\n', lt.year, lt.mon, lt.mday, lt.hour, lt.min, lt.sec, msg));
 			f.close();
 		}
 	} catch (e) {}
@@ -328,7 +350,8 @@ function save_rule_line_cache(map) {
 	for (let name in map)
 		data += sprintf('%s|%d|%d|%d\n', name, map[name].mtime, map[name].size, map[name].count);
 	writefile(RULE_LINE_CACHE + '.tmp', data);
-	exec_sys('mv -f ' + shell_quote(RULE_LINE_CACHE + '.tmp') + ' ' + shell_quote(RULE_LINE_CACHE));
+	// fs.rename 同目录原子改名, 失败时静默返回, 与原 mv -f 行为一致且不再 fork
+	rename(RULE_LINE_CACHE + '.tmp', RULE_LINE_CACHE);
 }
 
 // 统计规则文件的有效规则行数: 忽略空行与以 # 开头的注释行。
@@ -357,6 +380,24 @@ function count_rule_lines(path) {
 	return count;
 }
 
+// /etc/openwrt_release 的 DISTRIB_ARCH 在进程生命周期内不变, 读一次后缓存。
+let OPENWRT_ARCH = null;
+function get_openwrt_arch() {
+	if (OPENWRT_ARCH == null) {
+		let arch = '';
+		try {
+			let rel = readfile('/etc/openwrt_release');
+			if (rel) {
+				let m = match(rel, /DISTRIB_ARCH=([^ \n]*)/);
+				// 值带单引号/双引号, 在 ucode 层去掉更稳妥
+				arch = replace(m ? m[1] : '', /^['"]|['"]$/g, '');
+			}
+		} catch (e) {}
+		OPENWRT_ARCH = arch;
+	}
+	return OPENWRT_ARCH;
+}
+
 // 当前内核信息: 版本、大小、架构、运行状态、是否有备份、磁盘空间
 function core_read_info() {
 	let st = stat(CORE_BIN);
@@ -370,8 +411,7 @@ function core_read_info() {
 	let p = exec_sys('pidof mosdns');
 	if (p.code === 0 && p.stdout != '')
 		running = true;
-	// /etc/openwrt_release 里 DISTRIB_ARCH 的值带单引号, 在 ucode 层去掉更稳妥
-	let arch = replace(exec_sys("sed -n 's/^DISTRIB_ARCH=//p' /etc/openwrt_release").stdout, /^["']|["']$/g, '');
+	let arch = get_openwrt_arch();
 	let mach = exec_sys('uname -m');
 	let df = exec_sys("df -k /tmp | tail -n 1 | awk '{print $4}'");
 	return {
@@ -782,7 +822,7 @@ function list_rule_dir_files() {
 	if (r.code === 0 && r.stdout != '') {
 		let lines = split(r.stdout, /\n/);
 		for (let i = 0; i < length(lines); i++) {
-			let full = replace(lines[i], /^\s+|\s+$/g, '');
+			let full = trim(lines[i]);
 			if (full == '')
 				continue;
 			let parts = split(full, '/');
@@ -807,7 +847,7 @@ function list_rule_dir_files() {
 		let f = qsPlugins[i].file || '';
 		let slash = split(f, '/');
 		let base = slash[length(slash) - 1];
-		base = replace(base, /^\s+|\s+$/g, '');
+		base = trim(base);
 		if (base != '')
 			querySetFiles[base] = true;
 	}
@@ -1477,8 +1517,8 @@ function get_client_leases() {
 
 	let add_lease = function(ip, name) {
 		if (!ip || !name) return;
-		ip = replace(ip, /^\s+|\s+$/g, '');
-		name = replace(name, /^\s+|\s+$/g, '');
+		ip = trim(ip);
+		name = trim(name);
 		if (ip == "" || name == "" || name == "*" || name == "unknown") return;
 
 		ip = replace(ip, /\/[0-9]+$/, '');
@@ -1494,7 +1534,7 @@ function get_client_leases() {
 				if (content) {
 					let lines = split(content, '\n');
 					for (let i = 0; i < length(lines); i++) {
-						let line = replace(lines[i], /^\s+|\s+$/g, '');
+						let line = trim(lines[i]);
 						if (line == "" || match(line, /^#/)) continue;
 						let parts = split(line, /[ \t]+/);
 						if (length(parts) >= 2) {
@@ -1512,7 +1552,7 @@ function get_client_leases() {
 			if (content) {
 				let lines = split(content, '\n');
 				for (let i = 0; i < length(lines); i++) {
-					let line = replace(lines[i], /^\s+|\s+$/g, '');
+					let line = trim(lines[i]);
 					if (line == "" || match(line, /^#/)) continue;
 					let parts = split(line, /[ \t]+/);
 					if (length(parts) >= 4) {
@@ -1530,9 +1570,9 @@ function get_client_leases() {
 	// dnsmasq 带配置 ID 的主机文件(/tmp/hosts/dhcp.<cfgid>)与 UCI 静态主机。
 	// 仅补充名称映射, 不影响上面已解析出的租约结果(见 README 第 11 条)。
 	try {
-		let paths = split(exec_sys('ls -1 /tmp/hosts/dhcp.* 2>/dev/null').stdout, '\n');
+		let paths = glob('/tmp/hosts/dhcp.*');
 		for (let i = 0; i < length(paths); i++) {
-			let p = replace(paths[i], /^\s+|\s+$/g, '');
+			let p = trim(paths[i]);
 			if (p != '')
 				parse_hosts_file(p);
 		}
@@ -1553,7 +1593,7 @@ function get_client_leases() {
 			if (content) {
 				let lines = split(content, '\n');
 				for (let i = 0; i < length(lines); i++) {
-					let line = replace(lines[i], /^\s+|\s+$/g, '');
+					let line = trim(lines[i]);
 					if (line == "" || match(line, /^#/)) continue;
 					let parts = split(line, /[ \t]+/);
 					if (length(parts) >= 6) {
@@ -1590,10 +1630,6 @@ function warmup_join(arr, sep) {
 		out += arr[i];
 	}
 	return out;
-}
-
-function trim(s) {
-	return replace(s || '', /^\s+|\s+$/g, '');
 }
 
 function warmup_defaults() {
@@ -1697,7 +1733,7 @@ function warmup_select_domains(days, min_count) {
 
 	let daysN = int(days) || 3;
 	let minN = int(min_count) || 0;
-	let nowSec = int(exec_sys('date +%s').stdout) || 0;
+	let nowSec = time();
 	let cutoff = nowSec - daysN * 86400;
 
 	let topRes = call_mosdns_api('/api/v1/top?limit=20000', 'GET');
@@ -1872,7 +1908,7 @@ const methods = {
 				writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
 				warmup_write_state({
 					running: true, phase: 'init', done: 0, total: res.total,
-					started: int(exec_sys('date +%s').stdout) || 0,
+					started: time(),
 					finished: 0, error: '', cancel_requested: false
 				});
 				exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
@@ -1894,9 +1930,9 @@ const methods = {
 				// 下次运行时间按调度算（与 warmup_tick 同一套逻辑）；未启用定时则为 0
 				st.next_run = 0;
 				if (cfg.enabled && cfg.start_datetime && (int(cfg.interval_minutes) || 0) > 0) {
-					let startEpoch = warmup_parse_datetime(cfg.start_datetime);
-					let nowSec = int(exec_sys('date +%s').stdout) || 0;
-					st.next_run = warmup_next_run(startEpoch, cfg.interval_minutes, nowSec);
+				let startEpoch = warmup_parse_datetime(cfg.start_datetime);
+				let nowSec = time();
+				st.next_run = warmup_next_run(startEpoch, cfg.interval_minutes, nowSec);
 				}
 				return { success: true, state: st };
 			} catch (e) {
@@ -1929,7 +1965,7 @@ const methods = {
 					return { success: true, skipped: 'disabled' };
 				let startEpoch = warmup_parse_datetime(cfg.start_datetime);
 				if (!(startEpoch > 0)) return { success: true, skipped: 'bad_start' };
-				let nowSec = int(exec_sys('date +%s').stdout) || 0;
+				let nowSec = time();
 				let slot = warmup_current_slot(startEpoch, cfg.interval_minutes, nowSec);
 				let next = warmup_next_run(startEpoch, cfg.interval_minutes, nowSec);
 				if (!(slot > 0) || (nowSec - slot) >= 60)
@@ -2604,7 +2640,7 @@ rule_delete: {
 				if (length(targets) == 0)
 					return { success: false, error: '没有可更新的规则 (未配置 URL)' };
 				// 手动更新也重置自动更新的计时起点, 避免紧接着又被 cron 重下一次
-				let now = int(exec_sys('date +%s').stdout) || 0;
+				let now = time();
 				for (let i = 0; i < length(rules); i++) {
 					for (let j = 0; j < length(targets); j++)
 						if (rules[i].id == targets[j].id) { rules[i].last_update = now; break; }
@@ -2626,7 +2662,7 @@ rule_delete: {
 				if (stat(RULE_LOCK))
 					return { success: false, error: '已有更新任务在运行中' };
 				let rules = load_rules();
-				let now = int(exec_sys('date +%s').stdout) || 0;
+				let now = time();
 				let targets = [];
 				let touched = [];
 				for (let i = 0; i < length(rules); i++) {
