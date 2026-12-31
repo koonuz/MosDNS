@@ -285,7 +285,7 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, _('Cache Prewarm')),
-			E('p', { 'class': 'cbi-value-description' },
+			E('div', { 'class': 'cbi-map-descr' },
 				_('Rebuild the DNS cache by re-querying recently active domains; supports manual and scheduled runs.')),
 			statusSection,
 			section
