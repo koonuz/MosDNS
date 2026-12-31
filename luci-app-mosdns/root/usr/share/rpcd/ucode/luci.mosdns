@@ -608,6 +608,7 @@ function core_install_from(path, keep_backup, note, skip_backup, keep_log) {
 	script += 'BAK="' + CORE_BAK + '"\n';
 	script += 'LOG="' + CORE_LOG + '"\n';
 	script += 'LOCK="' + CORE_LOCK + '"\n';
+	script += 'trap \'rm -f "$LOCK"\' EXIT INT TERM HUP\n';
 	script += 'log() { echo "[$(date +%Y-%m-%d\\ %H:%M:%S)] $1" >> "$LOG"; }\n';
 	script += core_backup_shell_fn();
 	// keep_log 为真时保留下载阶段已经写入的进度日志, 否则从零开始记录安装过程
@@ -633,6 +634,7 @@ function core_upgrade_run(url, keep_backup) {
 	s += 'BAK="' + CORE_BAK + '"\n';
 	s += 'LOG="' + CORE_LOG + '"\n';
 	s += 'LOCK="' + CORE_LOCK + '"\n';
+	s += 'trap \'rm -f "$LOCK"\' EXIT INT TERM HUP\n';
 	s += 'EX="/tmp/mosdns_core_extract"\n';
 	s += 'URL=' + shell_quote(url) + '\n';
 	s += "log() { echo \"[$(date '+%Y-%m-%d %H:%M:%S')] $*\" >> \"$LOG\"; }\n";
@@ -957,6 +959,8 @@ function rule_stats(rule) {
 
 function spawn_rule_update(targets, restart_after) {
 	let script = '#!/bin/sh\n';
+	// 异常退出/被 kill 时也释放锁, 避免残留锁导致后续更新永久被拒
+	script += 'trap "rm -f ' + RULE_LOCK + '" EXIT INT TERM HUP\n';
 	// 按用户要求: 只使用订阅里填写的原 URL 下载, 不再拼接任何镜像前缀
 	script += 'dl() {\n';
 	script += '  curl -fsSL --connect-timeout 8 --max-time 180 -o "$1" "$2" 2>/dev/null\n';
@@ -1048,7 +1052,10 @@ function spawn_rule_update(targets, restart_after) {
 	exec_sys('sh /tmp/mosdns_rule_update.sh >/dev/null 2>&1 &');
 }
 
-function call_mosdns_api(endpoint, method) {
+// 调用 mosdns 内置 HTTP API 的通用实现。
+// prefix 为插件挂载前缀(如 'plugins/stats_collector' 或 'plugins/<tag>'),
+// label 只用于失败提示。加 -T 3 防止单点卡住拖住单线程 rpcd。
+function call_plugin_api(prefix, endpoint, method, label) {
 	try {
 		let api = parse_mosdns_api();
 		if (!api.port)
@@ -1056,40 +1063,28 @@ function call_mosdns_api(endpoint, method) {
 
 		let http_method = method ? method : 'GET';
 		let post_flag = (http_method === 'POST') ? '--post-data=""' : '';
-		let cmd = `wget -q -O - ${post_flag} "http://127.0.0.1:${api.port}/plugins/stats_collector${endpoint}"`;
+		let cmd = `wget -q -T 3 -O - ${post_flag} "http://127.0.0.1:${api.port}/${prefix}${endpoint}"`;
 		let res = exec_sys(cmd);
 		if (res.code === 0 && res.stdout != "") {
 			let json_val = parse_json_safe(res.stdout);
 			if (json_val) return json_val;
 		}
-		return { error: sprintf('MosDNS API unreachable at http://127.0.0.1:%s', api.port) };
+		return { error: sprintf('%sAPI unreachable at http://127.0.0.1:%s', label || 'MosDNS ', api.port) };
 	} catch (e) {
 		return { error: sprintf('%s', e) };
 	}
 }
 
+function call_mosdns_api(endpoint, method) {
+	return call_plugin_api('plugins/stats_collector', endpoint, method, 'MosDNS ');
+}
+
 // 调用 query_set 插件自己的 HTTP API：端点挂在 /plugins/<tag>/ 下，
-// 与 stats_collector 的 /plugins/stats_collector/ 不同，不能复用 call_mosdns_api。
+// 与 stats_collector 的 /plugins/stats_collector/ 不同，前缀由调用方传入。
 // tag 已由 get_query_set_plugins 从配置里取到，只含安全字符，直接拼接。
 // method 可选，写端点（如 flush）传 'POST'，默认 GET。
 function call_query_set_api(tag, endpoint, method) {
-	try {
-		let api = parse_mosdns_api();
-		if (!api.port)
-			return { error: api.error || "MosDNS API not configured" };
-
-		let http_method = method ? method : 'GET';
-		let post_flag = (http_method === 'POST') ? '--post-data=""' : '';
-		let cmd = `wget -q -O - ${post_flag} "http://127.0.0.1:${api.port}/plugins/${tag}/${endpoint}"`;
-		let res = exec_sys(cmd);
-		if (res.code === 0 && res.stdout != "") {
-			let json_val = parse_json_safe(res.stdout);
-			if (json_val) return json_val;
-		}
-		return { error: sprintf('query_set %s API unreachable at http://127.0.0.1:%s', tag, api.port) };
-	} catch (e) {
-		return { error: sprintf('%s', e) };
-	}
+	return call_plugin_api('plugins/' + tag, endpoint, method, sprintf('query_set %s ', tag));
 }
 
 // 批量并发调用 query_set API。
@@ -1490,11 +1485,6 @@ function get_client_leases() {
 		ip = replace(ip, /^::ffff:/i, '');
 
 		leases[ip] = name;
-		try {
-			if (type(lc) == 'function') {
-				leases[lc(ip)] = name;
-			}
-		} catch (e) {}
 	};
 
 	let parse_hosts_file = function(filepath) {
@@ -1536,6 +1526,26 @@ function get_client_leases() {
 	parse_hosts_file('/tmp/hosts/odhcpd');
 
 	parse_hosts_file('/tmp/hosts/dhcp');
+
+	// dnsmasq 带配置 ID 的主机文件(/tmp/hosts/dhcp.<cfgid>)与 UCI 静态主机。
+	// 仅补充名称映射, 不影响上面已解析出的租约结果(见 README 第 11 条)。
+	try {
+		let paths = split(exec_sys('ls -1 /tmp/hosts/dhcp.* 2>/dev/null').stdout, '\n');
+		for (let i = 0; i < length(paths); i++) {
+			let p = replace(paths[i], /^\s+|\s+$/g, '');
+			if (p != '')
+				parse_hosts_file(p);
+		}
+	} catch (e) {}
+
+	try {
+		let c = cursor();
+		c.load('dhcp');
+		c.foreach('dhcp', 'host', function(s) {
+			if (s.ip && s.name)
+				add_lease(s.ip, s.name);
+		});
+	} catch (e) {}
 
 	try {
 		if (stat('/tmp/odhcpd.leases')) {
@@ -1607,7 +1617,7 @@ function warmup_load_config() {
 	c.foreach('mosdns', 'warmup', function(s) {
 		cfg.enabled = (s.enabled == '1' || s.enabled === true);
 		cfg.days = warmup_positive_int(s.days) || 3;
-		cfg.min_count = warmup_positive_int(s.min_count) || 1;
+		cfg.min_count = warmup_positive_int(s.min_count) || 5;
 		cfg.start_datetime = s.start_datetime || '';
 		cfg.interval_minutes = warmup_positive_int(s.interval_minutes) || 1440;
 		cfg.qps = warmup_positive_int(s.qps) || 20;
@@ -1764,7 +1774,9 @@ function warmup_write_job_script(qps, port) {
 	script += 'TOTAL=$(wc -l < "$DOMAINS")\n';
 	script += 'set_status 1 init 0 "$TOTAL" "$START" 0 "" false\n';
 	script += 'log "warmup start, $TOTAL domains, qps=' + qps + '"\n';
-	script += 'CACHE_TAGS=$(grep -B1 "^[[:space:]]*type: cache[[:space:]]*$" /etc/mosdns/config_custom.yaml | sed -n "s/.*- tag: //p" | tr -d " \\\"\047")\n';
+	// 与 get_cache_plugin_tags() 共用同一套 YAML 解析口径, 避免注释/空行导致漏掉 cache 插件
+	let cache_tags = get_cache_plugin_tags();
+	script += 'CACHE_TAGS=' + shell_quote(warmup_join(cache_tags, ' ')) + '\n';
 	script += 'set_status 1 flush 0 "$TOTAL" "$START" 0 "" false\n';
 	script += 'for tag in $CACHE_TAGS; do\n';
 	script += '  wget -q -T 10 -O /dev/null "http://127.0.0.1:' + api_port + '/plugins/$tag/flush" && log "flushed $tag"\n';

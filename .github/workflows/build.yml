@@ -16,8 +16,50 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify patch stack, tests and customizations
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Check shell and frontend JS syntax
+        run: |
+          for f in maint/scripts/*.sh \
+                   luci-app-mosdns/root/etc/init.d/mosdns \
+                   luci-app-mosdns/root/etc/uci-defaults/luci-mosdns \
+                   luci-app-mosdns/root/etc/hotplug.d/iface/99-mosdns \
+                   luci-app-mosdns/root/usr/bin/mosdns-rule-autoupdate; do
+            sh -n "$f"
+          done
+          for f in luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/*.js; do
+            node --check "$f"
+          done
+
+      - name: Verify MosDNS patch stack and Go regression tests
+        run: |
+          if ! command -v shasum >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y libdigest-sha-perl
+          fi
+          sh maint/scripts/check-mosdns-patches.sh
+
+      - name: Verify customization manifest assertions
+        run: |
+          VERIFY_TREE="$RUNNER_TEMP/apply-verify"
+          mkdir -p "$VERIFY_TREE"
+          cp -r mosdns luci-app-mosdns "$VERIFY_TREE/"
+          sh maint/scripts/apply-customizations.sh "$VERIFY_TREE"
+          diff -r "$VERIFY_TREE/luci-app-mosdns" luci-app-mosdns
+
   build:
     name: Build ${{ matrix.arch }}
+    needs: verify
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

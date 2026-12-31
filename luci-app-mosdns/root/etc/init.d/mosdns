@@ -6,7 +6,6 @@ START=75
 USE_PROCD=1
 
 PROG=/usr/bin/mosdns
-CRON_FILE=/etc/crontabs/root
 REDIRECT_LOCK_FILE=/etc/mosdns/redirect.lock
 
 get_config() {
@@ -20,10 +19,19 @@ get_config() {
 }
 
 # 监听端口只从当前生效的 YAML 配置读取, 不再使用 UCI listen_port。
+# 优先取 udp_server 块内的 listen 端口(避免受 tcp_server / api.http 干扰);
+# 自定义 tag 找不到时回退为全文件首个 listen 端口。解析不到则返回空,
+# 调用方据此跳过 dnsmasq/nft 写入, 避免静默指向错误的 5335 导致 DNS 中断。
 get_listen_port() {
 	local port
-	port=$(awk -F'[:" ]+' '/^[[:space:]]+listen:/{for(i=1;i<=NF;i++){if($i~/^[0-9]+$/){print $i;exit}}}' "$CONF" 2>/dev/null)
-	[ -n "$port" ] && echo "$port" || echo 5335
+	port=$(awk -F'[:" ]+' '
+		/^[[:space:]]*-[[:space:]]*tag:/ { in_udp = ($0 ~ /udp_server/) }
+		in_udp && /^[[:space:]]+listen:/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { print $i; exit } }
+	' "$CONF" 2>/dev/null)
+	if [ -z "$port" ]; then
+		port=$(awk -F'[:" ]+' '/^[[:space:]]+listen:/{for(i=1;i<=NF;i++){if($i~/^[0-9]+$/){print $i;exit}}}' "$CONF" 2>/dev/null)
+	fi
+	[ -n "$port" ] && echo "$port"
 }
 
 # 非 LuCI 的 UCI 变更靠此触发器调用 reload; LuCI 基本设置页会在保存后显式
@@ -42,8 +50,10 @@ dhcp_setting() {
 		printf "cachesize=$(uci -q get dhcp.@dnsmasq[0].cachesize)\n"
 	} > $REDIRECT_LOCK_FILE
 
+	local port
+	port=$(get_listen_port)
 	sed -i "/list server/d" /etc/config/dhcp
-	uci add_list dhcp.@dnsmasq[0].server="127.0.0.1#$(get_listen_port)"
+	[ -n "$port" ] && uci add_list dhcp.@dnsmasq[0].server="127.0.0.1#$port"
 	uci set dhcp.@dnsmasq[0].rebind_protection='0'
 	uci set dhcp.@dnsmasq[0].noresolv="1"
 	uci set dhcp.@dnsmasq[0].cachesize='0'
@@ -86,16 +96,10 @@ reload_service() {
 	restart
 }
 
-delcron() {
-	sed -i '/mosdns.uc/d' $CRON_FILE 2>/dev/null
-	crontab $CRON_FILE
-}
-
 start_service() {
 	config_load "mosdns"
 	config_foreach get_config "mosdns"
 	[ $enabled -ne 1 ] && return 1
-	delcron
 
 	rm -rf /tmp/log/mosdns*
 
@@ -115,11 +119,16 @@ start_service() {
 
 	# dns hijack
 	if [ "$local_dns_redirect" -eq 1 ] && [ -f "/sbin/fw4" ]; then
-		! nft --check list table inet mosdns > "/dev/null" 2>&1 || \
-			nft delete table inet mosdns
-		nft add table inet mosdns
-		nft add chain inet mosdns prerouting "{ type nat hook prerouting priority -95; policy accept; }"
-		nft add rule inet mosdns prerouting "meta nfproto { ipv4, ipv6 } udp dport 53 counter redirect to :$(get_listen_port) comment \"DNS HIJACK\""
+		PORT=$(get_listen_port)
+		if [ -z "$PORT" ]; then
+			logger -t mosdns "cannot determine UDP listen port from $CONF, skip DNS HIJACK"
+		else
+			! nft --check list table inet mosdns > "/dev/null" 2>&1 || \
+				nft delete table inet mosdns
+			nft add table inet mosdns
+			nft add chain inet mosdns prerouting "{ type nat hook prerouting priority -95; policy accept; }"
+			nft add rule inet mosdns prerouting "meta nfproto { ipv4, ipv6 } udp dport 53 counter redirect to :$PORT comment \"DNS HIJACK\""
+		fi
 	fi
 
 }
@@ -131,5 +140,4 @@ stop_service() {
 	! nft --check list table inet mosdns > "/dev/null" 2>&1 || \
 		nft delete table inet mosdns
 	reload_dnsmasq
-	delcron
 }

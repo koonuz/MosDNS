@@ -194,10 +194,12 @@ validate_mosdns_customizations() {
 	require_absent "$uc_file" 'update_geodat();' "update_geodat call"
 	require_absent "$uc_file" 'v2dat_dump();' "v2dat_dump call"
 
-	# Client lease resolution must cover odhcpd and dnsmasq host files, and the
-	# static host lookup must not fall back to upstream's single hardcoded path.
+	# Client lease resolution must cover odhcpd, dnsmasq host files (including
+	# /tmp/hosts/dhcp.<cfgid>) and UCI static hosts (see README item 11).
 	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/odhcpd');" "odhcpd host file lookup"
 	require_single_occurrence "$rpcd_file" "parse_hosts_file('/tmp/hosts/dhcp');" "dnsmasq host file lookup"
+	require_single_occurrence "$rpcd_file" "ls -1 /tmp/hosts/dhcp.*" "dnsmasq cfgid host files lookup"
+	require_single_occurrence "$rpcd_file" "c.foreach('dhcp', 'host'" "UCI static host lookup"
 
 	# The anonymous 'config status' section is the row source for basic.js's
 	# form.TableSection('status'). It looks like dead config to a static grep
@@ -221,7 +223,6 @@ validate_mosdns_customizations() {
 }
 
 TARGET_DIR=""
-TEMP_GIT_REPO_CREATED=0
 
 [ "$#" -eq 1 ] || usage
 require_file "$REMOVE_MANIFEST"
@@ -239,20 +240,7 @@ SOURCE_TARGET=$(CDPATH= cd -- "$1" && pwd)
 	exit 1
 }
 
-cleanup() {
-	if [ "$TEMP_GIT_REPO_CREATED" = 1 ] && [ -n "$TARGET_DIR" ] && [ -d "$TARGET_DIR/.git" ]; then
-		rm -rf "$TARGET_DIR/.git"
-	fi
-}
-
-trap cleanup EXIT INT TERM
-
 TARGET_DIR="$SOURCE_TARGET"
-
-if ! git -C "$TARGET_DIR" rev-parse --show-toplevel > /dev/null 2>&1; then
-	git -C "$TARGET_DIR" init -q
-	TEMP_GIT_REPO_CREATED=1
-fi
 
 remove_upstream_paths
 echo "[apply] cleanup removed paths"
