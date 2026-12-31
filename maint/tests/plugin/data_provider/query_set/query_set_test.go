@@ -32,7 +32,8 @@ func newTestSet(t *testing.T) (*QuerySet, string) {
 }
 
 // domains returns the domains of the file, in file order, without the
-// header and the empty lines.
+// header, the empty lines and the v2 metadata fields. A data line is
+// "domain|first|last|hits"; only the domain field is returned.
 func domains(t *testing.T, p string) []string {
 	t.Helper()
 	b, err := os.ReadFile(p)
@@ -42,6 +43,9 @@ func domains(t *testing.T, p string) []string {
 		l = strings.TrimSpace(l)
 		if len(l) == 0 || l[0] == '#' {
 			continue
+		}
+		if i := strings.IndexByte(l, '|'); i >= 0 {
+			l = l[:i]
 		}
 		out = append(out, l)
 	}
@@ -160,7 +164,6 @@ func TestQuerySet_RoundTrip(t *testing.T) {
 		require.NoError(t, s.Exec(context.Background(), newQCtx(n)))
 	}
 	require.NoError(t, s.Close())
-	before := mustRead(t, p)
 
 	s2, err := NewQuerySet(zap.NewNop(), &Args{File: p})
 	require.NoError(t, err)
@@ -168,10 +171,15 @@ func TestQuerySet_RoundTrip(t *testing.T) {
 
 	assert.True(t, s2.matched("a.com"))
 	assert.True(t, s2.matched("c.com"))
-	// Already known domains are not written again.
+	// Already known domains are not recorded twice.
 	require.NoError(t, s2.Exec(context.Background(), newQCtx("a.com.")))
 	s2.flush()
-	assert.Equal(t, string(before), string(mustRead(t, p)), "the file must not be rewritten")
+	// Since the v2 format, re-confirming a domain in a later second
+	// refreshes its "last" timestamp and triggers a full rewrite, so
+	// only the domain list is compared, not the raw bytes: the set
+	// must be exactly the same domains, without a duplicate.
+	assert.Equal(t, []string{"a.com", "b.com", "c.com"}, sortedDomains(t, p),
+		"the domain set must be unchanged by a re-confirmation")
 }
 
 // Malformed lines in an owned file are skipped and the file is repaired.
@@ -306,7 +314,7 @@ func TestQuerySet_ConcurrentLimit(t *testing.T) {
 			go func(i int) {
 				defer wg.Done()
 				<-start
-				s.add(fmt.Sprintf("d-%d-%d.example", attempt, i))
+				s.learn(fmt.Sprintf("d-%d-%d.example.", attempt, i))
 			}(i)
 		}
 		close(start)
@@ -330,10 +338,10 @@ func TestQuerySet_RebuildDoesNotDuplicateConcurrentAdd(t *testing.T) {
 	late := domainInShard(concurrent_map.MapShardSize - 1)
 	blocked := make(chan struct{})
 	release := make(chan struct{})
-	go s.set.m.TestAndSet(blocker, func(_ struct{}, _ bool) (struct{}, bool, bool) {
+	go s.set.m.TestAndSet(blocker, func(_ domainEntry, _ bool) (domainEntry, bool, bool) {
 		close(blocked)
 		<-release
-		return struct{}{}, false, false
+		return domainEntry{}, false, false
 	})
 	<-blocked
 
@@ -346,7 +354,12 @@ func TestQuerySet_RebuildDoesNotDuplicateConcurrentAdd(t *testing.T) {
 
 	addDone := make(chan struct{})
 	go func() {
-		s.add(late)
+		// Directly insert into the set, bypassing learn()'s mutex, which
+		// cannot run concurrently with write() anyway. This mimics a
+		// mutation racing the dump: the entry lands in a later shard
+		// after write()'s rangeDo has already passed it.
+		now := nowSecs()
+		s.set.add(late, now, now, 0)
 		close(addDone)
 	}()
 	select {
@@ -395,22 +408,36 @@ func TestQuerySet_MaxEntriesArg(t *testing.T) {
 	}
 }
 
-// Hitting the limit stops recording, it does not break matching.
+// Hitting the limit evicts the entry with the oldest confirmation to
+// make room, the limit itself is never exceeded, and matching is not
+// broken for what is kept.
 func TestQuerySet_LimitReached(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "query_set.txt")
 	s, err := NewQuerySet(zap.NewNop(), &Args{File: p, MaxEntries: 2})
 	require.NoError(t, err)
 	defer s.Close()
 
-	for _, n := range []string{"a.com.", "b.com.", "c.com.", "d.com."} {
+	for _, n := range []string{"a.com.", "b.com."} {
+		require.NoError(t, s.Exec(context.Background(), newQCtx(n)))
+	}
+	// Distinct confirmation timestamps make the eviction order
+	// deterministic even though the learns ran within one second.
+	now := nowSecs()
+	s.set.setLast("a.com", now-100)
+	s.set.setLast("b.com", now-50)
+
+	for _, n := range []string{"c.com.", "d.com."} {
 		require.NoError(t, s.Exec(context.Background(), newQCtx(n)))
 	}
 	s.flush()
 
-	assert.Equal(t, []string{"a.com", "b.com"}, domains(t, p))
-	assert.True(t, s.matched("a.com"))
-	assert.True(t, s.matched("b.com"))
-	assert.False(t, s.matched("c.com"))
+	// The two oldest confirmations were evicted to make room for the
+	// new ones; the set stays within the limit.
+	assert.Equal(t, []string{"c.com", "d.com"}, sortedDomains(t, p))
+	assert.True(t, s.matched("c.com"))
+	assert.True(t, s.matched("d.com"))
+	assert.False(t, s.matched("a.com"))
+	assert.False(t, s.matched("b.com"))
 }
 
 // A file that is over the limit is cut at load, and the file is put
@@ -487,7 +514,7 @@ func newBenchSet(b *testing.B, preload int) *QuerySet {
 	}
 	b.Cleanup(func() { _ = s.Close() })
 	for _, n := range benchNames(preload) {
-		s.add(n)
+		s.learn(n)
 	}
 	s.flush()
 	return s
@@ -539,6 +566,6 @@ func BenchmarkQuerySet_New(b *testing.B) {
 	names := benchNames(b.N)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		s.add(names[i])
+		s.learn(names[i])
 	}
 }
