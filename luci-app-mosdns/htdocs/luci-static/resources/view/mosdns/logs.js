@@ -79,7 +79,7 @@ return view.extend({
 
 		poll.add(pollLog);
 
-		const clear_logs_button = E('input', { 'class': 'btn cbi-button-action', 'type': 'button', 'style': 'margin: 0 0 10px;', 'value': _('Clear logs') });
+		const clear_logs_button = E('input', { 'class': 'btn cbi-button cbi-button-remove', 'type': 'button', 'style': 'margin: 0 0 10px;', 'value': _('Clear logs') });
 		clear_logs_button.addEventListener('click', this.handleCleanLogs.bind(this));
 
 		return E([
