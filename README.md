@@ -39,7 +39,7 @@
    > **Patch**: `mosdns/patches/9102-custom-query-set-http-api.patch`
 17. `query_set` 在优雅退出（SIGTERM）时强制全量重写，持久化 Match 命中的 hits 计数
    > **Patch**: `mosdns/patches/9103-custom-query-set-persist-hits-on-shutdown.patch`
-18. `query_set` 后台刷盘间隔改为可配置 `FlushInterval`（秒，默认 300，范围 30–86400），减少路由器 flash 写入
+18. `query_set` 后台刷盘间隔改为可配置 `interval`（写在 `args` 下，单位秒，默认 300，范围 30–86400），减少路由器 flash 写入
    > **Patch**: `mosdns/patches/9104-custom-query-set-flush-interval.patch`
 
 ### 🙏 致谢

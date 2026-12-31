@@ -110,16 +110,16 @@ func TestCustom9103_ClosePersistsHits(t *testing.T) {
 	assert.Equal(t, "3", parts[3], "Match hits must be persisted on graceful shutdown")
 }
 
-func TestCustom9104_FlushIntervalArg(t *testing.T) {
+func TestCustom9104_IntervalArg(t *testing.T) {
 	for _, sec := range []int{0, 30, 300, 86400} {
 		p := filepath.Join(t.TempDir(), "q.txt")
 		s, err := NewQuerySet(zap.NewNop(), &Args{File: p, FlushInterval: sec})
-		require.NoError(t, err, "FlushInterval=%d should be accepted", sec)
+		require.NoError(t, err, "interval=%d should be accepted", sec)
 		require.NoError(t, s.Close())
 	}
 	for _, sec := range []int{-1, 1, 29, 86401} {
 		p := filepath.Join(t.TempDir(), "q.txt")
 		_, err := NewQuerySet(zap.NewNop(), &Args{File: p, FlushInterval: sec})
-		assert.Error(t, err, "FlushInterval=%d should be rejected", sec)
+		assert.Error(t, err, "interval=%d should be rejected", sec)
 	}
 }

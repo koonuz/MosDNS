@@ -39,7 +39,7 @@ index 3882382..e09b788 100644
  	// Using a learned domain through Match never extends it. Zero means
  	// entries never expire, which keeps the previous behaviour.
  	TTL int `yaml:"ttl"`
-+	// FlushInterval is the background flush interval in seconds. Zero means
++	// FlushInterval (YAML key: interval) is the background flush interval in seconds. Zero means
 +	// defaultFlushInterval (300s). It is clamped to [30, 86400] seconds.
 +	FlushInterval int `yaml:"interval"`
  }
