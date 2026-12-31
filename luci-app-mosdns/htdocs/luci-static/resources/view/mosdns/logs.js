@@ -89,7 +89,7 @@ return view.extend({
 		title.style.margin = '0';
 		const titleRow = E('div', {
 			'class': 'mosdns-log-title-row',
-			style: 'display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.35rem'
+			style: 'display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem'
 		}, [title, clear_logs_button]);
 
 		const style = E('style', {}, [
