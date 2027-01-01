@@ -1,11 +1,13 @@
 // luci-app-mosdns 各 view 页面共享的小工具模块。
-// LuCI 加载器按 require 路径最后一段绑定变量名：
-//   'require view.mosdns.common'  ->  common
-// 这里只放跨页面完全一致或可参数化的逻辑, 避免同一份实现散落在多个 view 里。
+// LuCI 加载器要求模块工厂返回 Class 子类(Class.isSubclass 校验), 因此这里用
+// baseclass.extend 定义实例方法; 各页面通过
+//   'require view.mosdns.common as common'
+// 引入。注意 loader 默认变量名会把 '.' 换成 '_', 必须显式 as 别名。
 'use strict';
+'require baseclass';
 'require ui';
 
-return {
+return baseclass.extend({
 	// 限时通知(5 秒自动消失): 封装 ui.addTimeLimitedNotification,
 	// 避免每个页面各写一份。type 可选: info(默认)/warning/error。
 	notify: function(msg, type) {
@@ -24,4 +26,4 @@ return {
 			href: href
 		}));
 	}
-};
+});
