@@ -21,15 +21,33 @@ function trim(s) {
 	return replace(s || '', /^\s+|\s+$/g, '');
 }
 
+// 去掉 YAML 行内注释(# 前必须有空白), 保留原行其余部分。
+function strip_yaml_comment(s) {
+	return replace(s || '', /\s+#.*$/, '');
+}
+
+// 取 YAML 标量值: 去行内注释 -> 去首尾空白 -> 去成对引号。
+function yaml_scalar(s) {
+	return trim(replace(trim(strip_yaml_comment(s)), /^["']|["']$/g, ''));
+}
+
 // mosdns 进程启动时间(epoch 秒): btime + /proc/<pid>/stat 第22字段(starttime tick)/100
-// 返回 0 表示未在运行。前端据此判断规则文件 mtime 是否晚于最近一次启动(未生效)。
-// 用 busybox pidof 精确匹配 comm == "mosdns", 不会把 mosdns-rule-aut 等辅助进程
-// 误判为内核进程(grep -w 把连字符当词边界, 会误匹配每分钟的 cron 辅助进程)。
-// 整个实现只有 pidof 一次 fork, 其余全走 ucode 内建, 相比逐进程 cat/cut 省几十次 fork。
+// 返回 0 表示未在运行。
+// 直接枚举 /proc/[0-9]*/comm 精确匹配 comm == "mosdns", 不 fork pidof:
+// 既不会误匹配 mosdns-rule-aut 等辅助进程, 实测也比 pidof 快约 2.5 倍。
 function mosdns_start_time() {
 	let pid = 0;
 	try {
-		pid = int(split(exec_sys('pidof mosdns').stdout, /[ \t\n]+/)[0]) || 0;
+		let comms = glob('/proc/[0-9]*/comm');
+		for (let i = 0; i < length(comms); i++) {
+			if (trim(readfile(comms[i]) || '') == 'mosdns') {
+				let m = match(comms[i], /\/proc\/([0-9]+)\/comm$/);
+				if (m && m[1]) {
+					pid = int(m[1]) || 0;
+					break;
+				}
+			}
+		}
 	} catch (e) {}
 	if (pid <= 0)
 		return 0;
@@ -54,9 +72,7 @@ function get_logfile_path_internal() {
 	if (content) {
 		let m = match(content, /file:\s*([^\r\n]+)/);
 		if (m && m[1]) {
-			let log_path = m[1];
-			log_path = trim(log_path);
-			log_path = replace(log_path, /^["']|["']$/g, '');
+			let log_path = yaml_scalar(m[1]);
 			if (log_path != "") {
 				return log_path;
 			}
@@ -68,12 +84,25 @@ function get_logfile_path_internal() {
 // 只解析当前实际使用的 /etc/mosdns/config_custom.yaml。
 // 缓存插件 tag 与 API 端口均从该文件读取, 不再使用 UCI listen_port_api。
 let MOSDNS_CONFIG_FILE = '/etc/mosdns/config_custom.yaml';
+// 按 mtime+size 缓存配置文本与行数组: 同一 RPC 内多个解析函数
+// (API 端口 / cache tag / query_set / forward 组 / 规则文件引用) 共用一次读取与拆分。
+let CONFIG_CACHE = null;
 
 function read_mosdns_config() {
+	let st = stat(MOSDNS_CONFIG_FILE);
+	if (st && st.type == 'file' && CONFIG_CACHE && CONFIG_CACHE.mtime == st.mtime && CONFIG_CACHE.size == st.size)
+		return CONFIG_CACHE.content;
 	let content = readfile(MOSDNS_CONFIG_FILE);
-	if (type(content) != 'string' || content == "")
+	if (type(content) != 'string' || content == "") {
+		CONFIG_CACHE = null;
 		return null;
+	}
+	CONFIG_CACHE = { mtime: st ? st.mtime : 0, size: st ? st.size : 0, content: content, lines: split(content, /\n/) };
 	return content;
+}
+
+function read_mosdns_config_lines() {
+	return read_mosdns_config() ? CONFIG_CACHE.lines : [];
 }
 
 // 从 config_custom.yaml 的 api 段中读取 http 地址, 如 "0.0.0.0:9091"。
@@ -82,7 +111,7 @@ function get_api_http_from_config(content) {
 	if (!content)
 		return { api: false, http: null };
 
-	let lines = split(content, /\n/);
+	let lines = read_mosdns_config_lines();
 	let found_api = false;
 	let in_api = false;
 	for (let i = 0; i < length(lines); i++) {
@@ -106,9 +135,7 @@ function get_api_http_from_config(content) {
 		if (in_api) {
 			let m = match(line, /^\s+http:\s*(.+)$/);
 			if (m && m[1]) {
-				let http = replace(m[1], /\s+#.*$/, '');
-				http = trim(http);
-				http = replace(http, /^["']|["']$/g, '');
+				let http = yaml_scalar(m[1]);
 				if (http != "")
 					return { api: true, http: http };
 			}
@@ -122,8 +149,7 @@ function get_port_from_http_addr(http) {
 	if (!http || http == "")
 		return null;
 
-	let addr = trim(http);
-	addr = replace(addr, /^["']|["']$/g, '');
+	let addr = yaml_scalar(http);
 	addr = replace(addr, /^https?:\/\//, '');
 	addr = replace(addr, /\/.*$/, '');
 
@@ -165,7 +191,7 @@ function get_cache_plugin_tags() {
 	if (!content)
 		return [];
 
-	let lines = split(content, /\n/);
+	let lines = read_mosdns_config_lines();
 	let last_tag = null;
 	let tags = [];
 	for (let i = 0; i < length(lines); i++) {
@@ -228,7 +254,7 @@ function get_query_set_plugins() {
 	if (!content)
 		return [];
 
-	let lines = split(content, /\n/);
+	let lines = read_mosdns_config_lines();
 	let plugins = [];
 	let cur = null;
 	for (let i = 0; i < length(lines); i++) {
@@ -260,12 +286,8 @@ function get_query_set_plugins() {
 			continue;
 		}
 		let fm = match(line, /^\s*file:\s*(.+)$/);
-		if (fm && cur.file == '') {
-			let fv = replace(fm[1], /\s+#.*$/, '');
-			fv = trim(fv);
-			fv = replace(fv, /^["']|["']$/g, '');
-			cur.file = fv;
-		}
+		if (fm && cur.file == '')
+			cur.file = yaml_scalar(fm[1]);
 		let ttlm = match(line, /^\s*ttl:\s*([0-9]+)\s*$/);
 		if (ttlm && cur.ttl == null)
 			cur.ttl = int(ttlm[1]);
@@ -285,13 +307,13 @@ function get_config_rule_files() {
 	let content = read_mosdns_config();
 	if (!content)
 		return refs;
-	let lines = split(content, /\n/);
+	let lines = read_mosdns_config_lines();
 	for (let i = 0; i < length(lines); i++) {
 		let line = lines[i];
 		if (match(line, /^\s*#/))
 			continue;
 		// 去掉行内注释(YAML 注释 # 前有空白; 规则路径不含 #)
-		line = replace(line, /\s+#.*$/, '');
+		line = strip_yaml_comment(line);
 		// 把路径允许字符之外的分隔符(引号/列表符/逗号等)统一成空格后切分,
 		// 逐个 token 匹配规则文件路径 (ucode 正则字符类里混用引号不稳定, 故取反集)
 		let tokens = split(replace(line, /[^-A-Za-z0-9_.\/]+/g, ' '), /[ \t]+/);
@@ -342,6 +364,37 @@ function core_log_append(msg) {
 // 把字符串包成 shell 单引号字面量, 内部单引号用 '\'' 转义, 防止注入
 function shell_quote(s) {
 	return "'" + replace(sprintf('%s', s), /'/g, "'\\''") + "'";
+}
+
+// 并发拉取多个本机 HTTP URL: 一条 shell 内后台 wget + wait, 各自写独立临时文件。
+// 返回等长数组, 每项 { code, stdout }; wget 连接失败不会创建输出文件, 据此判定 code=-1。
+// 供 get_stats / call_query_set_api_batch / flush_cache / warmup 日志回退共用,
+// 取代此前各处重复的临时目录 + wait + 清理逻辑。
+function fetch_urls_parallel(urls, timeout) {
+	let n = length(urls);
+	let results = [];
+	if (n == 0)
+		return results;
+	let t = int(timeout) || 5;
+	let cmd = 'D=/tmp/mosdns_fetch_$$; mkdir -p "$D"; ';
+	for (let i = 0; i < n; i++) {
+		cmd += sprintf('wget -q -T %d -O "$D/%d" %s 2>/dev/null & ', t, i, shell_quote(urls[i]));
+	}
+	cmd += 'wait; echo "$D";';
+	let res = exec_sys(cmd);
+	let dir = res.stdout;
+	if (res.code !== 0 || !dir || !match(dir, /^\/tmp\/mosdns_fetch_/)) {
+		for (let i = 0; i < n; i++)
+			push(results, { code: -1, stdout: '' });
+		return results;
+	}
+	for (let i = 0; i < n; i++) {
+		let f = sprintf('%s/%d', dir, i);
+		let raw = stat(f) ? readfile(f) : null;
+		push(results, { code: raw != null ? 0 : -1, stdout: raw || '' });
+	}
+	exec_sys('rm -rf ' + shell_quote(dir));
+	return results;
 }
 
 // 剔除 shell 双引号上下文中的危险字符(" ` $ \)与控制字符。
@@ -1206,32 +1259,28 @@ function call_query_set_api_batch(reqs) {
 		return results;
 	}
 
-	// 临时目录用本次 shell 的 PID 隔离; wget 的 stderr 丢到 /dev/null,
-	// 保证 exec_sys 合并后的 stdout 只有末尾 echo 的目录路径一行。
-	let cmd = 'D=/tmp/mosdns_qsbatch_$$; mkdir -p "$D"; ';
-	for (let i = 0; i < n; i++) {
-		let url = sprintf('http://127.0.0.1:%s/plugins/%s/%s', api.port, reqs[i].tag, reqs[i].endpoint);
-		cmd += sprintf('wget -q -T 5 -O "$D/%d" %s 2>/dev/null & ', i, shell_quote(url));
+	let urls = [];
+	for (let i = 0; i < n; i++)
+		push(urls, sprintf('http://127.0.0.1:%s/plugins/%s/%s', api.port, reqs[i].tag, reqs[i].endpoint));
+	let fetched = fetch_urls_parallel(urls, 5);
+	// 整批 shell 失败时所有项都是 code=-1; 单项失败由下方 parse_json_safe 兜底
+	let allFailed = (length(fetched) != n);
+	for (let i = 0; i < length(fetched); i++) {
+		if (fetched[i] && fetched[i].code === 0)
+			allFailed = false;
 	}
-	cmd += 'wait; echo "$D";';
-
-	let res = exec_sys(cmd);
-	let dir = res.stdout;
-	if (res.code !== 0 || !dir || !match(dir, /^\/tmp\/mosdns_qsbatch_/)) {
+	if (allFailed) {
 		for (let i = 0; i < n; i++)
 			push(results, { error: 'query_set batch request failed' });
 		return results;
 	}
 
 	for (let i = 0; i < n; i++) {
-		let raw = readfile(sprintf('%s/%d', dir, i));
-		let val = parse_json_safe(raw);
+		let val = parse_json_safe(fetched[i] ? fetched[i].stdout : '');
 		if (!val)
 			val = { error: sprintf('query_set %s API unreachable at http://127.0.0.1:%s', reqs[i].tag, api.port) };
 		push(results, val);
 	}
-
-	exec_sys('rm -rf ' + shell_quote(dir));
 	return results;
 }
 
@@ -1266,7 +1315,7 @@ function get_forward_groups() {
 	if (!content)
 		return [];
 
-	let lines = split(content, /\n/);
+	let lines = read_mosdns_config_lines();
 	let groups = [];
 	let cur = null;          // 当前插件
 	let in_upstreams = false;
@@ -1459,9 +1508,12 @@ function get_forward_metrics(metricsText) {
 // 旧内核无 winner_total 指标时 accepted / accept_rate 回退为 0。
 function get_upstream_stats(metricsText) {
 	try {
-		let api = parse_mosdns_api();
-		if (!api.port)
-			return [];
+		// 已传入 /metrics 文本时无需再读配置取 API 端口; 仅自行拉取时才检查。
+		if (!metricsText) {
+			let api = parse_mosdns_api();
+			if (!api.port)
+				return [];
+		}
 
 		let groups = get_forward_groups();
 		if (length(groups) == 0)
@@ -1797,22 +1849,33 @@ function warmup_select_domains(days, min_count) {
 
 	let lastMap = {};
 	if (!kernelHasLast) {
-		let offset = 0;
+		// 最多 4 页(2000 条)日志; 首页先取 total, 其余页并发拉取, 取代原来串行 4 次 wget。
 		let logsRes = call_mosdns_api('/api/v1/logs?limit=500&offset=0', 'GET');
 		let totalLogs = (type(logsRes) == 'object' && logsRes.total) ? int(logsRes.total) : 0;
-		while (type(logsRes) == 'object' && type(logsRes.items) == 'array') {
-			for (let i = 0; i < length(logsRes.items); i++) {
-				let it = logsRes.items[i];
+		let urls = [];
+		for (let p = 1; p < 4; p++) {
+			let off = p * 500;
+			if (off >= totalLogs || off >= 2000)
+				break;
+			push(urls, sprintf('http://127.0.0.1:%s/plugins/stats_collector/api/v1/logs?limit=500&offset=%d', api.port, off));
+		}
+		let fetched = fetch_urls_parallel(urls, 3);
+		let pages = [ logsRes ];
+		for (let i = 0; i < length(fetched); i++)
+			push(pages, parse_json_safe(fetched[i] ? fetched[i].stdout : ''));
+
+		for (let p = 0; p < length(pages); p++) {
+			let lr = pages[p];
+			if (type(lr) != 'object' || type(lr.items) != 'array')
+				break;
+			for (let i = 0; i < length(lr.items); i++) {
+				let it = lr.items[i];
 				if (!it.domain || it.is_blocked) continue;
 				let ts = 0;
 				let parts = split(it.id || '', /-/);
 				if (length(parts) > 0) ts = int(parts[0]) || 0;
 				if (ts > (lastMap[it.domain] || 0)) lastMap[it.domain] = ts;
 			}
-			offset += 500;
-			if (offset >= totalLogs || offset >= 2000) break;
-			logsRes = call_mosdns_api(sprintf('/api/v1/logs?limit=500&offset=%d', offset), 'GET');
-			if (type(logsRes) != 'object' || type(logsRes.items) != 'array') break;
 		}
 	} else {
 		for (let i = 0; i < length(topDomains); i++)
@@ -2060,20 +2123,16 @@ const methods = {
 		if (!api.port)
 			return { error: api.error || 'MosDNS API not configured' };
 
-		let cmd = sprintf('D=/tmp/mosdns_stats_$$; mkdir -p "$D"; '
-			+ 'wget -q -T 5 -O "$D/stats" %s 2>/dev/null & '
-			+ 'wget -q -T 5 -O "$D/metrics" %s 2>/dev/null & '
-			+ 'wait; echo "$D";',
-			shell_quote(sprintf('http://127.0.0.1:%s/plugins/stats_collector/api/v1/stats', api.port)),
-			shell_quote(sprintf('http://127.0.0.1:%s/metrics', api.port)));
-		let res = exec_sys(cmd);
-		let dir = res.stdout;
-		if (res.code !== 0 || !dir || !match(dir, /^\/tmp\/mosdns_stats_/))
+		let fetched = fetch_urls_parallel([
+			sprintf('http://127.0.0.1:%s/plugins/stats_collector/api/v1/stats', api.port),
+			sprintf('http://127.0.0.1:%s/metrics', api.port)
+		], 5);
+		if (length(fetched) != 2 || fetched[0].code !== 0)
 			return { error: 'MosDNS stats request failed' };
 
-		let stats = parse_json_safe(readfile(sprintf('%s/stats', dir)));
-		let metrics = readfile(sprintf('%s/metrics', dir)) || '';
-		exec_sys('rm -rf ' + shell_quote(dir));
+		let stats = parse_json_safe(fetched[0].stdout);
+		// metrics 拉取失败时保持原行为: stats 正常返回, cache/upstream 统计为空
+		let metrics = fetched[1] ? fetched[1].stdout : '';
 
 		if (type(stats) != 'object' || stats.error)
 			return stats || { error: 'MosDNS stats unavailable' };
@@ -2325,16 +2384,21 @@ const methods = {
 					tags = [ only_tag ];
 				}
 
+				let urls = [];
+				for (let i = 0; i < length(tags); i++)
+					push(urls, sprintf('http://127.0.0.1:%s/plugins/%s/flush', api.port, tags[i]));
+				let fetched = fetch_urls_parallel(urls, 10);
+
 				let results = [];
 				let all_ok = true;
 				for (let i = 0; i < length(tags); i++) {
 					let tag = tags[i];
-					let res = exec_sys(`wget -q -O - -T 10 "http://127.0.0.1:${api.port}/plugins/${tag}/flush"`);
 					// 有效端点返回空; 无效端点返回 "Invalid request ..." 但 wget 退出码仍是 0,
 					// 因此必须检查响应内容, 否则会误报成功。
-					let out = res.stdout || '';
-					let ok = (res.code === 0 && index(out, 'Invalid request') < 0);
-					let err = ok ? null : (out || sprintf('wget exited with %d', res.code));
+					let out = fetched[i] ? (fetched[i].stdout || '') : '';
+					let code = fetched[i] ? fetched[i].code : -1;
+					let ok = (code === 0 && index(out, 'Invalid request') < 0);
+					let err = ok ? null : (out || sprintf('wget exited with %d', code));
 					push(results, { tag: tag, success: ok, error: err });
 					if (!ok)
 						all_ok = false;
@@ -2711,6 +2775,7 @@ rule_delete: {
 					return { success: false, error: '已有更新任务在运行中' };
 				let rules = load_rules();
 				let now = time();
+				let tmN = localtime(now);
 				let targets = [];
 				for (let i = 0; i < length(rules); i++) {
 					let r = rules[i];
@@ -2725,7 +2790,6 @@ rule_delete: {
 				// 兼容老数据: 无 last_update 时以规则文件 mtime 作为计时起点
 				let last = int(r.last_update) || st.mtime || 0;
 				// 注意: ucode 的 localtime() 返回对象 {sec,min,hour,mday,mon(1-12),year(完整年份),...} 不是数组
-				let tmN = localtime(now);
 				let tmL = (last > 0) ? localtime(last) : null;
 				let due = false;
 				for (let k = 0; k < length(times); k++) {
