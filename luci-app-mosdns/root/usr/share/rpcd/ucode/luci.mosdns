@@ -201,6 +201,24 @@ function parse_json_safe(str) {
 	}
 }
 
+// URL 查询参数逐字节编码(按 RFC3986 保留非保留字符, 其余转 %XX)。
+// get_logs 把搜索词直接拼进 wget 的 URL; 搜索词含空格/&/=/#/% 时会截断或
+// 篡改查询串, 实测搜索词带空格即复现 "MosDNS API unreachable"。ucode 的
+// substr/length 按字节操作, 逐字节编码对 UTF-8 中文同样正确。
+function url_query_encode(s) {
+	if (type(s) != 'string' || s == '')
+		return '';
+	let out = '';
+	for (let i = 0; i < length(s); i++) {
+		let c = substr(s, i, 1);
+		if (match(c, /^[A-Za-z0-9._~-]$/) != null)
+			out += c;
+		else
+			out += sprintf('%%%02X', ord(c));
+	}
+	return out;
+}
+
 // 扫描 config_custom.yaml 中所有 type: query_set 的插件，返回
 // [{ tag, file, ttl }, ...]。按缩进层级区分插件级 "- tag:"（缩进较浅）与
 // args 内部字段：遇到新的 "- tag:" 时结算上一个候选块；只有紧跟其后的
@@ -2254,7 +2272,7 @@ const methods = {
 			let filter = request?.args?.filter || 'all';
 			if (!match(filter, /^(all|blocked|cached)$/))
 				filter = 'all';
-			return call_mosdns_api(`/api/v1/logs?limit=${limit}&offset=${offset}&search=${search}&filter=${filter}`, 'GET');
+			return call_mosdns_api(`/api/v1/logs?limit=${limit}&offset=${offset}&search=${url_query_encode(search)}&filter=${filter}`, 'GET');
 		}
 	},
 
