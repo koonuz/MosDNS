@@ -816,13 +816,12 @@ function load_rule_tabs() {
 // 列出规则目录下所有规则 .txt 文件, 与已保存配置合并:
 // 已保存的按保存顺序在前, 目录中新增的未保存文件追加到末尾(默认隐藏)。
 function list_rule_dir_files() {
-	// 1. 扫描目录里的全部 .txt 文件名
+	// 1. 扫描目录里的全部 .txt 文件名(纯 ucode, 不 fork ls)
 	let dirFiles = [];
-	let r = exec_sys('ls -1 ' + RULE_DIR + '/*.txt 2>/dev/null');
-	if (r.code === 0 && r.stdout != '') {
-		let lines = split(r.stdout, /\n/);
-		for (let i = 0; i < length(lines); i++) {
-			let full = trim(lines[i]);
+	try {
+		let paths = sort(glob(RULE_DIR + '/*.txt'));
+		for (let i = 0; i < length(paths); i++) {
+			let full = trim(paths[i]);
 			if (full == '')
 				continue;
 			let parts = split(full, '/');
@@ -831,7 +830,7 @@ function list_rule_dir_files() {
 				continue;
 			push(dirFiles, name);
 		}
-	}
+	} catch (e) {}
 
 	let saved = load_rule_tabs();
 	let firstTime = (length(saved) == 0);
@@ -995,6 +994,19 @@ function rule_stats(rule) {
 		res.count = count_rule_lines(path);
 	}
 	return res;
+}
+
+// 手动与定时规则更新共用收尾: 记录本次更新的 last_update(避免 cron 立即重复触发),
+// 保存配置、写锁并后台拉起更新脚本。
+function start_rule_update(rules, targets, now) {
+	for (let i = 0; i < length(rules); i++) {
+		for (let j = 0; j < length(targets); j++)
+			if (rules[i].id == targets[j].id) { rules[i].last_update = now; break; }
+	}
+	save_rules(rules);
+	writefile(RULE_LOCK, '');
+	spawn_rule_update(targets, false);
+	return { success: true, count: length(targets) };
 }
 
 function spawn_rule_update(targets, restart_after) {
@@ -1512,6 +1524,20 @@ function get_cache_stats(metricsText) {
 	}
 }
 
+// 逐行解析租约/主机类文本: 去首尾空白, 跳过空行与 # 注释, 按空白切成 parts,
+// 字段数达到 minParts 时回调 cb(parts)。
+function for_each_lease_line(content, minParts, cb) {
+	if (!content) return;
+	let lines = split(content, '\n');
+	for (let i = 0; i < length(lines); i++) {
+		let line = trim(lines[i]);
+		if (line == "" || match(line, /^#/)) continue;
+		let parts = split(line, /[ \t]+/);
+		if (length(parts) >= minParts)
+			cb(parts);
+	}
+}
+
 function get_client_leases() {
 	let leases = {};
 
@@ -1530,36 +1556,18 @@ function get_client_leases() {
 	let parse_hosts_file = function(filepath) {
 		try {
 			if (stat(filepath)) {
-				let content = readfile(filepath);
-				if (content) {
-					let lines = split(content, '\n');
-					for (let i = 0; i < length(lines); i++) {
-						let line = trim(lines[i]);
-						if (line == "" || match(line, /^#/)) continue;
-						let parts = split(line, /[ \t]+/);
-						if (length(parts) >= 2) {
-							add_lease(parts[0], parts[1]);
-						}
-					}
-				}
+				for_each_lease_line(readfile(filepath), 2, function(parts) {
+					add_lease(parts[0], parts[1]);
+				});
 			}
 		} catch (e) {}
 	};
 
 	try {
 		if (stat('/tmp/dhcp.leases')) {
-			let content = readfile('/tmp/dhcp.leases');
-			if (content) {
-				let lines = split(content, '\n');
-				for (let i = 0; i < length(lines); i++) {
-					let line = trim(lines[i]);
-					if (line == "" || match(line, /^#/)) continue;
-					let parts = split(line, /[ \t]+/);
-					if (length(parts) >= 4) {
-						add_lease(parts[2], parts[3]);
-					}
-				}
-			}
+			for_each_lease_line(readfile('/tmp/dhcp.leases'), 4, function(parts) {
+				add_lease(parts[2], parts[3]);
+			});
 		}
 	} catch (e) {}
 
@@ -1589,21 +1597,12 @@ function get_client_leases() {
 
 	try {
 		if (stat('/tmp/odhcpd.leases')) {
-			let content = readfile('/tmp/odhcpd.leases');
-			if (content) {
-				let lines = split(content, '\n');
-				for (let i = 0; i < length(lines); i++) {
-					let line = trim(lines[i]);
-					if (line == "" || match(line, /^#/)) continue;
-					let parts = split(line, /[ \t]+/);
-					if (length(parts) >= 6) {
-						let host = parts[3];
-						for (let j = 5; j < length(parts); j++) {
-							add_lease(parts[j], host);
-						}
-					}
+			for_each_lease_line(readfile('/tmp/odhcpd.leases'), 6, function(parts) {
+				let host = parts[3];
+				for (let j = 5; j < length(parts); j++) {
+					add_lease(parts[j], host);
 				}
-			}
+			});
 		}
 	} catch (e) {}
 
@@ -1863,6 +1862,27 @@ function warmup_parse_datetime(s) {
 	return int(r.stdout) || 0;
 }
 
+// 启动一次预热(手动 warmup_start 与定时 warmup_tick 共用):
+// 选域名 -> 写域名文件 -> 写 job 脚本 -> 写运行状态 -> 后台拉起。
+// extraState 合并进初始状态(如 tick 需保留 last_scheduled)。
+function warmup_launch(cfg, startedAt, extraState) {
+	let res = warmup_select_domains(cfg.days, cfg.min_count);
+	if (res.error) return res;
+	warmup_write_domains_file(res.domains);
+	writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
+	let state = {
+		running: true, phase: 'init', done: 0, total: res.total,
+		started: startedAt, finished: 0, error: '', cancel_requested: false
+	};
+	if (extraState) {
+		for (let k in extraState)
+			state[k] = extraState[k];
+	}
+	warmup_write_state(state);
+	exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
+	return res;
+}
+
 
 const methods = {
 	warmup_config: {
@@ -1902,16 +1922,8 @@ const methods = {
 				if (warmup_is_running())
 					return { success: false, error: 'A warmup task is already running.' };
 				let cfg = warmup_load_config();
-				let res = warmup_select_domains(cfg.days, cfg.min_count);
+				let res = warmup_launch(cfg, time(), null);
 				if (res.error) return { success: false, error: res.error };
-				warmup_write_domains_file(res.domains);
-				writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
-				warmup_write_state({
-					running: true, phase: 'init', done: 0, total: res.total,
-					started: time(),
-					finished: 0, error: '', cancel_requested: false
-				});
-				exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
 				return { success: true, total: res.total, source: res.source };
 			} catch (e) {
 				return { success: false, error: sprintf('%s', e) };
@@ -1979,17 +1991,9 @@ const methods = {
 				let mark = st || {};
 				mark.last_scheduled = slot;
 				warmup_write_state(mark);
-				// 复用 start 的执行体
-				let res = warmup_select_domains(cfg.days, cfg.min_count);
+				// 复用 start 的执行体(保留本次计划点标记 last_scheduled)
+				let res = warmup_launch(cfg, nowSec, { last_scheduled: slot });
 				if (res.error) return { success: false, error: res.error };
-				warmup_write_domains_file(res.domains);
-				writefile(WARMUP_SH, warmup_write_job_script(cfg.qps, res.api_port));
-				warmup_write_state({
-					running: true, phase: 'init', done: 0, total: res.total,
-					started: nowSec, finished: 0, error: '',
-					cancel_requested: false, last_scheduled: slot
-				});
-				exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
 				return { success: true, triggered: true, total: res.total, next: next };
 			} catch (e) {
 				return { success: false, error: sprintf('%s', e) };
@@ -2640,15 +2644,7 @@ rule_delete: {
 				if (length(targets) == 0)
 					return { success: false, error: '没有可更新的规则 (未配置 URL)' };
 				// 手动更新也重置自动更新的计时起点, 避免紧接着又被 cron 重下一次
-				let now = time();
-				for (let i = 0; i < length(rules); i++) {
-					for (let j = 0; j < length(targets); j++)
-						if (rules[i].id == targets[j].id) { rules[i].last_update = now; break; }
-				}
-				save_rules(rules);
-				writefile(RULE_LOCK, '');
-				spawn_rule_update(targets, false);
-				return { success: true, count: length(targets) };
+				return start_rule_update(rules, targets, time());
 			} catch (e) {
 				return { error: sprintf('%s', e) };
 			}
@@ -2664,7 +2660,6 @@ rule_delete: {
 				let rules = load_rules();
 				let now = time();
 				let targets = [];
-				let touched = [];
 				for (let i = 0; i < length(rules); i++) {
 					let r = rules[i];
 					if (!r.enabled || !r.url || r.url == '')
@@ -2702,18 +2697,11 @@ rule_delete: {
 				if (!due)
 					continue;
 					push(targets, r);
-					push(touched, r.id);
 				}
 				if (length(targets) == 0)
 					return { success: true, count: 0 };
-				for (let i = 0; i < length(rules); i++)
-					for (let j = 0; j < length(touched); j++)
-						if (rules[i].id == touched[j]) { rules[i].last_update = now; break; }
-				save_rules(rules);
-				writefile(RULE_LOCK, '');
 				// 按用户要求: 自动更新完成后不自动重启 mosdns, 新规则需手动重启才生效
-				spawn_rule_update(targets, false);
-				return { success: true, count: length(targets) };
+				return start_rule_update(rules, targets, now);
 			} catch (e) {
 				return { error: sprintf('%s', e) };
 			}

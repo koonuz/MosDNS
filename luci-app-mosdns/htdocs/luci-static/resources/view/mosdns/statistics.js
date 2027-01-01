@@ -20,6 +20,7 @@
 'require rpc';
 'require ui';
 'require view';
+'require view.mosdns.common as common';
 
 /* ===== RPC 接口声明：对应 rpcd 插件 luci.mosdns 的方法 ===== */
 
@@ -135,16 +136,9 @@ const getClientDisplay = ip => {
 };
 
 // 向 <head> 注入本页专用 CSS（卡片、徽章、排行榜、分页、详情弹窗、移动端适配、暗色模式）
-// 通过固定 id 保证只注入一次
+// 样式表按需注入: 共享实现见 view/mosdns/common.js
 const ensureThemeStyles = () => {
-	if (document.getElementById('mosdns-statistics-theme'))
-		return;
-	const link = E('link', {
-		id: 'mosdns-statistics-theme',
-		rel: 'stylesheet',
-		href: L.resource('view/mosdns/statistics.css')
-	});
-	document.head.appendChild(link);
+	common.ensureStyles('mosdns-statistics-theme', L.resource('view/mosdns/statistics.css'));
 };
 
 const injectStyles = () => {

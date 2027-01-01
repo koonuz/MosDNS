@@ -22,6 +22,7 @@
 'require rpc';
 'require ui';
 'require view';
+'require view.mosdns.common as common';
 
 /* ===== RPC 声明 ===== */
 const callQuerySetList = rpc.declare({
@@ -196,15 +197,9 @@ const sortableTh = (tag, col) => {
 	]);
 };
 
+// 样式表按需注入: 共享实现见 view/mosdns/common.js
 const ensureThemeStyles = () => {
-	if (document.getElementById('mosdns-autolearn-theme'))
-		return;
-	const link = E('link', {
-		id: 'mosdns-autolearn-theme',
-		rel: 'stylesheet',
-		href: L.resource('view/mosdns/autolearn.css')
-	});
-	document.head.appendChild(link);
+	common.ensureStyles('mosdns-autolearn-theme', L.resource('view/mosdns/autolearn.css'));
 };
 
 const injectStyles = () => {
