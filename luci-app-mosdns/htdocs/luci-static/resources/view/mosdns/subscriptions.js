@@ -15,6 +15,7 @@
 'require rpc';
 'require ui';
 'require view';
+'require view.mosdns.common as common';
 // ---------------- 后端 RPC 接口声明 ----------------
 // object/method 对应 /usr/share/rpcd/ucode/luci.mosdns 中的同名方法
 // 列出全部规则元数据 + 规则文件 mtime + mosdns 启动时间
@@ -90,14 +91,9 @@ function ruleConfirmModal(title, msg, onConfirm, danger) {
 // displayStatus 收尾定时器共用, 会被 ui.hideModal() 一起关掉(新增规则那条链踩过)。
 // 这里自建浮层挂到 body、z-index 9999, 与表格重建和 LuCI modal 完全隔离。
 // 返回供轮询写入的 <pre> 节点; 日志实时追加, 结束后保留, 用户点「关闭」收起。
+// 样式表按需注入: 共享实现见 view/mosdns/common.js, 本页传入自己的 link id 与 CSS
 function ensureThemeStyles() {
-	if (document.getElementById('mosdns-subscriptions-theme'))
-		return;
-	document.head.appendChild(E('link', {
-		id: 'mosdns-subscriptions-theme',
-		rel: 'stylesheet',
-		href: L.resource('view/mosdns/subscriptions.css')
-	}));
+	common.ensureStyles('mosdns-subscriptions-theme', L.resource('view/mosdns/subscriptions.css'));
 }
 
 function ruleShowLogOverlay(title) {

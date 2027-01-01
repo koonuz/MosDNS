@@ -7,6 +7,7 @@
 'require rpc';
 'require ui';
 'require view';
+'require view.mosdns.common as common';
 
 /*
  * MosDNS 规则页
@@ -142,14 +143,9 @@ function ruleDesc(file, isLearn) {
 // 弹出「规则文件显示管理」对话框: 表格化逐行配置显示开关/Tab 名称/顺序。
 // 每次打开从当前 ruleFiles 快照初始化, 点「取消」不改变任何设置。
 // 表格行顺序即 Tab 从左到右顺序; 支持鼠标拖放与上下图标两种方式调整。
+// 样式表按需注入: 共享实现见 view/mosdns/common.js, 本页传入自己的 link id 与 CSS
 function ensureThemeStyles() {
-	if (document.getElementById('mosdns-rules-theme'))
-		return;
-	document.head.appendChild(E('link', {
-		id: 'mosdns-rules-theme',
-		rel: 'stylesheet',
-		href: L.resource('view/mosdns/rules.css')
-	}));
+	common.ensureStyles('mosdns-rules-theme', L.resource('view/mosdns/rules.css'));
 }
 
 function showVisibilityDialog() {

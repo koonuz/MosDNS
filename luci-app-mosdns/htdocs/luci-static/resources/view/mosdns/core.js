@@ -11,6 +11,7 @@
 'require rpc';
 'require ui';
 'require view';
+'require view.mosdns.common as common';
 
 // ---------------- 后端 RPC 接口声明 ----------------
 // 查询内核状态(版本/架构/大小/运行态/备份/临时空间)
@@ -47,9 +48,8 @@ const callCoreDeleteBackup = rpc.declare({ object: 'luci.mosdns', method: 'core_
 const callCoreLog = rpc.declare({ object: 'luci.mosdns', method: 'core_log', expect: { '': {} } });
 
 // ---------------- 工具函数 ----------------
-function notify(msg, type) {
-	ui.addTimeLimitedNotification(null, E('p', msg), 5000, type || 'info');
-}
+// 限时通知封装(5 秒自动消失): 共享实现见 view/mosdns/common.js
+const notify = common.notify;
 
 function humanSize(bytes) {
 	if (!bytes || bytes < 0) return '-';

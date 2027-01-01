@@ -15,6 +15,7 @@
 'require uci';
 'require ui';
 'require view';
+'require view.mosdns.common as common';
 
 // 系统服务状态查询(ubus 的 service list), 用于状态表的「核心状态」列
 const callServiceList = rpc.declare({ object: 'service', method: 'list', params: ['name'], expect: { '': {} } });
@@ -48,10 +49,8 @@ function updateStatus(element, isRunning) {
 	}
 	return element;
 }
-// 限时通知封装(5 秒自动消失)
-function notify(msg, type) {
-	ui.addTimeLimitedNotification(null, E('p', msg), 5000, type || 'info');
-}
+// 限时通知封装(5 秒自动消失): 共享实现见 view/mosdns/common.js
+const notify = common.notify;
 // 服务操作(重启): 执行 init 脚本对应命令, 结束后恢复按钮
 function serviceAction(btn, cmd, label) {
 	if (btn) btn.disabled = true;
