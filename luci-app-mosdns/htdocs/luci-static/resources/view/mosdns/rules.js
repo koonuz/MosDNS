@@ -137,7 +137,7 @@ function ruleDesc(file, isLearn) {
 	var meta = RULE_META[file];
 	if (meta)
 		return red(_(meta.desc));
-	return red(_('This file is referenced by the MosDNS configuration and resides in /etc/mosdns/rule/. Check its usage in config_custom.yaml before editing; restart MosDNS for changes to take effect.'));
+	return red(_('This file is referenced by the MosDNS configuration and resides in /etc/mosdns/rule/. Check its usage in config_custom.yaml before editing; changes take effect automatically within seconds via rule hot reload.'));
 }
 
 // 弹出「规则文件显示管理」对话框: 表格化逐行配置显示开关/Tab 名称/顺序。

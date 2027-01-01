@@ -1210,7 +1210,7 @@ msgid "This clears the in-memory set and rewrites the corresponding rule file. T
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:139
-msgid "This file is referenced by the MosDNS configuration and resides in /etc/mosdns/rule/. Check its usage in config_custom.yaml before editing; restart MosDNS for changes to take effect."
+msgid "This file is referenced by the MosDNS configuration and resides in /etc/mosdns/rule/. Check its usage in config_custom.yaml before editing; changes take effect automatically within seconds via rule hot reload."
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:52
