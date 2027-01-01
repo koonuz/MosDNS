@@ -1034,7 +1034,7 @@ msgstr "规则类型"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:555
 msgid "Rule Enabled"
-msgstr "是否启用"
+msgstr "已启用"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:280
 msgid "Rule file renamed: %s → %s; update the reference in /etc/mosdns/config_custom.yaml and restart MosDNS for changes to take effect"
