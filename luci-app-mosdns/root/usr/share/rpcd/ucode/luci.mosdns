@@ -996,19 +996,6 @@ function rule_stats(rule) {
 	return res;
 }
 
-// 手动与定时规则更新共用收尾: 记录本次更新的 last_update(避免 cron 立即重复触发),
-// 保存配置、写锁并后台拉起更新脚本。
-function start_rule_update(rules, targets, now) {
-	for (let i = 0; i < length(rules); i++) {
-		for (let j = 0; j < length(targets); j++)
-			if (rules[i].id == targets[j].id) { rules[i].last_update = now; break; }
-	}
-	save_rules(rules);
-	writefile(RULE_LOCK, '');
-	spawn_rule_update(targets, false);
-	return { success: true, count: length(targets) };
-}
-
 function spawn_rule_update(targets, restart_after) {
 	let script = '#!/bin/sh\n';
 	// 异常退出/被 kill 时也释放锁, 避免残留锁导致后续更新永久被拒
@@ -1102,6 +1089,20 @@ function spawn_rule_update(targets, restart_after) {
 	script += 'echo RULES_UPDATE_DONE >> ' + RULE_LOG + '\n';
 	writefile('/tmp/mosdns_rule_update.sh', script);
 	exec_sys('sh /tmp/mosdns_rule_update.sh >/dev/null 2>&1 &');
+}
+
+// 手动与定时规则更新共用收尾: 记录本次更新的 last_update(避免 cron 立即重复触发),
+// 保存配置、写锁并后台拉起更新脚本。
+// 注意: 必须定义在 spawn_rule_update 之后, ucode 函数体引用变量要求先声明。
+function start_rule_update(rules, targets, now) {
+	for (let i = 0; i < length(rules); i++) {
+		for (let j = 0; j < length(targets); j++)
+			if (rules[i].id == targets[j].id) { rules[i].last_update = now; break; }
+	}
+	save_rules(rules);
+	writefile(RULE_LOCK, '');
+	spawn_rule_update(targets, false);
+	return { success: true, count: length(targets) };
 }
 
 // 调用 mosdns 内置 HTTP API 的通用实现。
