@@ -828,7 +828,7 @@ msgid "Next Run Time"
 msgstr "下次运行时间"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:155 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:194
-msgid "No (not installed)"
+msgid "No"
 msgstr "否"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1082
@@ -1401,7 +1401,7 @@ msgid "White Lists"
 msgstr "白名单"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:155 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:194
-msgid "Yes (installed)"
+msgid "Yes"
 msgstr "是"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/core.js:453
