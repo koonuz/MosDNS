@@ -152,7 +152,7 @@ return view.extend({
 			['_version', _('Core Binary Version'), info.version || '-'],
 			['_arch', _('System Architecture'), (info.arch || '-') + (info.machine ? ' / ' + info.machine : '')],
 			['_size', _('Core Size'), humanSize(info.size)],
-			['_installed', _('Installed'), info.installed ? _('Yes') : _('No'), !!info.installed],
+			['_installed', _('Installed'), info.installed ? _('Yes', 'mosdns') : _('No', 'mosdns'), !!info.installed],
 			['_running', _('Running Status'), info.running ? _('Running') : _('Not Running'), !!info.running],
 			['_backup', _('Core Backup'), info.backup ? _('Available') : _('Not available'), !!info.backup],
 			['_space', _('Temporary Space'), info.tmp_free_kb ? humanSize(info.tmp_free_kb * 1024) : '-']
@@ -191,7 +191,7 @@ return view.extend({
 				'_version': c.version || '-',
 				'_arch': (c.arch || '-') + (c.machine ? ' / ' + c.machine : ''),
 				'_size': humanSize(c.size),
-				'_installed': c.installed ? _('Yes') : _('No'),
+				'_installed': c.installed ? _('Yes', 'mosdns') : _('No', 'mosdns'),
 				'_running': c.running ? _('Running') : _('Not Running'),
 				'_backup': c.backup ? _('Available') : _('Not available'),
 				'_space': c.tmp_free_kb ? humanSize(c.tmp_free_kb * 1024) : '-'

@@ -573,7 +573,7 @@ function ruleManagerPanel(initialData) {
 							style: 'color:' + (applied ? 'var(--mosdns-action-success)' : '#c8791a') + ';font-weight:600',
 							title: statusTip
 						},
-						applied ? _('Yes') : _('No')
+						applied ? _('Yes', 'mosdns') : _('No', 'mosdns')
 					)
 				)
 			);
