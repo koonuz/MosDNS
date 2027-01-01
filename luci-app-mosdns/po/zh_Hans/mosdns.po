@@ -687,6 +687,10 @@ msgstr "命中次数"
 msgid "Hold and drag to reorder"
 msgstr "按住拖动排序"
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:565
+msgid "Hot reload is enabled: changes to the rule file take effect automatically within a few seconds"
+msgstr "已启用热重载: 规则文件修改后将在数秒内自动生效"
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:92 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:96
 msgid "Idle"
 msgstr "空闲"
@@ -782,10 +786,6 @@ msgstr "MosDNS 内核"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:141
 msgid "MosDNS configuration saved and applied"
 msgstr "mosdns 配置已保存并生效"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:547
-msgid "MosDNS has loaded the current rule file"
-msgstr "mosdns 已加载当前规则文件"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:62
 msgid "MosDNS is %s; the new configuration has taken effect"
@@ -1052,9 +1052,9 @@ msgstr "规则订阅"
 msgid "Rule Type"
 msgstr "规则类型"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:548
-msgid "Rule file is newer than the MosDNS start time; restart MosDNS to load it"
-msgstr "规则文件晚于 mosdns 启动时间, 需重启 mosdns 加载"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
+msgid "Rule file does not exist"
+msgstr "规则文件不存在"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:280
 msgid "Rule file renamed: %s → %s; update the reference in /etc/mosdns/config_custom.yaml and restart MosDNS for changes to take effect"

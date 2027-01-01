@@ -557,14 +557,16 @@ function ruleManagerPanel(initialData) {
 						ui.addTimeLimitedNotification(null, E('p', _('Save failed: %s').format(e.message)), 5000, 'error');
 					});
 			});
-			// 规则状态: mosdns v5 需重启才 reload 规则文件。最近一次启动/重启时间晚于
-			// 该文件 mtime(即界面显示的"最后更新时间")则视为已生效, 否则需重启。
-			const effective = !!r.mtime && mosdnsStart > 0 && Number(r.mtime) <= mosdnsStart;
-			const statusTip = !mosdnsStart
+			// 规则状态: 内核按文件 mtime 每 3 秒轮询并原子替换规则集快照, 无需重启。
+			// 文件存在且 MosDNS 运行中即会自动热重载生效; 文件缺失或服务未运行则未生效。
+			const fileReady = !!r.exists;
+			const running = mosdnsStart > 0;
+			const effective = fileReady && running;
+			const statusTip = !running
 				? _('MosDNS is not running')
-				: effective
-					? _('MosDNS has loaded the current rule file')
-					: _('Rule file is newer than the MosDNS start time; restart MosDNS to load it');
+				: !fileReady
+					? _('Rule file does not exist')
+					: _('Hot reload is enabled: changes to the rule file take effect automatically within a few seconds');
 			tr.appendChild(
 				E(
 					'td',

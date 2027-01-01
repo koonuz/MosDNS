@@ -683,6 +683,10 @@ msgstr ""
 msgid "Hold and drag to reorder"
 msgstr ""
 
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:565
+msgid "Hot reload is enabled: changes to the rule file take effect automatically within a few seconds"
+msgstr ""
+
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:92 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:96
 msgid "Idle"
 msgstr ""
@@ -777,10 +781,6 @@ msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:141
 msgid "MosDNS configuration saved and applied"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:547
-msgid "MosDNS has loaded the current rule file"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:62
@@ -1048,8 +1048,8 @@ msgstr ""
 msgid "Rule Type"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:548
-msgid "Rule file is newer than the MosDNS start time; restart MosDNS to load it"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
+msgid "Rule file does not exist"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:280
