@@ -1068,18 +1068,18 @@ function spawn_rule_update(targets, restart_after) {
 	if (restart_after) {
 		// 仅当有规则确实下载成功才重启, 避免全部失败时白重启一次
 		script += 'if [ "$OK" -gt 0 ]; then\n';
-		script += '  echo "=== 自动更新: 成功 $OK 条, 重启 mosdns 加载新规则 ===" >> ' + RULE_LOG + '\n';
+		script += '  echo "=== 自动更新: 成功 $OK 条 ===" >> ' + RULE_LOG + '\n';
 		script += '  /etc/init.d/mosdns restart >> ' + RULE_LOG + ' 2>&1\n';
 		script += 'else\n';
-		script += '  echo "=== 自动更新: 本次无成功更新, 跳过重启 ===" >> ' + RULE_LOG + '\n';
+		script += '  echo "=== 自动更新: 本次无成功更新 ===" >> ' + RULE_LOG + '\n';
 		script += 'fi\n';
 	} else {
 		// 全部失败时原规则文件未改动, 无需重启 mosdns; 只有成功更新才提示重启
 		script += 'if [ "$OK" -gt 0 ]; then\n';
 		script += '  if [ "$FAIL" -gt 0 ]; then\n';
-		script += `    echo "=== 全部任务结束, 成功 $OK 条, 失败 $FAIL 条; 请重启 mosdns 加载新规则 ===" >> ${RULE_LOG}\n`;
+		script += `    echo "=== 全部任务结束, 成功 $OK 条, 失败 $FAIL 条; 规则已更新, 将自动生效 ===" >> ${RULE_LOG}\n`;
 		script += '  else\n';
-		script += `    echo "=== 全部任务结束, 成功 $OK 条; 请重启 mosdns 加载新规则 ===" >> ${RULE_LOG}\n`;
+		script += `    echo "=== 全部任务结束, 成功 $OK 条; 规则已更新, 将自动生效 ===" >> ${RULE_LOG}\n`;
 		script += '  fi\n';
 		script += 'else\n';
 		script += `  echo "=== 规则更新失败, 请检查 URL 链接连通性 ===" >> ${RULE_LOG}\n`;
@@ -2701,7 +2701,7 @@ rule_delete: {
 				}
 				if (length(targets) == 0)
 					return { success: true, count: 0 };
-				// 按用户要求: 自动更新完成后不自动重启 mosdns, 新规则需手动重启才生效
+				// 规则集支持文件热重载(3 秒轮询原子替换), 更新后无需重启 mosdns
 				return start_rule_update(rules, targets, now);
 			} catch (e) {
 				return { error: sprintf('%s', e) };
