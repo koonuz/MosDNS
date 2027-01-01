@@ -353,7 +353,7 @@ function ruleManagerPanel(initialData) {
 		wrap.appendChild(
 			E('div', { class: 'cbi-map-descr' }, _('Manage subscription rule files downloaded into /etc/mosdns/rule/.'))
 		);
-		wrap.appendChild(buildUI(backend, Number(res && res.mosdns_start) || 0));
+		wrap.appendChild(buildUI(backend));
 	};
 	// RPC 合并窗口: 连续操作触发多次刷新时合并, 避免 rpcd(单线程)被打爆。
 	let refreshTimer = null;
@@ -447,7 +447,7 @@ function ruleManagerPanel(initialData) {
 				ui.addTimeLimitedNotification(null, E('p', _('Update failed: %s').format(e.message)), 5000, 'error');
 			});
 	};
-	const buildUI = (rules, mosdnsStart) => {
+	const buildUI = rules => {
 		const box = E('div', {});
 		// bootstrap 主题的 padding 只作用于 .td/.th class; 原生 td/th 不匹配,
 		// 这里补作用域 CSS 显式给单元格加间距并禁止折行。
@@ -508,7 +508,7 @@ function ruleManagerPanel(initialData) {
 				'thead',
 				{},
 				E('tr', {}, [
-					E('th', { style: 'text-align:center' }, _('Rule Status')),
+					E('th', { style: 'text-align:center' }, _('Rule Enabled')),
 					E('th', { style: 'text-align:center' }, _('Auto Update')),
 					E('th', { style: 'text-align:center' }, _('Type')),
 					E('th', { style: 'text-align:center' }, _('File Name')),
@@ -529,8 +529,8 @@ function ruleManagerPanel(initialData) {
 			cb.addEventListener('change', () => {
 				// 自动更新勾选: 即时保存, 失败才回滚。
 				// 关键: 成功后绝不触发 refreshAfterSave(整表 innerHTML='')。浏览器已把
-				// cb.checked 乐观更新到目标状态, 且 enabled 不影响其它任何列(规则状态列
-				// 只看 mtime/mosdnsStart), 无需重建表格来"反映"它。若每次勾选都整表重建,
+				// cb.checked 乐观更新到目标状态, 且 enabled 不影响其它任何列(是否启用列
+				// 只看配置引用), 无需重建表格来"反映"它。若每次勾选都整表重建,
 				// 连续勾选多行时先落盘那次拉到的 rule_list 快照还没包含后勾的行, 重建会把
 				// 后勾的框显示回旧状态, 造成显示延时/不同步。
 				const target = cb.checked;
@@ -557,16 +557,12 @@ function ruleManagerPanel(initialData) {
 						ui.addTimeLimitedNotification(null, E('p', _('Save failed: %s').format(e.message)), 5000, 'error');
 					});
 			});
-			// 规则状态: 内核按文件 mtime 每 3 秒轮询并原子替换规则集快照, 无需重启。
-			// 文件存在且 MosDNS 运行中即会自动热重载生效; 文件缺失或服务未运行则未生效。
-			const fileReady = !!r.exists;
-			const running = mosdnsStart > 0;
-			const effective = fileReady && running;
-			const statusTip = !running
-				? _('MosDNS is not running')
-				: !fileReady
-					? _('Rule file does not exist')
-					: _('Hot reload is enabled: changes to the rule file take effect automatically within a few seconds');
+			// 是否启用: 该规则文件是否被当前 /etc/mosdns/config_custom.yaml(未注释)引用。
+			// 后端 rule_list 扫描配置后返回 applied; 被引用显示"是", 未被引用显示"否"。
+			const applied = !!r.applied;
+			const statusTip = applied
+				? _('This rule file is referenced in the current MosDNS configuration')
+				: _('This rule file is not referenced in the current MosDNS configuration');
 			tr.appendChild(
 				E(
 					'td',
@@ -574,10 +570,10 @@ function ruleManagerPanel(initialData) {
 					E(
 						'span',
 						{
-							style: 'color:' + (effective ? 'var(--mosdns-action-success)' : '#c8791a') + ';font-weight:600',
+							style: 'color:' + (applied ? 'var(--mosdns-action-success)' : '#c8791a') + ';font-weight:600',
 							title: statusTip
 						},
-						effective ? _('Effective') : _('Inactive')
+						applied ? _('Yes') : _('No')
 					)
 				)
 			);

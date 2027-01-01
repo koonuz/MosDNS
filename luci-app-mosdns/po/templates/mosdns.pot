@@ -519,10 +519,6 @@ msgstr ""
 msgid "Edit the display title of this query_set"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:559
-msgid "Effective"
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1264
 msgid "Elapsed"
 msgstr ""
@@ -683,16 +679,8 @@ msgstr ""
 msgid "Hold and drag to reorder"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:565
-msgid "Hot reload is enabled: changes to the rule file take effect automatically within a few seconds"
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:92 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:96
 msgid "Idle"
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:559
-msgid "Inactive"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:94
@@ -789,10 +777,6 @@ msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:162
 msgid "MosDNS is a plugin-based DNS forwarder/traffic splitter."
-msgstr ""
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:545
-msgid "MosDNS is not running"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:196
@@ -1036,10 +1020,6 @@ msgstr ""
 msgid "Rule Settings"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:492
-msgid "Rule Status"
-msgstr ""
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:337
 msgid "Rule Subscriptions"
 msgstr ""
@@ -1048,8 +1028,8 @@ msgstr ""
 msgid "Rule Type"
 msgstr ""
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
-msgid "Rule file does not exist"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:555
+msgid "Rule Enabled"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:280
@@ -1238,6 +1218,14 @@ msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:48
 msgid "This list only supports domain first, IP second; multiple IPs per line and IPv6 are supported, e.g. dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
+msgid "This rule file is referenced in the current MosDNS configuration"
+msgstr ""
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
+msgid "This rule file is not referenced in the current MosDNS configuration"
 msgstr ""
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1507

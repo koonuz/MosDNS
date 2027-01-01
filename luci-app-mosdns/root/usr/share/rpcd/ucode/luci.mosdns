@@ -258,6 +258,37 @@ function get_query_set_plugins() {
 	return plugins;
 }
 
+// 扫描当前 mosdns 配置(config_custom.yaml)里未被注释掉的规则文件引用,
+// 返回 { "<basename>": true }。供订阅页"是否启用"列判断: 规则文件路径出现在
+// 当前配置(含 hosts/domain_set/ip_set/query_set 等的 files/file 字段)即视为启用。
+// 支持 /etc/mosdns/rule/xxx.txt 绝对路径与 rule/xxx.txt 相对路径, 跳过注释行与行内注释。
+function get_config_rule_files() {
+	let refs = {};
+	let content = read_mosdns_config();
+	if (!content)
+		return refs;
+	let lines = split(content, /\n/);
+	for (let i = 0; i < length(lines); i++) {
+		let line = lines[i];
+		if (match(line, /^\s*#/))
+			continue;
+		// 去掉行内注释(YAML 注释 # 前有空白; 规则路径不含 #)
+		line = replace(line, /\s+#.*$/, '');
+		// 把路径允许字符之外的分隔符(引号/列表符/逗号等)统一成空格后切分,
+		// 逐个 token 匹配规则文件路径 (ucode 正则字符类里混用引号不稳定, 故取反集)
+		let tokens = split(replace(line, /[^-A-Za-z0-9_.\/]+/g, ' '), /[ \t]+/);
+		for (let j = 0; j < length(tokens); j++) {
+			let t = trim(tokens[j]);
+			if (t == '')
+				continue;
+			let m = match(t, /^(\/etc\/mosdns\/)?rule\/([A-Za-z0-9_.-]+\.txt)$/);
+			if (m && m[2])
+				refs[m[2]] = true;
+		}
+	}
+	return refs;
+}
+
 const RULE_DIR = '/etc/mosdns/rule';
 const RULE_LOCK = '/var/lock/mosdns_rule_update.lock';
 // 规则更新日志(订阅页「更新日志」按钮读取的就是它)。
@@ -2465,6 +2496,7 @@ const methods = {
 		call: function() {
 			try {
 				let rules = load_rules();
+				let refs = get_config_rule_files();
 				let out = [];
 				for (let i = 0; i < length(rules); i++) {
 					let r = rules[i];
@@ -2475,7 +2507,8 @@ const methods = {
 						enabled: r.enabled ? true : false,
 						update_time: r.update_time || '04:30',
 						last_update: int(r.last_update) || 0,
-						count: st.count, mtime: st.mtime, exists: st.exists
+						count: st.count, mtime: st.mtime, exists: st.exists,
+						applied: refs[r.file] ? true : false
 					});
 				}
 				return { rules: out, mosdns_start: mosdns_start_time() };

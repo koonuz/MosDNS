@@ -523,10 +523,6 @@ msgstr "编辑规则"
 msgid "Edit the display title of this query_set"
 msgstr "编辑该 query_set 的显示标题"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:559
-msgid "Effective"
-msgstr "已生效"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1264
 msgid "Elapsed"
 msgstr "耗时"
@@ -687,17 +683,9 @@ msgstr "命中次数"
 msgid "Hold and drag to reorder"
 msgstr "按住拖动排序"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:565
-msgid "Hot reload is enabled: changes to the rule file take effect automatically within a few seconds"
-msgstr "已启用热重载: 规则文件修改后将在数秒内自动生效"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:92 luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:96
 msgid "Idle"
 msgstr "空闲"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:559
-msgid "Inactive"
-msgstr "未生效"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/warmup.js:94
 msgid "Initializing"
@@ -794,10 +782,6 @@ msgstr "mosdns 已%s,新配置已生效"
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js:162
 msgid "MosDNS is a plugin-based DNS forwarder/traffic splitter."
 msgstr "MosDNS 是一个插件化的 DNS 转发/分流器。"
-
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:545
-msgid "MosDNS is not running"
-msgstr "mosdns 未运行"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:196
 msgid "Move Down"
@@ -1040,10 +1024,6 @@ msgstr "命中规则"
 msgid "Rule Settings"
 msgstr "自定义规则列表"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:492
-msgid "Rule Status"
-msgstr "规则状态"
-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:337
 msgid "Rule Subscriptions"
 msgstr "规则订阅"
@@ -1052,9 +1032,9 @@ msgstr "规则订阅"
 msgid "Rule Type"
 msgstr "规则类型"
 
-#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
-msgid "Rule file does not exist"
-msgstr "规则文件不存在"
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:555
+msgid "Rule Enabled"
+msgstr "是否启用"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:280
 msgid "Rule file renamed: %s → %s; update the reference in /etc/mosdns/config_custom.yaml and restart MosDNS for changes to take effect"
@@ -1247,6 +1227,14 @@ msgstr "此列表中为PTR请求记录（反向 DNS 查询），一般是：.in-
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/rules.js:48
 msgid "This list only supports domain first, IP second; multiple IPs per line and IPv6 are supported, e.g. dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888"
 msgstr "此列表规则仅支持：域名在前、IP在后，支持一行多个IP，支持IPv6，如：dns.google 8.8.8.8 8.8.4.4 2001:4860:4860::8888"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
+msgid "This rule file is referenced in the current MosDNS configuration"
+msgstr "该规则文件已被当前 MosDNS 配置引用"
+
+#: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/subscriptions.js:564
+msgid "This rule file is not referenced in the current MosDNS configuration"
+msgstr "该规则文件未被当前 MosDNS 配置引用"
 
 #: luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/statistics.js:1507
 msgid "This resets cumulative query counts, latency, QPS, top rankings, historical trends, and real-time query logs. This cannot be undone. If stats_api persistence is enabled, the stored file will also be cleared."
