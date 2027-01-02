@@ -105,6 +105,39 @@ function read_mosdns_config_lines() {
 	return read_mosdns_config() ? CONFIG_CACHE.lines : [];
 }
 
+// ---- 配置解析结果磁盘缓存 ----
+// rpcd 每个 RPC 都是独立的 ucode 进程, 进程内 CONFIG_CACHE 无法跨请求复用;
+// 配置扫描在 mipsel 上单次 0.3~0.9s, 故把几个只读解析结果按配置文件
+// (mtime,size,inode) 缓存到 /tmp: 配置内容一变键即失效, 自动重算。
+const CONFIG_DISK_CACHE_PREFIX = '/tmp/mosdns_cfgcache_';
+
+function config_disk_cache_key() {
+	let st = stat(MOSDNS_CONFIG_FILE);
+	if (!st || st.type != 'file')
+		return null;
+	return sprintf('%d:%d:%d', int(st.mtime) || 0, int(st.size) || 0, int(st.inode) || 0);
+}
+
+function config_disk_cache_get(name, key) {
+	try {
+		let content = readfile(CONFIG_DISK_CACHE_PREFIX + name);
+		if (type(content) != 'string' || content == '')
+			return null;
+		let nl = index(content, '\n');
+		if (nl < 0 || substr(content, 0, nl) != key)
+			return null;
+		return json(substr(content, nl + 1));
+	} catch (e) {}
+	return null;
+}
+
+function config_disk_cache_put(name, key, value) {
+	try {
+		// writefile 非原子: 并发读/写最坏读到半截 JSON, 读取侧解析失败按未命中重算
+		writefile(CONFIG_DISK_CACHE_PREFIX + name, key + '\n' + sprintf('%J', value));
+	} catch (e) {}
+}
+
 // 从 config_custom.yaml 的 api 段中读取 http 地址, 如 "0.0.0.0:9091"。
 // 返回 { api: 是否存在 api 段, http: api.http 的值 }。
 function get_api_http_from_config(content) {
@@ -191,17 +224,28 @@ function get_cache_plugin_tags() {
 	if (!content)
 		return [];
 
+	let cacheKey = config_disk_cache_key();
+	if (cacheKey != null) {
+		let cached = config_disk_cache_get('cache_tags', cacheKey);
+		if (type(cached) == 'array')
+			return cached;
+	}
+
 	let lines = read_mosdns_config_lines();
 	let last_tag = null;
 	let tags = [];
 	for (let i = 0; i < length(lines); i++) {
 		let line = lines[i];
-		let m = match(line, /^\s*-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
-		if (m && m[1]) {
-			last_tag = m[1];
-			continue;
+		// index() 字符串预过滤: 只有含 "tag:" / "cache" 的行才可能被正则命中,
+		// 避免对每行都跑 ucode 正则(实测占扫描耗时绝大部分)。
+		if (index(line, 'tag:') >= 0) {
+			let m = match(line, /^\s*-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
+			if (m && m[1]) {
+				last_tag = m[1];
+				continue;
+			}
 		}
-		if (match(line, /^\s*type:\s*cache\s*$/) && last_tag) {
+		if (last_tag && index(line, 'cache') >= 0 && match(line, /^\s*type:\s*cache\s*$/)) {
 			let exists = false;
 			for (let j = 0; j < length(tags); j++) {
 				if (tags[j] == last_tag) {
@@ -213,6 +257,8 @@ function get_cache_plugin_tags() {
 				push(tags, last_tag);
 		}
 	}
+	if (cacheKey != null)
+		config_disk_cache_put('cache_tags', cacheKey, tags);
 	return tags;
 }
 
@@ -254,47 +300,67 @@ function get_query_set_plugins() {
 	if (!content)
 		return [];
 
+	let cacheKey = config_disk_cache_key();
+	if (cacheKey != null) {
+		let cached = config_disk_cache_get('query_sets', cacheKey);
+		if (type(cached) == 'array')
+			return cached;
+	}
+
 	let lines = read_mosdns_config_lines();
 	let plugins = [];
 	let cur = null;
 	for (let i = 0; i < length(lines); i++) {
 		let line = lines[i];
-		if (match(line, /^\s*#/))
+		// 注释行: 仅含 '#' 的行才可能匹配 ^\s*#, 减少正则调用
+		if (index(line, '#') >= 0 && match(line, /^\s*#/))
 			continue;
 
 		// 插件级 "- tag:"：结算上一块，开始新候选
-		let tm = match(line, /^(\s*)-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
-		if (tm) {
-			if (cur && cur.isQuerySet)
-				push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
-			cur = { tag: tm[2], indent: length(tm[1]), isQuerySet: false, file: '', ttl: null };
-			continue;
+		if (index(line, 'tag:') >= 0) {
+			let tm = match(line, /^(\s*)-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
+			if (tm) {
+				if (cur && cur.isQuerySet)
+					push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
+				cur = { tag: tm[2], indent: length(tm[1]), isQuerySet: false, file: '', ttl: null };
+				continue;
+			}
 		}
 		if (!cur)
 			continue;
 
 		// 顶层新段（无缩进的非注释行）：结算并停止
-		if (match(line, /^[^[:space:]#]/)) {
-			if (cur.isQuerySet)
-				push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
-			cur = null;
-			continue;
+		let n = length(line);
+		if (n > 0) {
+			let c0 = substr(line, 0, 1);
+			if (c0 != ' ' && c0 != '\t' && c0 != '\r' && c0 != '\n' && c0 != '\v' && c0 != '\f') {
+				if (cur.isQuerySet)
+					push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
+				cur = null;
+				continue;
+			}
 		}
 
-		if (match(line, /^\s*type:\s*query_set\s*$/)) {
+		if (index(line, 'type:') >= 0 && match(line, /^\s*type:\s*query_set\s*$/)) {
 			cur.isQuerySet = true;
 			continue;
 		}
-		let fm = match(line, /^\s*file:\s*(.+)$/);
-		if (fm && cur.file == '')
-			cur.file = yaml_scalar(fm[1]);
-		let ttlm = match(line, /^\s*ttl:\s*([0-9]+)\s*$/);
-		if (ttlm && cur.ttl == null)
-			cur.ttl = int(ttlm[1]);
+		if (index(line, 'file:') >= 0) {
+			let fm = match(line, /^\s*file:\s*(.+)$/);
+			if (fm && cur.file == '')
+				cur.file = yaml_scalar(fm[1]);
+		}
+		if (index(line, 'ttl:') >= 0) {
+			let ttlm = match(line, /^\s*ttl:\s*([0-9]+)\s*$/);
+			if (ttlm && cur.ttl == null)
+				cur.ttl = int(ttlm[1]);
+		}
 	}
 	if (cur && cur.isQuerySet)
 		push(plugins, { tag: cur.tag, file: cur.file, ttl: cur.ttl });
 
+	if (cacheKey != null)
+		config_disk_cache_put('query_sets', cacheKey, plugins);
 	return plugins;
 }
 
@@ -307,13 +373,26 @@ function get_config_rule_files() {
 	let content = read_mosdns_config();
 	if (!content)
 		return refs;
+
+	let cacheKey = config_disk_cache_key();
+	if (cacheKey != null) {
+		let cached = config_disk_cache_get('rule_files', cacheKey);
+		if (type(cached) == 'object')
+			return cached;
+	}
+
 	let lines = read_mosdns_config_lines();
 	for (let i = 0; i < length(lines); i++) {
 		let line = lines[i];
+		// 预过滤: 只有同时包含 "rule/" 与 ".txt" 的行才可能引用规则文件,
+		// 其余行直接跳过(免去每行去注释/替换/切分/正则)。
+		if (index(line, 'rule/') < 0 || index(line, '.txt') < 0)
+			continue;
 		if (match(line, /^\s*#/))
 			continue;
 		// 去掉行内注释(YAML 注释 # 前有空白; 规则路径不含 #)
-		line = strip_yaml_comment(line);
+		if (index(line, '#') >= 0)
+			line = strip_yaml_comment(line);
 		// 把路径允许字符之外的分隔符(引号/列表符/逗号等)统一成空格后切分,
 		// 逐个 token 匹配规则文件路径 (ucode 正则字符类里混用引号不稳定, 故取反集)
 		let tokens = split(replace(line, /[^-A-Za-z0-9_.\/]+/g, ' '), /[ \t]+/);
@@ -326,6 +405,8 @@ function get_config_rule_files() {
 				refs[m[2]] = true;
 		}
 	}
+	if (cacheKey != null)
+		config_disk_cache_put('rule_files', cacheKey, refs);
 	return refs;
 }
 
@@ -1315,6 +1396,13 @@ function get_forward_groups() {
 	if (!content)
 		return [];
 
+	let cacheKey = config_disk_cache_key();
+	if (cacheKey != null) {
+		let cached = config_disk_cache_get('forward_groups', cacheKey);
+		if (type(cached) == 'array')
+			return cached;
+	}
+
 	let lines = read_mosdns_config_lines();
 	let groups = [];
 	let cur = null;          // 当前插件
@@ -1333,63 +1421,78 @@ function get_forward_groups() {
 
 	for (let i = 0; i < length(lines); i++) {
 		let line = lines[i];
-		if (match(line, /^\s*#/) || match(line, /^\s*$/))
+		let n = length(line);
+		if (n == 0)
+			continue;
+		let c0 = substr(line, 0, 1);
+		if (c0 == '#')
+			continue;
+		// 缩进注释行(原 /^\s*#/): 仅当行内含 '#' 时才需判断
+		if ((c0 == ' ' || c0 == '\t' || c0 == '\r') && index(line, '#') >= 0 && match(line, /^\s*#/))
 			continue;
 
 		// "- tag: xxx"：缩进 >= 6 视为 upstream 列表项，否则视为插件列表项。
-		let m = match(line, /^(\s*)-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
-		if (m) {
-			if (length(m[1]) >= 6) {
-				if (in_upstreams && cur != null) {
-					flush_up();
-					cur_up = { name: m[2], addr: null };
+		if (index(line, 'tag:') >= 0) {
+			let m = match(line, /^(\s*)-\s*tag:\s*['"]?([A-Za-z0-9_.-]+)['"]?\s*$/);
+			if (m) {
+				if (length(m[1]) >= 6) {
+					if (in_upstreams && cur != null) {
+						flush_up();
+						cur_up = { name: m[2], addr: null };
+					}
+					continue;
 				}
+				flush_up();
+				if (cur != null && cur.type == 'forward')
+					push(groups, cur);
+				cur = { tag: m[2], type: '', concurrent: 0, upstreams: [] };
+				in_upstreams = false;
 				continue;
 			}
-			flush_up();
-			if (cur != null && cur.type == 'forward')
-				push(groups, cur);
-			cur = { tag: m[2], type: '', concurrent: 0, upstreams: [] };
-			in_upstreams = false;
-			continue;
 		}
 
 		if (cur == null)
 			continue;
 
-		m = match(line, /^\s*type:\s*([A-Za-z0-9_-]+)/);
-		if (m) {
-			cur.type = m[1];
-			continue;
+		if (index(line, 'type:') >= 0) {
+			let m = match(line, /^\s*type:\s*([A-Za-z0-9_-]+)/);
+			if (m) {
+				cur.type = m[1];
+				continue;
+			}
 		}
 
-		m = match(line, /^\s*concurrent:\s*([0-9]+)/);
-		if (m) {
-			cur.concurrent = int(m[1]);
-			continue;
+		if (index(line, 'concurrent:') >= 0) {
+			let m = match(line, /^\s*concurrent:\s*([0-9]+)/);
+			if (m) {
+				cur.concurrent = int(m[1]);
+				continue;
+			}
 		}
 
-		if (match(line, /^\s*upstreams:\s*$/)) {
+		if (index(line, 'upstreams:') >= 0 && match(line, /^\s*upstreams:\s*$/)) {
 			in_upstreams = true;
 			continue;
 		}
 
 		if (in_upstreams) {
 			// 不带 tag 的旧写法："- addr: xxx"。
-			m = match(line, /^(\s*)-\s*addr:\s*["']?([^"'\r\n]+)["']?/);
-			if (m && length(m[1]) >= 6) {
-				flush_up();
-				cur_up = { name: '', addr: m[2] };
-				continue;
-			}
-			// 带 tag 的写法："addr: xxx" 跟在 "- tag: xxx" 之后。
-			// 锚定行首，避免误抓 dial_addr / bootstrap 等字段。
-			m = match(line, /^\s+addr:\s*["']?([^"'\r\n]+)["']?/);
-			if (m) {
-				if (cur_up == null)
-					cur_up = { name: '', addr: null };
-				cur_up.addr = m[1];
-				continue;
+			if (index(line, 'addr:') >= 0) {
+				let m = match(line, /^(\s*)-\s*addr:\s*["']?([^"'\r\n]+)["']?/);
+				if (m && length(m[1]) >= 6) {
+					flush_up();
+					cur_up = { name: '', addr: m[2] };
+					continue;
+				}
+				// 带 tag 的写法："addr: xxx" 跟在 "- tag: xxx" 之后。
+				// 锚定行首，避免误抓 dial_addr / bootstrap 等字段。
+				m = match(line, /^\s+addr:\s*["']?([^"'\r\n]+)["']?/);
+				if (m) {
+					if (cur_up == null)
+						cur_up = { name: '', addr: null };
+					cur_up.addr = m[1];
+					continue;
+				}
 			}
 			// 缩进回退到 upstreams 段之外，结束该段。
 			if (match(line, /^\s{0,6}[A-Za-z0-9_-]+:/)) {
@@ -1402,6 +1505,9 @@ function get_forward_groups() {
 	flush_up();
 	if (cur != null && cur.type == 'forward')
 		push(groups, cur);
+
+	if (cacheKey != null)
+		config_disk_cache_put('forward_groups', cacheKey, groups);
 	return groups;
 }
 
@@ -1968,11 +2074,26 @@ function warmup_current_slot(startEpoch, intervalMin, nowSec) {
 }
 
 // RFC3339(可能带时区/本地时间) -> epoch 秒。busybox date 支持 -d, 做多格式尝试。
+// warmup_status 每 3 秒轮询都会调用一次, fork date -d 开销明显; 结果只取决于
+// (输入串, 时区), 缓存到 /tmp 避免重复 fork。
+const WARMUP_DTCACHE = '/tmp/mosdns_warmup_dtcache';
+
 function warmup_parse_datetime(s) {
 	if (!s || s == '') return 0;
+	let tz = '';
+	try { tz = trim(readfile('/etc/TZ') || ''); } catch (e) {}
+	try {
+		let c = parse_json_safe(readfile(WARMUP_DTCACHE));
+		if (type(c) == 'object' && c.s == s && c.tz == tz)
+			return int(c.v) || 0;
+	} catch (e) {}
 	let q = shell_quote(s);
 	let r = exec_sys(sprintf('date -d %s +%%s 2>/dev/null', q));
-	return int(r.stdout) || 0;
+	let v = int(r.stdout) || 0;
+	try {
+		writefile(WARMUP_DTCACHE, sprintf('%J', { s: s, tz: tz, v: v }));
+	} catch (e) {}
+	return v;
 }
 
 // 启动一次预热(手动 warmup_start 与定时 warmup_tick 共用):
@@ -1994,6 +2115,64 @@ function warmup_launch(cfg, startedAt, extraState) {
 	warmup_write_state(state);
 	exec_sys(sprintf('sh "%s" </dev/null >/dev/null 2>&1 &', WARMUP_SH));
 	return res;
+}
+
+// 从包数据库文本中取指定包的版本号: apk 的 /lib/apk/db/installed 为
+// "P:<name>" + "V:<version>" 段落, opkg 的 /usr/lib/opkg/status 为
+// "Package: <name>" + "Version: <version>" 段落, 段间以空行分隔。
+function pkg_version_from_db(content, name, pkgPrefix, verPrefix) {
+	if (type(content) != 'string' || content == '')
+		return '';
+	let lines = split(content, '\n');
+	let in_pkg = false;
+	for (let i = 0; i < length(lines); i++) {
+		let l = lines[i];
+		if (l == '') {
+			in_pkg = false;
+			continue;
+		}
+		if (index(l, pkgPrefix) === 0) {
+			in_pkg = (trim(substr(l, length(pkgPrefix))) == name);
+			continue;
+		}
+		if (in_pkg && index(l, verPrefix) === 0) {
+			let v = trim(substr(l, length(verPrefix)));
+			if (v != '')
+				return v;
+		}
+	}
+	return '';
+}
+
+// 直读包数据库获取 luci-app-mosdns 版本, 避免每次 fork apk/opkg(实测 apk info 约 1.7s)。
+// 数据库不存在/未命中时回退到原来的命令行解析逻辑。
+function detect_plugin_version() {
+	let apkDb = null;
+	try { apkDb = readfile('/lib/apk/db/installed'); } catch (e) {}
+	if (apkDb) {
+		let v = pkg_version_from_db(apkDb, 'luci-app-mosdns', 'P:', 'V:');
+		if (v != '') return v;
+	}
+	let opkgDb = null;
+	try { opkgDb = readfile('/usr/lib/opkg/status'); } catch (e) {}
+	if (opkgDb) {
+		let v = pkg_version_from_db(opkgDb, 'luci-app-mosdns', 'Package:', 'Version:');
+		if (v != '') return v;
+	}
+	// 后备: 命令行方式(兼容非标准包数据库路径的固件)
+	let pk = exec_sys('apk info luci-app-mosdns');
+	if (pk.code === 0) {
+		let m = match(pk.stdout, /luci-app-mosdns-([0-9][^ \t\r\n]*)/);
+		if (m != null)
+			return m[1];
+	}
+	pk = exec_sys('opkg list-installed luci-app-mosdns');
+	if (pk.code === 0) {
+		let m = match(pk.stdout, /luci-app-mosdns[ \t-]+([0-9][^ \t\r\n]*)/);
+		if (m != null)
+			return m[1];
+	}
+	return '';
 }
 
 
@@ -3061,30 +3240,9 @@ rule_delete: {
 	get_version: {
 		call: function() {
 			let res = exec_sys('mosdns version');
-
-		// 插件版本来自系统包管理器。当前固件用 apk(OpenWrt 新版), apk info 输出形如
-		// "luci-app-mosdns-1.7.15-r1 description:", 正则捕获版本号。
-		// 兼容旧版 opkg: "luci-app-mosdns - 1.7.15-r1"。
-		// 注意: exec_sys 用 popen("... 2>&1") 合并了 stderr, 重启后 apk 常因软件源
-		// 索引未就绪先输出若干 "WARNING: opening from cache ..." 行(stdout 经管道
-		// 全缓冲, stderr 先刷出), 版本行不一定位于输出开头。因此不能用 ^ 锚定行首,
-		// 改为全文搜索——警告行不含 "luci-app-mosdns-", 不会误匹配。
-		// 另外 ucode 正则不支持 \d, 用 [0-9]。
-		let plugin_version = '';
-		let pk = exec_sys('apk info luci-app-mosdns');
-		if (pk.code === 0) {
-			let m = match(pk.stdout, /luci-app-mosdns-([0-9][^ \t\r\n]*)/);
-			if (m != null)
-				plugin_version = m[1];
-		}
-			if (plugin_version == '') {
-				pk = exec_sys('opkg list-installed luci-app-mosdns');
-				if (pk.code === 0) {
-					let m = match(pk.stdout, /luci-app-mosdns[ \t-]+([0-9][^ \t\r\n]*)/);
-					if (m != null)
-						plugin_version = m[1];
-				}
-			}
+			// 插件版本优先直读包数据库(apk / opkg), 避免 fork apk/opkg 的秒级开销;
+			// 读取失败时 detect_plugin_version 内部回退到命令行查询。
+			let plugin_version = detect_plugin_version();
 
 			if (res.code === 0) {
 				return { version: res.stdout, plugin_version: plugin_version };
