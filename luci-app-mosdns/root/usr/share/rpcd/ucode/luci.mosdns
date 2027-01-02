@@ -2,7 +2,7 @@
 
 'use strict';
 
-import { popen, stat, readfile, writefile, open, rename, glob } from 'fs';
+import { popen, stat, statvfs, readfile, writefile, open, rename, glob } from 'fs';
 import { cursor } from 'uci';
 
 function exec_sys(cmd) {
@@ -40,10 +40,14 @@ function mosdns_start_time() {
 	try {
 		let comms = glob('/proc/[0-9]*/comm');
 		for (let i = 0; i < length(comms); i++) {
-			if (trim(readfile(comms[i]) || '') == 'mosdns') {
-				let m = match(comms[i], /\/proc\/([0-9]+)\/comm$/);
-				if (m && m[1]) {
-					pid = int(m[1]) || 0;
+			// comm 内容仅为 "mosdns" 加换行, 直接比较避免对 100+ 进程逐个跑正则 trim
+			let c = readfile(comms[i]) || '';
+			if (c == 'mosdns' || c == 'mosdns\n' || c == 'mosdns\r\n') {
+				// 路径固定为 /proc/<pid>/comm, 直接切片取 pid, 省去正则
+				let s = substr(comms[i], 6);
+				let e = index(s, '/comm');
+				if (e > 0) {
+					pid = int(substr(s, 0, e)) || 0;
 					break;
 				}
 			}
@@ -57,8 +61,16 @@ function mosdns_start_time() {
 		let ticks = int(fields[21]) || 0;
 		if (ticks <= 0)
 			return 0;
-		let m = match(readfile('/proc/stat') || '', /btime ([0-9]+)/);
-		let btime = m ? (int(m[1]) || 0) : 0;
+		let st = readfile('/proc/stat') || '';
+		let b = index(st, 'btime ');
+		let btime = 0;
+		if (b >= 0) {
+			let bs = substr(st, b + 6);
+			let end = 0;
+			while (end < length(bs) && substr(bs, end, 1) >= '0' && substr(bs, end, 1) <= '9')
+				end++;
+			btime = int(substr(bs, 0, end)) || 0;
+		}
 		return (btime > 0) ? btime + int(ticks / 100) : 0;
 	} catch (e) {}
 	return 0;
@@ -581,32 +593,65 @@ function get_openwrt_arch() {
 	return OPENWRT_ARCH;
 }
 
+// 内核版本串按 /usr/bin/mosdns 的 mtime:size 缓存到 /tmp, 避免每次 core_info 都 fork。
+// 替换内核后 stat 键变化自动重取。
+function core_version_cached(st) {
+	let cachePath = '/tmp/mosdns_corever_cache';
+	let key = sprintf('%d:%d', st.mtime, st.size);
+	try {
+		let c = readfile(cachePath);
+		if (c) {
+			let nl = index(c, '\n');
+			if (nl > 0 && substr(c, 0, nl) == key)
+				return substr(c, nl + 1);
+		}
+	} catch (e) {}
+	let v = exec_sys(CORE_BIN + ' version');
+	let out = v.code === 0 ? (v.stdout || '') : '';
+	try { writefile(cachePath, key + '\n' + out); } catch (e) {}
+	return out;
+}
+
+// uname -m 与机器架构绑定, 重启前不会变化, 缓存一次即可。
+function core_machine_cached() {
+	let cachePath = '/tmp/mosdns_uname_m';
+	try {
+		let c = trim(readfile(cachePath) || '');
+		if (c != '')
+			return c;
+	} catch (e) {}
+	let m = exec_sys('uname -m');
+	let out = m.code === 0 ? (m.stdout || '') : '';
+	if (out != '') {
+		try { writefile(cachePath, out); } catch (e) {}
+	}
+	return out;
+}
+
 // 当前内核信息: 版本、大小、架构、运行状态、是否有备份、磁盘空间
+// 全部避免 fork: 运行状态复用 /proc comm 扫描, 磁盘空间用 statvfs, 版本/架构按文件缓存。
 function core_read_info() {
 	let st = stat(CORE_BIN);
-	let version = '';
-	let running = false;
-	if (st) {
-		let v = exec_sys(CORE_BIN + ' version');
-		if (v.code === 0)
-			version = v.stdout;
-	}
-	let p = exec_sys('pidof mosdns');
-	if (p.code === 0 && p.stdout != '')
-		running = true;
+	let version = st ? core_version_cached(st) : '';
+	let running = mosdns_start_time() > 0;
 	let arch = get_openwrt_arch();
-	let mach = exec_sys('uname -m');
-	let df = exec_sys("df -k /tmp | tail -n 1 | awk '{print $4}'");
+	let mach = core_machine_cached();
+	let tmpFree = 0;
+	try {
+		let vfs = statvfs('/tmp');
+		if (vfs)
+			tmpFree = int(vfs.bavail * vfs.frsize / 1024) || 0;
+	} catch (e) {}
 	return {
 		installed: st ? true : false,
 		version: version,
 		size: st ? st.size : 0,
 		mtime: st ? st.mtime : 0,
 		arch: arch || '',
-		machine: mach.stdout || '',
+		machine: mach || '',
 		running: running,
 		backup: stat(CORE_BAK) ? true : false,
-		tmp_free_kb: int(df.stdout) || 0,
+		tmp_free_kb: tmpFree,
 		busy: stat(CORE_LOCK) ? true : false,
 		bin: CORE_BIN
 	};
@@ -1365,27 +1410,6 @@ function call_query_set_api_batch(reqs) {
 	return results;
 }
 
-// 解析单行 cache Prometheus 指标，返回 { tag, value }；非目标指标返回 null。
-// 指标形如：mosdns_cache_query_total{tag="cache_cn"} 882
-function parse_cache_metric_line(line, metric_name) {
-	let prefix = metric_name + '{tag="';
-	if (index(line, prefix) !== 0)
-		return null;
-
-	let rest = substr(line, length(prefix));
-	let q = index(rest, '"}');
-	if (q < 0)
-		return null;
-
-	let tag = substr(rest, 0, q);
-	let value_text = replace(substr(rest, q + 2), /^\s+/, '');
-	let m = match(value_text, /^([0-9]+(\.[0-9]+)?)$/);
-	if (!m || !m[1] || tag == '')
-		return null;
-
-	return { tag: tag, value: int(m[1]) };
-}
-
 // 解析 config_custom.yaml 中所有 type: forward 插件组。
 // 返回 [{ tag, concurrent, upstreams: [{ name, addr }, ...] }, ...]。
 // 用缩进层级区分插件级 "- tag:"（plugins 列表，缩进较浅）与 upstream 级
@@ -1530,19 +1554,131 @@ function detect_upstream_protocol(addr) {
 	return 'UDP';
 }
 
-// 解析单行 forward Prometheus 指标，返回 { group, upstream, value }。
-// 形如：mosdns_forward_query_total{tag="forward_local",upstream="Aliyun"} 606
-// 借鉴 MosDNS-T 的 bucket 思路：以 tag + upstream 组合键聚合累计计数器。
-function parse_forward_metric_line(line, metric_name) {
-	let prefix = metric_name + '{';
-	if (index(line, prefix) !== 0)
+// 拉取一次 /metrics 文本，供 cache / forward 共用；失败返回 null。
+function fetch_metrics_raw() {
+	let api = parse_mosdns_api();
+	if (!api.port)
 		return null;
-	let tm = match(line, /tag="([^"]+)"/);
-	let um = match(line, /upstream="([^"]+)"/);
-	let vm = match(line, / ([0-9]+(\.[0-9]+)?)$/);
-	if (!tm || !um || !vm)
+	let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
+	if (res.code !== 0 || !res.stdout)
 		return null;
-	return { group: tm[1], upstream: um[1], value: int(vm[1]) };
+	return res.stdout;
+}
+
+// 校验并解析 Prometheus 数值(整数或小数, 截断为 int), 非纯数值返回 null。
+// 用字符循环替代正则, 在 mipsel ucode 上明显更快。
+function parse_metric_value(s) {
+	let n = length(s), i = 0;
+	while (i < n && (substr(s, i, 1) == ' ' || substr(s, i, 1) == '\t'))
+		i++;
+	let st = i;
+	while (i < n && substr(s, i, 1) >= '0' && substr(s, i, 1) <= '9')
+		i++;
+	if (i == st)
+		return null;
+	if (i < n && substr(s, i, 1) == '.' && i + 1 < n
+		&& substr(s, i + 1, 1) >= '0' && substr(s, i + 1, 1) <= '9') {
+		i += 2;
+		while (i < n && substr(s, i, 1) >= '0' && substr(s, i, 1) <= '9')
+			i++;
+	}
+	if (i != n)
+		return null;
+	return int(substr(s, st, i - st));
+}
+
+// 从指标行提取标签 tag / upstream 与数值；标签用 split('"')，不使用正则。
+function parse_metric_labels(line, needUp) {
+	let lb = index(line, '{');
+	let rb = index(line, '}');
+	if (lb < 0 || rb < lb)
+		return null;
+	let parts = split(substr(line, lb + 1, rb - lb - 1), '"');
+	if (length(parts) < 3 || parts[0] != 'tag=' || parts[1] == '')
+		return null;
+	let up = '';
+	if (needUp) {
+		if (length(parts) < 5 || parts[2] != ',upstream=' || parts[3] == '')
+			return null;
+		up = parts[3];
+	}
+	let val = parse_metric_value(substr(line, rb + 1));
+	if (val == null)
+		return null;
+	return { tag: parts[1], upstream: up, value: val };
+}
+
+// 单次遍历 /metrics，同时产出 cache_stats 与 forward_metrics。
+// 原先 get_cache_stats 与 get_forward_metrics 各自 split 全文并逐行多点正则扫描，
+// 同一份 ~19KB 文本被解析两遍；合并后每行只做一次指标名前缀判定与标签解析。
+function parse_metrics_once(raw) {
+	let caches = {}, ctags = [], buckets = {};
+	if (!raw || type(raw) != 'string')
+		return { cache_stats: [], forward_metrics: buckets };
+
+	let ensure_cache = function(tag) {
+		if (caches[tag] == null) {
+			caches[tag] = {
+				tag: tag,
+				query_total: 0,
+				hit_total: 0,
+				lazy_hit_total: 0,
+				cache_size: 0
+			};
+			push(ctags, tag);
+		}
+		return caches[tag];
+	};
+	let ensure_f = function(group, upstream) {
+		let key = group + '|' + upstream;
+		if (buckets[key] == null)
+			buckets[key] = {
+				group: group,
+				upstream: upstream,
+				query_total: 0,
+				winner_total: 0,
+				err_total: 0,
+				latency_sum: 0,
+				latency_count: 0
+			};
+		return buckets[key];
+	};
+
+	let lines = split(raw, '\n');
+	for (let i = 0; i < length(lines); i++) {
+		let line = lines[i];
+		if (substr(line, 0, 1) != 'm')
+			continue;
+		if (index(line, 'mosdns_forward_') === 0) {
+			let fld = null;
+			if (index(line, 'mosdns_forward_query_total{') === 0) fld = 'query_total';
+			else if (index(line, 'mosdns_forward_winner_total{') === 0) fld = 'winner_total';
+			else if (index(line, 'mosdns_forward_err_total{') === 0) fld = 'err_total';
+			else if (index(line, 'mosdns_forward_response_latency_millisecond_sum{') === 0) fld = 'latency_sum';
+			else if (index(line, 'mosdns_forward_response_latency_millisecond_count{') === 0) fld = 'latency_count';
+			if (!fld)
+				continue;
+			let p = parse_metric_labels(line, true);
+			if (p)
+				ensure_f(p.tag, p.upstream)[fld] = p.value;
+		} else if (index(line, 'mosdns_cache_') === 0) {
+			let fld = null;
+			if (index(line, 'mosdns_cache_query_total{') === 0) fld = 'query_total';
+			else if (index(line, 'mosdns_cache_hit_total{') === 0) fld = 'hit_total';
+			else if (index(line, 'mosdns_cache_lazy_hit_total{') === 0) fld = 'lazy_hit_total';
+			else if (index(line, 'mosdns_cache_size_current{') === 0) fld = 'cache_size';
+			if (!fld)
+				continue;
+			let p = parse_metric_labels(line, false);
+			if (p)
+				ensure_cache(p.tag)[fld] = p.value;
+		}
+	}
+
+	let result = [];
+	for (let i = 0; i < length(ctags); i++)
+		push(result, caches[ctags[i]]);
+	return { cache_stats: result, forward_metrics: buckets };
 }
 
 // 从 /metrics 按 tag + upstream 聚合每个上游的累计指标。
@@ -1551,59 +1687,13 @@ function parse_forward_metric_line(line, metric_name) {
 // metrics 文本可外部传入以复用（get_stats 一次拉取供 cache/upstream 共用）；
 // 不传则自行 wget /metrics，保持其它调用方式兼容。
 function get_forward_metrics(metricsText) {
-	let buckets = {};
 	try {
-		let raw = metricsText;
-		if (!raw) {
-			let api = parse_mosdns_api();
-			if (!api.port)
-				return buckets;
-			let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
-			if (res.code !== 0 || !res.stdout)
-				return buckets;
-			raw = res.stdout;
-		}
-		if (index(raw, 'mosdns_forward_query_total') < 0)
-			return buckets;
-
-		let ensure = function(group, upstream) {
-			let key = group + '|' + upstream;
-			if (buckets[key] == null)
-				buckets[key] = {
-					group: group,
-					upstream: upstream,
-					query_total: 0,
-					winner_total: 0,
-					err_total: 0,
-					latency_sum: 0,
-					latency_count: 0
-				};
-			return buckets[key];
-		};
-
-		let names = [
-			'mosdns_forward_query_total',
-			'mosdns_forward_winner_total',
-			'mosdns_forward_err_total',
-			'mosdns_forward_response_latency_millisecond_sum',
-			'mosdns_forward_response_latency_millisecond_count'
-		];
-		let fields = ['query_total', 'winner_total', 'err_total', 'latency_sum', 'latency_count'];
-
-		let lines = split(raw, /\n/);
-		for (let i = 0; i < length(lines); i++) {
-			let line = lines[i];
-			for (let n = 0; n < length(names); n++) {
-				let parsed = parse_forward_metric_line(line, names[n]);
-				if (parsed) {
-					let bucket = ensure(parsed.group, parsed.upstream);
-					bucket[fields[n]] = parsed.value;
-				}
-			}
-		}
-		return buckets;
+		let raw = metricsText || fetch_metrics_raw();
+		if (!raw)
+			return {};
+		return parse_metrics_once(raw).forward_metrics;
 	} catch (e) {
-		return buckets;
+		return {};
 	}
 }
 
@@ -1612,10 +1702,10 @@ function get_forward_metrics(metricsText) {
 //   Accepted = mosdns_forward_winner_total（最终采纳该上游响应，需 601 内核补丁）
 //   Accept Rate = Accepted / Requests（分子分母同源）
 // 旧内核无 winner_total 指标时 accepted / accept_rate 回退为 0。
-function get_upstream_stats(metricsText) {
+function get_upstream_stats(metricsText, forwardMetrics) {
 	try {
-		// 已传入 /metrics 文本时无需再读配置取 API 端口; 仅自行拉取时才检查。
-		if (!metricsText) {
+		// 已传入 /metrics 文本或已解析的 bucket 时无需再读配置取 API 端口; 仅自行拉取时才检查。
+		if (!metricsText && forwardMetrics == null) {
 			let api = parse_mosdns_api();
 			if (!api.port)
 				return [];
@@ -1626,7 +1716,7 @@ function get_upstream_stats(metricsText) {
 			return [];
 
 		// /metrics 累计 bucket：键为「插件组 tag|上游 tag」。
-		let metrics = get_forward_metrics(metricsText);
+		let metrics = (forwardMetrics != null) ? forwardMetrics : get_forward_metrics(metricsText);
 
 		let result = [];
 		for (let g = 0; g < length(groups); g++) {
@@ -1678,55 +1768,10 @@ function get_upstream_stats(metricsText) {
 // 不传则自行 wget /metrics，保持其它调用方式兼容。
 function get_cache_stats(metricsText) {
 	try {
-		let raw = metricsText;
-		if (!raw) {
-			let api = parse_mosdns_api();
-			if (!api.port)
-				return [];
-			let res = exec_sys(`wget -q -O - -T 3 "http://127.0.0.1:${api.port}/metrics"`);
-			if (res.code !== 0 || !res.stdout)
-				return [];
-			raw = res.stdout;
-		}
-		if (index(raw, 'mosdns_cache_query_total') < 0)
+		let raw = metricsText || fetch_metrics_raw();
+		if (!raw)
 			return [];
-
-		let lines = split(raw, /\n/);
-		let caches = {};
-		let tags = [];
-		let ensure_cache = function(tag) {
-			if (caches[tag] == null) {
-				caches[tag] = {
-					tag: tag,
-					query_total: 0,
-					hit_total: 0,
-					lazy_hit_total: 0,
-					cache_size: 0
-				};
-				push(tags, tag);
-			}
-			return caches[tag];
-		};
-
-		for (let i = 0; i < length(lines); i++) {
-			let line = lines[i];
-			let parsed = parse_cache_metric_line(line, 'mosdns_cache_query_total');
-			if (parsed) ensure_cache(parsed.tag).query_total = parsed.value;
-
-			parsed = parse_cache_metric_line(line, 'mosdns_cache_hit_total');
-			if (parsed) ensure_cache(parsed.tag).hit_total = parsed.value;
-
-			parsed = parse_cache_metric_line(line, 'mosdns_cache_lazy_hit_total');
-			if (parsed) ensure_cache(parsed.tag).lazy_hit_total = parsed.value;
-
-			parsed = parse_cache_metric_line(line, 'mosdns_cache_size_current');
-			if (parsed) ensure_cache(parsed.tag).cache_size = parsed.value;
-		}
-
-		let result = [];
-		for (let i = 0; i < length(tags); i++)
-			push(result, caches[tags[i]]);
-		return result;
+		return parse_metrics_once(raw).cache_stats;
 	} catch (e) {
 		return [];
 	}
@@ -2123,23 +2168,37 @@ function warmup_launch(cfg, startedAt, extraState) {
 function pkg_version_from_db(content, name, pkgPrefix, verPrefix) {
 	if (type(content) != 'string' || content == '')
 		return '';
-	let lines = split(content, '\n');
-	let in_pkg = false;
-	for (let i = 0; i < length(lines); i++) {
-		let l = lines[i];
-		if (l == '') {
-			in_pkg = false;
-			continue;
+	// 直接用 index 定位包名所在行, 避免对整份数据库(apk 约 149KB)做 split + 逐行扫描。
+	// 注意本固件 ucode 的 index(str, needle, pos) 会忽略第三参数, 因此用 substr 推进搜索起点。
+	// 允许 pkgPrefix 与包名之间有空白(opkg 为 "Package: luci-app-mosdns")；
+	// 某个同名包段没有版本字段时继续找下一段, 与原逐行扫描行为一致。
+	let base = 0;
+	while (base < length(content)) {
+		let p = index(substr(content, base), name);
+		if (p < 0)
+			break;
+		let abs = base + p;
+		let lineStart = abs;
+		while (lineStart > 0 && substr(content, lineStart - 1, 1) != '\n')
+			lineStart--;
+		let tail = substr(content, lineStart);
+		let nl = index(tail, '\n');
+		let line = nl < 0 ? tail : substr(tail, 0, nl);
+		if (index(line, pkgPrefix) === 0 && trim(substr(line, length(pkgPrefix))) == name) {
+			let blk = nl < 0 ? '' : substr(tail, nl + 1);
+			let next = index(blk, '\n\n');
+			if (next >= 0)
+				blk = substr(blk, 0, next);
+			let lines = split(blk, '\n');
+			for (let i = 0; i < length(lines); i++) {
+				if (index(lines[i], verPrefix) === 0) {
+					let v = trim(substr(lines[i], length(verPrefix)));
+					if (v != '')
+						return v;
+				}
+			}
 		}
-		if (index(l, pkgPrefix) === 0) {
-			in_pkg = (trim(substr(l, length(pkgPrefix))) == name);
-			continue;
-		}
-		if (in_pkg && index(l, verPrefix) === 0) {
-			let v = trim(substr(l, length(verPrefix)));
-			if (v != '')
-				return v;
-		}
+		base = abs + length(name);
 	}
 	return '';
 }
@@ -2315,8 +2374,10 @@ const methods = {
 
 		if (type(stats) != 'object' || stats.error)
 			return stats || { error: 'MosDNS stats unavailable' };
-		stats.cache_stats = get_cache_stats(metrics);
-		stats.upstream_stats = get_upstream_stats(metrics);
+		// 单次遍历 /metrics 同时产出 cache_stats 与 forward bucket, 避免重复解析。
+		let parsed = parse_metrics_once(metrics);
+		stats.cache_stats = parsed.cache_stats;
+		stats.upstream_stats = get_upstream_stats(metrics, parsed.forward_metrics);
 		return stats;
 		}
 	},
