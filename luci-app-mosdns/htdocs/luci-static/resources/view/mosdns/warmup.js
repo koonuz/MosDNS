@@ -20,6 +20,7 @@
 'require rpc';
 'require ui';
 'require view';
+'require view.mosdns.common as common';
 
 /* ===== RPC 接口声明 ===== */
 const callWarmupConfig = rpc.declare({
@@ -147,26 +148,21 @@ function refreshStatus() {
 }
 
 function confirmAndStart() {
-	ui.showModal(_('Prewarming cache'), [
-		E('p', {}, _('This clears all DNS caches and re-queries eligible active domains to rebuild the cache. DNS resolution may be briefly slower during the operation. Click "Confirm" to start prewarming now.')),
-		E('div', { 'class': 'right', 'style': 'margin-top:16px' }, [
-			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
-			' ',
-			E('button', {
-				'class': 'btn cbi-button-positive important',
-				'click': function () {
-					ui.hideModal();
-					callWarmupStart().then(function (res) {
-						if (!res || !res.success)
-							ui.addTimeLimitedNotification(null, E('p', _('Failed to start: %s').format((res && res.error) || _('Unknown error'))), 5000, 'error');
-						else
-							ui.addTimeLimitedNotification(null, E('p', _('Prewarm started: %d domains selected.').format(res.total || 0)), 5000, 'success');
-						return refreshStatus();
-					});
-				}
-			}, _('Confirm'))
-		])
-	]);
+	common.confirm(_('Prewarming cache'),
+		_('This clears all DNS caches and re-queries eligible active domains to rebuild the cache. DNS resolution may be briefly slower during the operation. Click "Confirm" to start prewarming now.'),
+		function () {
+			callWarmupStart().then(function (res) {
+				if (!res || !res.success)
+					ui.addTimeLimitedNotification(null, E('p', _('Failed to start: %s').format((res && res.error) || _('Unknown error'))), 5000, 'error');
+				else
+					ui.addTimeLimitedNotification(null, E('p', _('Prewarm started: %d domains selected.').format(res.total || 0)), 5000, 'success');
+				return refreshStatus();
+			});
+		}, {
+			cancelClass: 'btn',
+			confirmClass: 'btn cbi-button-positive important',
+			rowStyle: 'margin-top:16px'
+		});
 }
 
 return view.extend({

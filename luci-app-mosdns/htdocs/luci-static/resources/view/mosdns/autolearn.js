@@ -287,36 +287,28 @@ const fmtRemain = (sec) => {
 // 清空某个 query_set 的全部已学域名：二次确认后调用内核 /flush
 // （清空内存集合并重写空规则文件），成功后强制刷新整页数据。
 const clearPluginDomains = (tag) => {
-	ui.showModal(_('Clear Learned Domains'), [
-		E('p', {}, _('Are you sure you want to clear all domains learned by %s?').format(tag)),
+	common.confirm(_('Clear Learned Domains'), [
+		_('Are you sure you want to clear all domains learned by %s?').format(tag),
 		E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
-			_('This clears the in-memory set and rewrites the corresponding rule file. This cannot be undone.')),
-		E('div', { class: 'right', style: 'margin-top:1rem;' }, [
-			E('button', {
-				class: 'btn cbi-button cbi-button-neutral',
-				click: ui.hideModal
-			}, _('Cancel')),
-			' ',
-			E('button', {
-				class: 'btn cbi-button cbi-button-remove mosdns-al-confirm-btn',
-				click: async () => {
-					ui.hideModal();
-					try {
-						const res = await callQuerySetFlush(tag);
-						if (res && res.success) {
-							ui.addTimeLimitedNotification(null, E('p', _('Cleared domains of query_set %s: %d domains removed.').format(tag, res.removed || 0)), 5000, 'info');
-							lastJson = '';
-							await refresh();
-						} else {
-							ui.addTimeLimitedNotification(null, E('p', [_('Clear failed:'), (res && res.error) || _('Unknown error')]), 5000, 'error');
-						}
-					} catch (e) {
-						ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
-					}
-				}
-			}, _('Confirm'))
-		])
-	]);
+			_('This clears the in-memory set and rewrites the corresponding rule file. This cannot be undone.'))
+	], async () => {
+		try {
+			const res = await callQuerySetFlush(tag);
+			if (res && res.success) {
+				ui.addTimeLimitedNotification(null, E('p', _('Cleared domains of query_set %s: %d domains removed.').format(tag, res.removed || 0)), 5000, 'info');
+				lastJson = '';
+				await refresh();
+			} else {
+				ui.addTimeLimitedNotification(null, E('p', [_('Clear failed:'), (res && res.error) || _('Unknown error')]), 5000, 'error');
+			}
+		} catch (e) {
+			ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
+		}
+	}, {
+		cancelClass: 'btn cbi-button cbi-button-neutral',
+		confirmClass: 'btn cbi-button cbi-button-remove mosdns-al-confirm-btn',
+		rowStyle: 'margin-top:1rem;'
+	});
 };
 
 // 收集当前所有 query_set 的标题，供全量覆盖保存使用。

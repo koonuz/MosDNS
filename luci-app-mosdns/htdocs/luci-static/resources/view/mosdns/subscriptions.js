@@ -62,28 +62,19 @@ function ruleTimeFmt(sec) {
 }
 // 规则条数格式化: 规则文件不存在时显示 '-'
 function ruleCountFmt(c, exists) {
-	return exists ? (c || 0).toLocaleString() : '-';
+	return exists ? common.formatCount(c) : '-';
 }
 
-// ---------------- 通用确认弹窗 ----------------
 // 二次确认用瞬时 modal(点确认即关), 不与长驻日志浮层共用节点。
+// 共享实现见 view/mosdns/common.js, 这里保留本页按钮配色与段落样式。
 function ruleConfirmModal(title, msg, onConfirm, danger) {
-	const body = E('div', { style: 'min-width:340px' }, [
-		E('p', { style: 'line-height:1.6;margin:0' }, msg),
-		E('div', { class: 'right', style: 'margin-top:16px' }, [
-			E('button', { class: 'btn', click: () => ui.hideModal() }, _('Cancel')),
-			' ',
-			E('button', {
-				// 删除等危险操作用红底白字(negative), 其余确认保持绿色(positive)
-				class: 'btn important ' + (danger ? 'cbi-button-negative' : 'cbi-button-positive'),
-				click: () => {
-					ui.hideModal();
-					onConfirm();
-				}
-			}, _('Confirm'))
-		])
-	]);
-	ui.showModal(title, body);
+	common.confirm(title, msg, onConfirm, {
+		minWidth: '340px',
+		paragraphStyle: 'line-height:1.6;margin:0',
+		cancelClass: 'btn',
+		// 删除等危险操作用红底白字(negative), 其余确认保持绿色(positive)
+		confirmClass: 'btn important ' + (danger ? 'cbi-button-negative' : 'cbi-button-positive')
+	});
 }
 
 // ---------------- 独立日志浮层 ----------------

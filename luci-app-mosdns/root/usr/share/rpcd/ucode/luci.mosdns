@@ -120,14 +120,35 @@ function read_mosdns_config_lines() {
 // ---- 配置解析结果磁盘缓存 ----
 // rpcd 每个 RPC 都是独立的 ucode 进程, 进程内 CONFIG_CACHE 无法跨请求复用;
 // 配置扫描在 mipsel 上单次 0.3~0.9s, 故把几个只读解析结果按配置文件
-// (mtime,size,inode) 缓存到 /tmp: 配置内容一变键即失效, 自动重算。
+// (mtime,size,inode,内容指纹) 缓存到 /tmp: 内容一变键即失效, 自动重算。
+// 指纹用于兜底 1 秒内原地覆写、文件大小恰好不变而 mtime 精度不足的情况。
 const CONFIG_DISK_CACHE_PREFIX = '/tmp/mosdns_cfgcache_';
+
+// 轻量内容指纹: 在均匀分布的 8 个偏移各取 32 字节做 djb2 累加。
+function config_content_fingerprint(content) {
+	let n = length(content);
+	if (n == 0)
+		return '0';
+	let step = int(n / 8) || 1;
+	let h = 5381;
+	for (let i = 0; i < 8; i++) {
+		let off = (i * step) % n;
+		let chunk = substr(content, off, 32);
+		for (let j = 0; j < length(chunk); j++)
+			h = ((h * 33) + ord(substr(chunk, j, 1))) & 0x7fffffff;
+	}
+	return sprintf('%x', h);
+}
 
 function config_disk_cache_key() {
 	let st = stat(MOSDNS_CONFIG_FILE);
 	if (!st || st.type != 'file')
 		return null;
-	return sprintf('%d:%d:%d', int(st.mtime) || 0, int(st.size) || 0, int(st.inode) || 0);
+	let content = read_mosdns_config();
+	if (!content)
+		return null;
+	return sprintf('%d:%d:%d:%s', int(st.mtime) || 0, int(st.size) || 0, int(st.inode) || 0,
+		config_content_fingerprint(content));
 }
 
 function config_disk_cache_get(name, key) {
@@ -210,8 +231,9 @@ function get_port_from_http_addr(http) {
 	return sprintf('%d', port);
 }
 
-// 返回 api 段与端口解析结果; port 为空时 error 包含明确原因。
-function parse_mosdns_api() {
+// 实际解析 api 段与端口; port 为空时 error 包含明确原因。
+// 必须定义在 parse_mosdns_api 之前: ucode 对前向引用的自由变量在定义时就静态绑定。
+function parse_mosdns_api_uncached() {
 	let content = read_mosdns_config();
 	if (!content)
 		return { api: false, http: null, port: null, error: sprintf('Unable to read %s.', MOSDNS_CONFIG_FILE) };
@@ -227,6 +249,20 @@ function parse_mosdns_api() {
 		return { api: true, http: parsed.http, port: null, error: sprintf('Invalid api.http port in %s.', MOSDNS_CONFIG_FILE) };
 
 	return { api: true, http: parsed.http, port: port, error: null };
+}
+
+// 返回 api 段与端口解析结果; 同样按配置指纹做磁盘缓存, 省去每次 RPC 的 scan(~0.008s)。
+function parse_mosdns_api() {
+	let cacheKey = config_disk_cache_key();
+	if (cacheKey != null) {
+		let cached = config_disk_cache_get('api', cacheKey);
+		if (type(cached) == 'object' && cached != null)
+			return cached;
+	}
+	let res = parse_mosdns_api_uncached();
+	if (cacheKey != null)
+		config_disk_cache_put('api', cacheKey, res);
+	return res;
 }
 
 // 从 config_custom.yaml 中找出所有 cache 插件的 tag(支持用户自定义 tag, 不硬编码 cache_cn)。

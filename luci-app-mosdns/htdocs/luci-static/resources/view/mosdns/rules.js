@@ -89,11 +89,8 @@ function formatLearnDate(ts) {
 		' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
-// 整数加千位逗号分隔：5630 -> 5,630
-function formatCount(n) {
-	var s = String(n == null ? 0 : n);
-	return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-}
+// 整数加千位逗号分隔：5630 -> 5,630（共享实现见 view/mosdns/common.js）
+const formatCount = common.formatCount;
 
 // 文件读写失败时统一提示。
 function handleSaveError(e) {

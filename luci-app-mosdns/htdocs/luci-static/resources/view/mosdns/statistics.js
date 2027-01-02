@@ -22,6 +22,9 @@
 'require view';
 'require view.mosdns.common as common';
 
+// 整数千位分隔格式化（共享实现见 view/mosdns/common.js）
+const formatCount = common.formatCount;
+
 /* ===== RPC 接口声明：对应 rpcd 插件 luci.mosdns 的方法 ===== */
 
 // 获取统计汇总（总量 / 拦截 / 缓存 / 平均延迟 / QPS）
@@ -354,7 +357,7 @@ const createSparklineSVG = (strokeColor, fillGradId) => {
 		}
 
 		tooltip.innerHTML =
-			'<div style="font-weight: 700; color: ' + strokeColor + '; font-size: 0.82rem; line-height: 1.1;">' + coord.val.toLocaleString() + '</div>' +
+			'<div style="font-weight: 700; color: ' + strokeColor + '; font-size: 0.82rem; line-height: 1.1;">' + formatCount(coord.val) + '</div>' +
 			'<div style="font-size: 0.72rem; opacity: 0.75; margin-top: 0.15rem;">' + timeStr + '</div>';
 		tooltip.style.display = 'block';
 
@@ -600,17 +603,17 @@ const updateOverviewStats = (stats, historyData) => {
 
 	const baseMax = Math.max(...totalItems.map(i => i.val), 1);
 
-	statsElements.metricTotal.textContent = total.toLocaleString();
+	statsElements.metricTotal.textContent = formatCount(total);
 	statsElements.subtextTotal.textContent = _('Avg Processing') + ': ' + avg_ms + ' ms';
 	statsElements.sparklineTotal.update(totalItems, baseMax);
 	statsElements.badgeQps.textContent = _('● Live') + ' ' + (qps || 0) + ' QPS';
 
 	statsElements.badgeBlocked.textContent = blocked_pct + '%';
-	statsElements.metricBlocked.textContent = blocked.toLocaleString();
+	statsElements.metricBlocked.textContent = formatCount(blocked);
 	statsElements.sparklineBlocked.update(blockedItems, baseMax);
 
 	statsElements.badgeCached.textContent = cached_pct + '%';
-	statsElements.metricCached.textContent = cached.toLocaleString();
+	statsElements.metricCached.textContent = formatCount(cached);
 	statsElements.sparklineCached.update(cachedItems, baseMax);
 
 	statsElements.metricLatency.textContent = avg_ms + ' ms';
@@ -662,22 +665,12 @@ const renderCacheStats = cacheStats => {
 		const message = tag
 			? _('Flush cache "%s"? Its cached entries will be cleared, but cumulative statistics will not be reset.').format(label)
 			: _('Flush all caches? All cached entries will be cleared, but cumulative statistics will not be reset.');
-		ui.showModal(_('Flush Cache'), [
-			E('p', {}, message),
-			E('div', { class: 'right', style: 'margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;' }, [
-				E('button', {
-					class: 'btn cbi-button cbi-button-neutral',
-					click: ui.hideModal
-				}, _('Cancel')),
-				E('button', {
-					class: 'btn cbi-button cbi-button-apply mosdns-confirm-flush',
-					click: () => {
-						ui.hideModal();
-						flushCache(btn, tag, label);
-					}
-				}, _('Confirm'))
-			])
-		]);
+		common.confirm(_('Flush Cache'), message, () => flushCache(btn, tag, label), {
+			cancelClass: 'btn cbi-button cbi-button-neutral',
+			confirmClass: 'btn cbi-button cbi-button-apply mosdns-confirm-flush',
+			rowStyle: 'margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;',
+			space: false
+		});
 	};
 
 	const createRow = (cache, isTotal) => {
@@ -693,12 +686,12 @@ const renderCacheStats = cacheStats => {
 
 		return E('tr', isTotal ? { class: 'cache-total-row' } : {}, [
 			E('td', { style: 'text-align: left;' }, E('span', { class: nameClass }, cache.tag || '-')),
-			E('td', {}, total.toLocaleString()),
-			E('td', {}, normalHits.toLocaleString()),
-			E('td', {}, expired.toLocaleString()),
+			E('td', {}, formatCount(total)),
+			E('td', {}, formatCount(normalHits)),
+			E('td', {}, formatCount(expired)),
 			E('td', {}, E('span', { class: 'mosdns-badge badge-teal', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(normalHits, total))),
 			E('td', {}, E('span', { class: 'mosdns-badge badge-neutral', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(expired, total))),
-			E('td', {}, entries.toLocaleString()),
+			E('td', {}, formatCount(entries)),
 			E('td', {}, E('button', {
 				class: 'cbi-button cbi-button-apply mosdns-cache-flush',
 				click: ev => confirmFlushCache(ev && ev.currentTarget, flushTag, cache.tag || flushLabel)
@@ -794,10 +787,10 @@ const renderUpstreamStats = upstreamStats => {
 			E('td', { style: 'text-align: left;' }, E('span', { class: 'mosdns-badge badge-primary' }, u.addr || '-')),
 			E('td', {}, E('span', { class: 'mosdns-badge badge-neutral' }, u.protocol || '-')),
 			E('td', {}, formatMs(u.avg_ms)),
-			E('td', {}, (Number(u.requests) || 0).toLocaleString()),
-			E('td', {}, (Number(u.accepted) || 0).toLocaleString()),
+			E('td', {}, formatCount(Number(u.requests) || 0)),
+			E('td', {}, formatCount(Number(u.accepted) || 0)),
 			E('td', {}, E('span', { class: 'mosdns-badge badge-teal', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(u.accept_rate))),
-			E('td', {}, (Number(u.errors) || 0).toLocaleString()),
+			E('td', {}, formatCount(Number(u.errors) || 0)),
 			E('td', {}, E('span', { class: 'mosdns-badge badge-danger', style: 'display: inline-block; width: 5.5em; text-align: center;' }, formatRate(u.error_rate)))
 		]);
 	});
@@ -852,7 +845,7 @@ const renderTopRankings = topData => {
 						style: 'font-size: 0.82rem; z-index: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 0.5rem;',
 						title: valTitle
 					}, valText),
-					E('span', { class: 'mosdns-badge badge-neutral mosdns-mono', style: 'z-index: 1;' }, cnt.toLocaleString())
+					E('span', { class: 'mosdns-badge badge-neutral mosdns-mono', style: 'z-index: 1;' }, formatCount(cnt))
 				]);
 			})
 		);
@@ -1419,37 +1412,29 @@ return view.extend({
 		}, _('Clear query logs'));
 
 		clearBtn.addEventListener('click', () => {
-			ui.showModal(_('Clear query logs'), [
-				E('p', {}, _('Are you sure you want to clear all real-time query logs and top rankings?')),
-				E('div', { class: 'right', style: 'margin-top: 1rem;' }, [
-					E('button', {
-						class: 'btn cbi-button cbi-button-neutral',
-						click: ui.hideModal
-					}, _('Cancel')),
-					' ',
-					E('button', {
-						class: 'btn cbi-button mosdns-confirm-danger',
-						click: async () => {
-							ui.hideModal();
-							try {
-								const res = await callClearQueryLogs();
-								if (res?.success) {
-									ui.addTimeLimitedNotification(null, E('p', _('Query logs cleared successfully.')), 5000, 'info');
-									pageIdx = 0;
-									// 清空后累计查询数可能被清零，重置基准确保无论后端是否重置 total 都重新拉取
-									lastLogsTotal = null;
-									await pollScheduler();
-									await refreshLogs();
-								} else {
-									ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear query logs:'), ' ', res?.error || '']), 5000, 'error');
-								}
-							} catch (e) {
-								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
-							}
+			common.confirm(_('Clear query logs'),
+				_('Are you sure you want to clear all real-time query logs and top rankings?'),
+				async () => {
+					try {
+						const res = await callClearQueryLogs();
+						if (res?.success) {
+							ui.addTimeLimitedNotification(null, E('p', _('Query logs cleared successfully.')), 5000, 'info');
+							pageIdx = 0;
+							// 清空后累计查询数可能被清零，重置基准确保无论后端是否重置 total 都重新拉取
+							lastLogsTotal = null;
+							await pollScheduler();
+							await refreshLogs();
+						} else {
+							ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear query logs:'), ' ', res?.error || '']), 5000, 'error');
 						}
-					}, _('Confirm'))
-				])
-			]);
+					} catch (e) {
+						ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
+					}
+				}, {
+					cancelClass: 'btn cbi-button cbi-button-neutral',
+					confirmClass: 'btn cbi-button mosdns-confirm-danger',
+					rowStyle: 'margin-top: 1rem;'
+				});
 		});
 
 		const controlBar = E('div', { style: 'display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.75rem;' }, [
@@ -1470,40 +1455,32 @@ return view.extend({
 		}, _('Clear Statistics'));
 
 		clearStatsBtn.addEventListener('click', () => {
-			ui.showModal(_('Clear Statistics'), [
-				E('p', {}, _('Are you sure you want to clear all statistics?')),
+			common.confirm(_('Clear Statistics'), [
+				_('Are you sure you want to clear all statistics?'),
 				E('p', { style: 'font-size:0.85rem;opacity:0.7;margin-top:0.5rem;' },
-					_('This resets cumulative query counts, latency, QPS, top rankings, historical trends, and real-time query logs. This cannot be undone. If stats_api persistence is enabled, the stored file will also be cleared.')),
-				E('div', { class: 'right', style: 'margin-top:1rem;' }, [
-					E('button', {
-						class: 'btn cbi-button cbi-button-neutral',
-						click: ui.hideModal
-					}, _('Cancel')),
-					' ',
-					E('button', {
-						class: 'btn cbi-button mosdns-confirm-danger',
-						click: async () => {
-							ui.hideModal();
-							try {
-								const res = await callClearStats();
-								if (res && res.success) {
-									ui.addTimeLimitedNotification(null, E('p', res.message || _('Statistics cleared.')), 5000, 'info');
-									pageIdx = 0;
-									lastLogsTotal = null;
-									lastLogsJson = '';
-									lastTopJson = '';
-									await pollScheduler();
-									await refreshLogs();
-								} else {
-									ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear statistics:'), (res && res.error) || _('Unknown error')]), 5000, 'error');
-								}
-							} catch (e) {
-								ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
-							}
-						}
-					}, _('Confirm'))
-				])
-			]);
+					_('This resets cumulative query counts, latency, QPS, top rankings, historical trends, and real-time query logs. This cannot be undone. If stats_api persistence is enabled, the stored file will also be cleared.'))
+			], async () => {
+				try {
+					const res = await callClearStats();
+					if (res && res.success) {
+						ui.addTimeLimitedNotification(null, E('p', res.message || _('Statistics cleared.')), 5000, 'info');
+						pageIdx = 0;
+						lastLogsTotal = null;
+						lastLogsJson = '';
+						lastTopJson = '';
+						await pollScheduler();
+						await refreshLogs();
+					} else {
+						ui.addTimeLimitedNotification(null, E('p', [_('Failed to clear statistics:'), (res && res.error) || _('Unknown error')]), 5000, 'error');
+					}
+				} catch (e) {
+					ui.addTimeLimitedNotification(null, E('p', e.message), 5000, 'error');
+				}
+			}, {
+				cancelClass: 'btn cbi-button cbi-button-neutral',
+				confirmClass: 'btn cbi-button mosdns-confirm-danger',
+				rowStyle: 'margin-top:1rem;'
+			});
 		});
 
 		return E('div', { class: 'cbi-map mosdns-statistics-page' }, [
